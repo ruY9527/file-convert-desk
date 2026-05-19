@@ -1,0 +1,185 @@
+import { ConversionOptions } from '../types';
+import * as fs from 'fs';
+import * as path from 'path';
+
+export class MarkdownConverter {
+  async read(filePath: string): Promise<string> {
+    return fs.readFileSync(filePath, 'utf-8');
+  }
+
+  async toHTML(markdown: string): Promise<Buffer> {
+    const MarkdownIt = (await import('markdown-it')).default;
+    const md = new MarkdownIt({
+      html: true,
+      linkify: true,
+      typographer: true
+    });
+
+    const htmlContent = md.render(markdown);
+
+    const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Converted Document</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; max-width: 800px; margin: 0 auto; padding: 20px; color: #333; }
+    h1, h2, h3, h4, h5, h6 { margin-top: 24px; margin-bottom: 16px; font-weight: 600; line-height: 1.25; }
+    h1 { font-size: 2em; border-bottom: 1px solid #eaecef; padding-bottom: 0.3em; }
+    h2 { font-size: 1.5em; border-bottom: 1px solid #eaecef; padding-bottom: 0.3em; }
+    h3 { font-size: 1.25em; }
+    code { background: #f6f8fa; padding: 0.2em 0.4em; border-radius: 3px; font-size: 85%; }
+    pre { background: #f6f8fa; padding: 16px; border-radius: 6px; overflow-x: auto; }
+    pre code { background: transparent; padding: 0; }
+    blockquote { border-left: 4px solid #dfe2e5; padding: 0 1em; color: #6a737d; margin: 0; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #dfe2e5; padding: 6px 13px; }
+    th { background-color: #f6f8fa; }
+    img { max-width: 100%; }
+    a { color: #0366d6; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    ul, ol { padding-left: 2em; }
+    li + li { margin-top: 0.25em; }
+  </style>
+</head>
+<body>
+${htmlContent}
+</body>
+</html>`;
+
+    return Buffer.from(html, 'utf-8');
+  }
+
+  async toPDF(markdown: string, options?: ConversionOptions): Promise<Buffer> {
+    const htmlBuffer = await this.toHTML(markdown);
+    return htmlBuffer;
+  }
+
+  async toDOCX(markdown: string): Promise<Buffer> {
+    const { Document, Packer, Paragraph, TextRun, HeadingLevel } = await import('docx');
+
+    const lines = markdown.split('\n');
+    const paragraphs: any[] = [];
+
+    for (const line of lines) {
+      const trimmedLine = line.trim();
+
+      if (!trimmedLine) {
+        continue;
+      }
+
+      let headingLevel: typeof HeadingLevel[keyof typeof HeadingLevel] | undefined;
+      let text = trimmedLine;
+
+      if (trimmedLine.startsWith('# ')) {
+        headingLevel = HeadingLevel.HEADING_1;
+        text = trimmedLine.substring(2);
+      } else if (trimmedLine.startsWith('## ')) {
+        headingLevel = HeadingLevel.HEADING_2;
+        text = trimmedLine.substring(3);
+      } else if (trimmedLine.startsWith('### ')) {
+        headingLevel = HeadingLevel.HEADING_3;
+        text = trimmedLine.substring(4);
+      } else if (trimmedLine.startsWith('#### ')) {
+        headingLevel = HeadingLevel.HEADING_4;
+        text = trimmedLine.substring(5);
+      } else if (trimmedLine.startsWith('##### ')) {
+        headingLevel = HeadingLevel.HEADING_5;
+        text = trimmedLine.substring(6);
+      } else if (trimmedLine.startsWith('###### ')) {
+        headingLevel = HeadingLevel.HEADING_6;
+        text = trimmedLine.substring(7);
+      }
+
+      const textRuns = this.parseInlineFormatting(text);
+
+      const paragraph = new Paragraph({
+        children: textRuns,
+        heading: headingLevel
+      });
+
+      paragraphs.push(paragraph);
+    }
+
+    const doc = new Document({
+      sections: [{
+        properties: {},
+        children: paragraphs
+      }]
+    });
+
+    return await Packer.toBuffer(doc);
+  }
+
+  async toText(markdown: string): Promise<Buffer> {
+    let text = markdown;
+
+    text = text.replace(/^#{1,6}\s+/gm, '');
+    text = text.replace(/\*\*(.*?)\*\*/g, '$1');
+    text = text.replace(/\*(.*?)\*/g, '$1');
+    text = text.replace(/__(.*?)__/g, '$1');
+    text = text.replace(/_(.*?)_/g, '$1');
+    text = text.replace(/~~(.*?)~~/g, '$1');
+    text = text.replace(/`{3}[\s\S]*?`{3}/g, (match) => {
+      return match.replace(/`{3}\w*\n?/g, '').trim();
+    });
+    text = text.replace(/`(.*?)`/g, '$1');
+    text = text.replace(/\[([^\]]+)\]\([^\)]+\)/g, '$1');
+    text = text.replace(/!\[([^\]]*)\]\([^\)]+\)/g, '');
+    text = text.replace(/^[-*+]\s+/gm, '• ');
+    text = text.replace(/^\d+\.\s+/gm, (match) => match);
+    text = text.replace(/^>\s+/gm, '');
+    text = text.replace(/---/g, '');
+    text = text.replace(/\n{3,}/g, '\n\n');
+
+    return Buffer.from(text.trim(), 'utf-8');
+  }
+
+  private parseInlineFormatting(text: string): any[] {
+    const { TextRun } = require('docx');
+    const runs: any[] = [];
+
+    const regex = /(\*\*(.*?)\*\*|\*(.*?)\*|`(.*?)`)/g;
+    let lastIndex = 0;
+    let match;
+
+    while ((match = regex.exec(text)) !== null) {
+      if (match.index > lastIndex) {
+        runs.push(new TextRun({
+          text: text.substring(lastIndex, match.index)
+        }));
+      }
+
+      if (match[2]) {
+        runs.push(new TextRun({
+          text: match[2],
+          bold: true
+        }));
+      } else if (match[3]) {
+        runs.push(new TextRun({
+          text: match[3],
+          italics: true
+        }));
+      } else if (match[4]) {
+        runs.push(new TextRun({
+          text: match[4],
+          font: 'Courier New'
+        }));
+      }
+
+      lastIndex = match.index + match[0].length;
+    }
+
+    if (lastIndex < text.length) {
+      runs.push(new TextRun({
+        text: text.substring(lastIndex)
+      }));
+    }
+
+    if (runs.length === 0) {
+      runs.push(new TextRun({ text }));
+    }
+
+    return runs;
+  }
+}
