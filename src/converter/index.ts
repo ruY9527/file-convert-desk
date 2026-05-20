@@ -47,11 +47,14 @@ export class FileConverter {
       onProgress?.({ status: 'converting', progress: 40, message: '正在转换...' });
 
       let content: string | Buffer;
+      let docxHtml: string | undefined;
 
       if (inputFormat === 'pdf') {
         content = await this.pdfConverter.read(inputPath);
       } else if (inputFormat === 'docx') {
         content = await this.docxConverter.read(inputPath);
+        // 同时读取 HTML 版本，用于格式转换（避免纯文本→HTML 的信息丢失）
+        docxHtml = await this.docxConverter.readAsHTML(inputPath);
       } else if (inputFormat === 'md') {
         content = await this.markdownConverter.read(inputPath);
       } else if (inputFormat === 'html') {
@@ -65,15 +68,15 @@ export class FileConverter {
       let output: Buffer;
 
       if (options.targetFormat === 'pdf') {
-        output = await this.convertToPDF(content, inputFormat, options);
+        output = await this.convertToPDF(content, inputFormat, options, docxHtml);
       } else if (options.targetFormat === 'docx') {
-        output = await this.convertToDOCX(content, inputFormat, options);
+        output = await this.convertToDOCX(content, inputFormat, options, inputPath);
       } else if (options.targetFormat === 'md') {
-        output = await this.convertToMarkdown(content, inputFormat);
+        output = await this.convertToMarkdown(content, inputFormat, inputPath, docxHtml);
       } else if (options.targetFormat === 'html') {
-        output = await this.convertToHTML(content, inputFormat);
+        output = await this.convertToHTML(content, inputFormat, inputPath, docxHtml);
       } else {
-        output = await this.convertToText(content, inputFormat);
+        output = await this.convertToText(content, inputFormat, inputPath);
       }
 
       onProgress?.({ status: 'writing', progress: 80, message: '正在保存文件...' });
@@ -127,21 +130,21 @@ export class FileConverter {
     return path.join(dir, `${baseName}${ext}`);
   }
 
-  private async convertToPDF(content: string | Buffer, inputFormat: FileFormat, options: ConversionOptions): Promise<Buffer> {
+  private async convertToPDF(content: string | Buffer, inputFormat: FileFormat, options: ConversionOptions, docxHtml?: string): Promise<Buffer> {
     if (inputFormat === 'md') {
       return this.markdownConverter.toPDF(content as string, options);
     } else if (inputFormat === 'html') {
       return this.htmlConverter.toPDF(content as string, options);
     } else if (inputFormat === 'docx') {
-      return this.docxConverter.toPDF(content as string, options);
+      return this.docxConverter.toPDF(docxHtml || content as string, options);
     } else {
       return this.textConverter.toPDF(content as string, options);
     }
   }
 
-  private async convertToDOCX(content: string | Buffer, inputFormat: FileFormat, options: ConversionOptions): Promise<Buffer> {
+  private async convertToDOCX(content: string | Buffer, inputFormat: FileFormat, options: ConversionOptions, inputPath?: string): Promise<Buffer> {
     if (inputFormat === 'pdf') {
-      return this.pdfConverter.toDOCX(content as string);
+      return this.pdfConverter.toDOCX(content as string, inputPath);
     } else if (inputFormat === 'md') {
       return this.markdownConverter.toDOCX(content as string);
     } else if (inputFormat === 'html') {
@@ -151,11 +154,11 @@ export class FileConverter {
     }
   }
 
-  private async convertToMarkdown(content: string | Buffer, inputFormat: FileFormat): Promise<Buffer> {
+  private async convertToMarkdown(content: string | Buffer, inputFormat: FileFormat, inputPath?: string, docxHtml?: string): Promise<Buffer> {
     if (inputFormat === 'pdf') {
-      return this.pdfConverter.toMarkdown(content as string);
+      return this.pdfConverter.toMarkdown(content as string, inputPath);
     } else if (inputFormat === 'docx') {
-      return this.docxConverter.toMarkdown(content as string);
+      return this.docxConverter.toMarkdown(docxHtml || content as string);
     } else if (inputFormat === 'html') {
       return this.htmlConverter.toMarkdown(content as string);
     } else {
@@ -163,11 +166,11 @@ export class FileConverter {
     }
   }
 
-  private async convertToHTML(content: string | Buffer, inputFormat: FileFormat): Promise<Buffer> {
+  private async convertToHTML(content: string | Buffer, inputFormat: FileFormat, inputPath?: string, docxHtml?: string): Promise<Buffer> {
     if (inputFormat === 'pdf') {
-      return this.pdfConverter.toHTML(content as string);
+      return this.pdfConverter.toHTML(content as string, inputPath);
     } else if (inputFormat === 'docx') {
-      return this.docxConverter.toHTML(content as string);
+      return this.docxConverter.toHTML(docxHtml || content as string);
     } else if (inputFormat === 'md') {
       return this.markdownConverter.toHTML(content as string);
     } else {
@@ -175,9 +178,9 @@ export class FileConverter {
     }
   }
 
-  private async convertToText(content: string | Buffer, inputFormat: FileFormat): Promise<Buffer> {
+  private async convertToText(content: string | Buffer, inputFormat: FileFormat, inputPath?: string): Promise<Buffer> {
     if (inputFormat === 'pdf') {
-      return this.pdfConverter.toText(content as string);
+      return this.pdfConverter.toText(content as string, inputPath);
     } else if (inputFormat === 'docx') {
       return this.docxConverter.toText(content as string);
     } else if (inputFormat === 'md') {

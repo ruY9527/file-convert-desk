@@ -8,6 +8,12 @@ out/
 release/
 build/
 
+# Compiled JS/DTS in source directories
+src/**/*.js
+src/**/*.d.ts
+src/**/*.js.map
+src/**/*.d.ts.map
+
 # IDE
 .vscode/
 .idea/

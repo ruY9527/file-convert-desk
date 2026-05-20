@@ -146,7 +146,7 @@ const FileDropZone: React.FC<FileDropZoneProps> = ({ onFilesSelected }) => {
         {isDragging ? '松开鼠标添加文件' : '把文件拖到这里'}
       </div>
       <div className="drop-zone-hint">
-        或者点击这里选择文件
+        或者点击这里选择文件（支持批量选择）
       </div>
     </div>
   );

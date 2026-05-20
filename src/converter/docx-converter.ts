@@ -18,13 +18,8 @@ export class DOCXConverter {
     return result.value;
   }
 
-  async toMarkdown(text: string): Promise<Buffer> {
+  async toMarkdown(html: string): Promise<Buffer> {
     const TurndownService = (await import('turndown')).default;
-
-    const mammoth = await import('mammoth');
-    const htmlResult = await mammoth.convertToHtml({
-      buffer: Buffer.from(text, 'utf-8')
-    });
 
     const turndownService = new TurndownService({
       headingStyle: 'atx',
@@ -36,17 +31,12 @@ export class DOCXConverter {
       replacement: (content) => `~~${content}~~`
     });
 
-    const markdown = turndownService.turndown(htmlResult.value);
+    const markdown = turndownService.turndown(html);
     return Buffer.from(markdown, 'utf-8');
   }
 
-  async toHTML(text: string): Promise<Buffer> {
-    const mammoth = await import('mammoth');
-    const result = await mammoth.convertToHtml({
-      buffer: Buffer.from(text, 'utf-8')
-    });
-
-    const html = `<!DOCTYPE html>
+  async toHTML(html: string): Promise<Buffer> {
+    const fullHtml = `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="UTF-8">
@@ -60,19 +50,14 @@ export class DOCXConverter {
   </style>
 </head>
 <body>
-${result.value}
+${html}
 </body>
 </html>`;
 
-    return Buffer.from(html, 'utf-8');
+    return Buffer.from(fullHtml, 'utf-8');
   }
 
-  async toPDF(text: string, options?: ConversionOptions): Promise<Buffer> {
-    const mammoth = await import('mammoth');
-    const htmlResult = await mammoth.convertToHtml({
-      buffer: Buffer.from(text, 'utf-8')
-    });
-
+  async toPDF(html: string, options?: ConversionOptions): Promise<Buffer> {
     const pageSize = options?.pageSize || 'A4';
     const margins = options?.margins || 'normal';
 
@@ -82,7 +67,7 @@ ${result.value}
       wide: '1.5in'
     };
 
-    const html = `<!DOCTYPE html>
+    const fullHtml = `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="UTF-8">
@@ -101,11 +86,11 @@ ${result.value}
   </style>
 </head>
 <body>
-${htmlResult.value}
+${html}
 </body>
 </html>`;
 
-    return Buffer.from(html, 'utf-8');
+    return Buffer.from(fullHtml, 'utf-8');
   }
 
   async toText(text: string): Promise<Buffer> {

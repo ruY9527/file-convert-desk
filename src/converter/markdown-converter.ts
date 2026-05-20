@@ -51,8 +51,39 @@ ${htmlContent}
   }
 
   async toPDF(markdown: string, options?: ConversionOptions): Promise<Buffer> {
-    const htmlBuffer = await this.toHTML(markdown);
-    return htmlBuffer;
+    const MarkdownIt = (await import('markdown-it')).default;
+    const md = new MarkdownIt({ html: true, linkify: true, typographer: true });
+    const htmlContent = md.render(markdown);
+
+    const pageSize = options?.pageSize || 'A4';
+    const margins = options?.margins || 'normal';
+    const marginMap = { narrow: '0.5in', normal: '1in', wide: '1.5in' };
+
+    const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <style>
+    @page { size: ${pageSize}; margin: ${marginMap[margins]}; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333; }
+    h1, h2, h3, h4, h5, h6 { margin-top: 24px; margin-bottom: 16px; font-weight: 600; }
+    code { background: #f6f8fa; padding: 0.2em 0.4em; border-radius: 3px; font-size: 85%; }
+    pre { background: #f6f8fa; padding: 16px; border-radius: 6px; overflow-x: auto; }
+    pre code { background: transparent; padding: 0; }
+    blockquote { border-left: 4px solid #dfe2e5; padding: 0 1em; color: #6a737d; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #dfe2e5; padding: 6px 13px; }
+    th { background-color: #f6f8fa; }
+    img { max-width: 100%; }
+    a { color: #0366d6; }
+  </style>
+</head>
+<body>
+${htmlContent}
+</body>
+</html>`;
+
+    return Buffer.from(html, 'utf-8');
   }
 
   async toDOCX(markdown: string): Promise<Buffer> {

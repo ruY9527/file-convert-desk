@@ -27,7 +27,79 @@ export class PDFConverter {
     return fullText;
   }
 
-  async toMarkdown(text: string): Promise<Buffer> {
+  private isTextGarbled(text: string): boolean {
+    if (!text || text.trim().length === 0) return true;
+    const cleaned = text.replace(/\s+/g, '');
+    if (cleaned.length === 0) return true;
+
+    let garbledCount = 0;
+    for (const char of cleaned) {
+      const code = char.charCodeAt(0);
+      if ((code >= 0xE000 && code <= 0xF8FF) || code === 0xFFFD || (code < 0x20 && code !== 0x0A && code !== 0x0D && code !== 0x09)) {
+        garbledCount++;
+      }
+    }
+    return garbledCount / cleaned.length > 0.3;
+  }
+
+  // 将 PDF 每页渲染为 PNG 图片 Buffer
+  private async renderPagesToImages(filePath: string): Promise<Buffer[]> {
+    const { createCanvas } = await import('@napi-rs/canvas');
+    const pdfjsLib = await import('pdfjs-dist');
+    const data = new Uint8Array(fs.readFileSync(filePath));
+    const pdf = await pdfjsLib.getDocument({ data }).promise;
+
+    const images: Buffer[] = [];
+    const scale = 2;
+
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      const viewport = page.getViewport({ scale });
+
+      const canvas = createCanvas(viewport.width, viewport.height);
+      const context = canvas.getContext('2d');
+
+      // pdfjs-dist 需要的 canvas 工厂接口
+      await page.render({
+        canvasContext: context as any,
+        viewport
+      }).promise;
+
+      const pngBuffer = canvas.toBuffer('image/png');
+      images.push(pngBuffer);
+    }
+
+    return images;
+  }
+
+  // 检测是否需要回退为图片模式，返回图片数组或 null
+  private async getImagesIfNeeded(filePath: string, text: string): Promise<Buffer[] | null> {
+    // 空文本（扫描件）或乱码文本，回退为图片
+    if (this.isTextGarbled(text)) {
+      try {
+        return await this.renderPagesToImages(filePath);
+      } catch (e) {
+        console.error('PDF 渲染为图片失败:', e);
+        return null;
+      }
+    }
+    return null;
+  }
+
+  async toMarkdown(text: string, filePath?: string): Promise<Buffer> {
+    // 如果有文件路径，检测是否需要图片回退
+    if (filePath) {
+      const images = await this.getImagesIfNeeded(filePath, text);
+      if (images) {
+        let markdown = '';
+        for (let i = 0; i < images.length; i++) {
+          const base64 = images[i].toString('base64');
+          markdown += `![第 ${i + 1} 页](data:image/png;base64,${base64})\n\n`;
+        }
+        return Buffer.from(markdown.trim(), 'utf-8');
+      }
+    }
+
     const lines = text.split('\n');
     let markdown = '';
 
@@ -44,7 +116,21 @@ export class PDFConverter {
     return Buffer.from(markdown.trim(), 'utf-8');
   }
 
-  async toHTML(text: string): Promise<Buffer> {
+  async toHTML(text: string, filePath?: string): Promise<Buffer> {
+    if (filePath) {
+      const images = await this.getImagesIfNeeded(filePath, text);
+      if (images) {
+        let html = '<!DOCTYPE html>\n<html lang="zh-CN">\n<head>\n<meta charset="UTF-8">\n<title>转换结果</title>\n';
+        html += '<style>body{font-family:sans-serif;max-width:800px;margin:0 auto;padding:20px}img{max-width:100%;height:auto;margin-bottom:20px;box-shadow:0 2px 8px rgba(0,0,0,0.1);border-radius:4px}</style>\n</head>\n<body>\n';
+        for (let i = 0; i < images.length; i++) {
+          const base64 = images[i].toString('base64');
+          html += `<div><img src="data:image/png;base64,${base64}" alt="第 ${i + 1} 页" /></div>\n`;
+        }
+        html += '</body>\n</html>';
+        return Buffer.from(html, 'utf-8');
+      }
+    }
+
     const lines = text.split('\n');
     let html = '<!DOCTYPE html>\n<html>\n<head>\n<meta charset="UTF-8">\n<title>Converted Document</title>\n</head>\n<body>\n';
 
@@ -62,8 +148,30 @@ export class PDFConverter {
     return Buffer.from(html, 'utf-8');
   }
 
-  async toDOCX(text: string): Promise<Buffer> {
-    const { Document, Packer, Paragraph, TextRun } = await import('docx');
+  async toDOCX(text: string, filePath?: string): Promise<Buffer> {
+    const { Document, Packer, Paragraph, TextRun, ImageRun, PageBreak } = await import('docx');
+
+    if (filePath) {
+      const images = await this.getImagesIfNeeded(filePath, text);
+      if (images) {
+        const children: any[] = [];
+        for (let i = 0; i < images.length; i++) {
+          children.push(new Paragraph({
+            children: [
+              new ImageRun({
+                data: new Uint8Array(images[i]),
+                transformation: { width: 600, height: 800 },
+              }),
+            ],
+          }));
+          if (i < images.length - 1) {
+            children.push(new Paragraph({ children: [new PageBreak()] }));
+          }
+        }
+        const doc = new Document({ sections: [{ children }] });
+        return await Packer.toBuffer(doc);
+      }
+    }
 
     const lines = text.split('\n');
     const paragraphs = lines
@@ -93,7 +201,13 @@ export class PDFConverter {
     return await Packer.toBuffer(doc);
   }
 
-  async toText(text: string): Promise<Buffer> {
+  async toText(text: string, filePath?: string): Promise<Buffer> {
+    if (filePath) {
+      const images = await this.getImagesIfNeeded(filePath, text);
+      if (images) {
+        return Buffer.from(`[扫描件PDF，共 ${images.length} 页，无法提取文本内容]`, 'utf-8');
+      }
+    }
     return Buffer.from(text, 'utf-8');
   }
 

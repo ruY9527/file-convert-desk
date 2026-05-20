@@ -57,6 +57,12 @@ export class HTMLConverter {
       wide: '1.5in'
     };
 
+    // 如果输入已经是完整 HTML 文档，直接使用；否则包裹一层
+    const hasHtmlTag = /<html[\s>]/i.test(html);
+    const bodyContent = hasHtmlTag
+      ? html.replace(/<\/?(!doctype|html|head|body)[^>]*>/gi, '')
+      : html;
+
     const styledHtml = `<!DOCTYPE html>
 <html>
 <head>
@@ -82,7 +88,7 @@ export class HTMLConverter {
   </style>
 </head>
 <body>
-${html}
+${bodyContent}
 </body>
 </html>`;
 
@@ -90,20 +96,101 @@ ${html}
   }
 
   async toDOCX(html: string): Promise<Buffer> {
-    const mammoth = await import('mammoth');
-    const result = await mammoth.convertToHtml({
-      buffer: Buffer.from(html, 'utf-8')
-    });
+    const { Document, Packer, Paragraph, TextRun, HeadingLevel } = await import('docx');
 
-    const { Document, Packer } = await import('docx');
+    // 从 HTML 中提取文本内容，保留基本结构
+    const children: any[] = [];
 
-    const doc = new Document({
-      sections: [{
-        properties: {},
-        children: []
-      }]
-    });
+    // 提取 body 内容（如果有）
+    let bodyContent = html;
+    const bodyMatch = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+    if (bodyMatch) {
+      bodyContent = bodyMatch[1];
+    }
 
+    // 移除 style 和 script 标签
+    bodyContent = bodyContent.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '');
+    bodyContent = bodyContent.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '');
+
+    // 按块级元素分割
+    const blocks = bodyContent.split(/(?=<(?:h[1-6]|p|div|li|blockquote|pre)[\s>])/i);
+
+    for (const block of blocks) {
+      const trimmed = block.trim();
+      if (!trimmed) continue;
+
+      // 标题
+      const headingMatch = trimmed.match(/^<h([1-6])[^>]*>([\s\S]*?)<\/h[1-6]>/i);
+      if (headingMatch) {
+        const level = parseInt(headingMatch[1]);
+        const text = this.stripTags(headingMatch[2]).trim();
+        if (!text) continue;
+        const headingLevels = [
+          HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.HEADING_3,
+          HeadingLevel.HEADING_4, HeadingLevel.HEADING_5, HeadingLevel.HEADING_6
+        ];
+        children.push(new Paragraph({
+          heading: headingLevels[level - 1],
+          children: [new TextRun({ text })]
+        }));
+        continue;
+      }
+
+      // 列表项
+      const liMatch = trimmed.match(/^<li[^>]*>([\s\S]*?)<\/li>/i);
+      if (liMatch) {
+        const text = this.stripTags(liMatch[1]).trim();
+        if (text) {
+          children.push(new Paragraph({
+            children: [new TextRun({ text: `• ${text}` })]
+          }));
+        }
+        continue;
+      }
+
+      // 代码块
+      const preMatch = trimmed.match(/^<pre[^>]*>([\s\S]*?)<\/pre>/i);
+      if (preMatch) {
+        const text = this.stripTags(preMatch[1]).trim();
+        if (text) {
+          children.push(new Paragraph({
+            children: [new TextRun({ text, font: 'Courier New', size: 20 })]
+          }));
+        }
+        continue;
+      }
+
+      // 段落 / div
+      const pMatch = trimmed.match(/^<(?:p|div)[^>]*>([\s\S]*?)<\/(?:p|div)>/i);
+      if (pMatch) {
+        const runs = this.parseInlineRuns(pMatch[1]);
+        if (runs.length > 0) {
+          children.push(new Paragraph({ children: runs }));
+        }
+        continue;
+      }
+
+      // 其他内容（纯文本行）
+      const text = this.stripTags(trimmed).trim();
+      if (text) {
+        children.push(new Paragraph({ children: [new TextRun({ text })] }));
+      }
+    }
+
+    if (children.length === 0) {
+      // 兜底：至少提取纯文本
+      const text = this.stripTags(html).trim();
+      if (text) {
+        for (const line of text.split('\n')) {
+          const t = line.trim();
+          if (t) {
+            children.push(new Paragraph({ children: [new TextRun({ text: t })] }));
+          }
+        }
+      }
+    }
+
+    const doc = new Document({ sections: [{ children }] });
     return await Packer.toBuffer(doc);
   }
 
@@ -129,5 +216,56 @@ ${html}
     text = text.trim();
 
     return Buffer.from(text, 'utf-8');
+  }
+
+  private stripTags(html: string): string {
+    return html
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#039;/g, "'");
+  }
+
+  private parseInlineRuns(html: string): any[] {
+    const { TextRun } = require('docx');
+    const runs: any[] = [];
+
+    // 简单的内联解析：bold, italic, code
+    const parts = html.split(/(<(?:strong|b|em|i|code)[^>]*>[\s\S]*?<\/(?:strong|b|em|i|code)>)/gi);
+
+    for (const part of parts) {
+      if (!part.trim()) continue;
+
+      const boldMatch = part.match(/^<(?:strong|b)[^>]*>([\s\S]*?)<\/(?:strong|b)>/i);
+      if (boldMatch) {
+        const text = this.stripTags(boldMatch[1]).trim();
+        if (text) runs.push(new TextRun({ text, bold: true }));
+        continue;
+      }
+
+      const italicMatch = part.match(/^<(?:em|i)[^>]*>([\s\S]*?)<\/(?:em|i)>/i);
+      if (italicMatch) {
+        const text = this.stripTags(italicMatch[1]).trim();
+        if (text) runs.push(new TextRun({ text, italics: true }));
+        continue;
+      }
+
+      const codeMatch = part.match(/^<code[^>]*>([\s\S]*?)<\/code>/i);
+      if (codeMatch) {
+        const text = this.stripTags(codeMatch[1]).trim();
+        if (text) runs.push(new TextRun({ text, font: 'Courier New' }));
+        continue;
+      }
+
+      // 普通文本
+      const text = this.stripTags(part).trim();
+      if (text) runs.push(new TextRun({ text }));
+    }
+
+    return runs;
   }
 }
