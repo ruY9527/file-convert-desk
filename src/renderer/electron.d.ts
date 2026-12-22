@@ -4,6 +4,7 @@ interface ElectronAPI {
   selectFiles(): Promise<string[]>;
   selectFolder(): Promise<string>;
   selectOutputDir(): Promise<string>;
+  getDefaultOutputDir(): Promise<string>;
   convertFile(inputPath: string, options: ConversionOptions): Promise<{ success: boolean; outputPath?: string; error?: string }>;
   getFileInfo(filePath: string): Promise<FileInfo>;
   openFile(filePath: string): Promise<void>;

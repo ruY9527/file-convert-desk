@@ -1,5 +1,5 @@
-import { FileFormat, FileInfo, ConversionOptions, ConversionResult, ConversionCallback } from '../types';
-import { PDFConverter } from './pdf-converter';
+import { FileFormat, ConversionOptions, ConversionResult, ConversionCallback, HtmlToPdfRenderer } from '../types';
+import { PDFConverter, PDFPrepared } from './pdf-converter';
 import { DOCXConverter } from './docx-converter';
 import { MarkdownConverter } from './markdown-converter';
 import { HTMLConverter } from './html-converter';
@@ -7,14 +7,90 @@ import { TextConverter } from './text-converter';
 import * as path from 'path';
 import * as fs from 'fs';
 
+/** 可直接展示给用户的错误（无需再包装成通用提示） */
+export class UserFacingError extends Error {
+  readonly userFriendly = true;
+}
+
+const unsupportedDocMessage = '暂不支持旧版 .doc 二进制格式，请先用 Word/WPS 另存为 .docx 后再转换';
+
+/** 统一的文件格式检测：.doc 为二进制 OLE2 格式，不在支持范围内 */
+export function detectFormat(filePath: string): FileFormat {
+  const ext = path.extname(filePath).toLowerCase();
+  if (ext === '.doc') {
+    throw new UserFacingError(unsupportedDocMessage);
+  }
+  const formatMap: Record<string, FileFormat> = {
+    '.pdf': 'pdf',
+    '.docx': 'docx',
+    '.md': 'md',
+    '.markdown': 'md',
+    '.html': 'html',
+    '.htm': 'html',
+    '.txt': 'txt'
+  };
+  return formatMap[ext] || 'txt';
+}
+
+/**
+ * 计算输出路径。outputPath 为完整目标路径，outputDir 为目录，filename 为不含扩展名的文件名。
+ * 源路径与目标路径相同时自动改名，避免覆盖源文件。
+ */
+export function getOutputPath(inputPath: string, options: ConversionOptions): string {
+  const ext = `.${options.targetFormat}`;
+  const inputBase = path.basename(inputPath, path.extname(inputPath));
+  let baseName = options.filename || inputBase;
+  if (baseName.toLowerCase().endsWith(ext)) {
+    baseName = baseName.slice(0, -ext.length);
+  }
+  if (!baseName) baseName = inputBase;
+
+  const outputDir = options.outputDir || path.dirname(inputPath);
+  let outputPath: string;
+
+  if (options.outputPath) {
+    const target = options.outputPath.trim();
+    if (/[\\/]$/.test(target)) {
+      // 以分隔符结尾，视为目录
+      outputPath = path.join(target, `${baseName}${ext}`);
+    } else {
+      const resolved = path.isAbsolute(target) ? target : path.resolve(outputDir, target);
+      outputPath = path.extname(resolved).toLowerCase() === ext
+        ? resolved
+        : `${resolved}${ext}`;
+    }
+  } else {
+    outputPath = path.join(outputDir, `${baseName}${ext}`);
+  }
+
+  // 防覆盖：Windows 大小写不敏感，统一规范化后比较
+  if (path.resolve(outputPath).toLowerCase() === path.resolve(inputPath).toLowerCase()) {
+    let index = 1;
+    let renamed: string;
+    do {
+      const suffix = index === 1 ? '' : `-${index}`;
+      renamed = path.join(path.dirname(outputPath), `${baseName}_converted${suffix}${ext}`);
+      index += 1;
+    } while (
+      path.resolve(renamed).toLowerCase() === path.resolve(inputPath).toLowerCase() ||
+      fs.existsSync(renamed)
+    );
+    outputPath = renamed;
+  }
+
+  return outputPath;
+}
+
 export class FileConverter {
   private pdfConverter: PDFConverter;
   private docxConverter: DOCXConverter;
   private markdownConverter: MarkdownConverter;
   private htmlConverter: HTMLConverter;
   private textConverter: TextConverter;
+  private htmlToPdfRenderer?: HtmlToPdfRenderer;
 
-  constructor() {
+  constructor(renderer?: HtmlToPdfRenderer) {
+    this.htmlToPdfRenderer = renderer;
     this.pdfConverter = new PDFConverter();
     this.docxConverter = new DOCXConverter();
     this.markdownConverter = new MarkdownConverter();
@@ -32,29 +108,30 @@ export class FileConverter {
     try {
       onProgress?.({ status: 'reading', progress: 0, message: '正在读取文件...' });
 
-      const inputFormat = this.detectFormat(inputPath);
-      const fileInfo: FileInfo = {
-        path: inputPath,
-        name: path.basename(inputPath),
-        format: inputFormat,
-        size: fs.statSync(inputPath).size
-      };
+      const inputFormat = detectFormat(inputPath);
 
       onProgress?.({ status: 'reading', progress: 20, message: '正在解析文件...' });
 
-      const outputPath = this.getOutputPath(inputPath, options);
+      const outputPath = getOutputPath(inputPath, options);
 
       onProgress?.({ status: 'converting', progress: 40, message: '正在转换...' });
 
       let content: string | Buffer;
       let docxHtml: string | undefined;
+      let pdfPrepared: PDFPrepared | undefined;
 
       if (inputFormat === 'pdf') {
-        content = await this.pdfConverter.read(inputPath);
+        pdfPrepared = await this.pdfConverter.prepare(inputPath);
+        content = pdfPrepared.text;
       } else if (inputFormat === 'docx') {
-        content = await this.docxConverter.read(inputPath);
-        // 同时读取 HTML 版本，用于格式转换（避免纯文本→HTML 的信息丢失）
-        docxHtml = await this.docxConverter.readAsHTML(inputPath);
+        // 按目标格式按需读取，避免 extractRawText 与 convertToHtml 重复解压 docx
+        const needsHtml = options.targetFormat === 'md' || options.targetFormat === 'html' || options.targetFormat === 'pdf';
+        if (needsHtml) {
+          docxHtml = await this.docxConverter.readAsHTML(inputPath);
+          content = docxHtml;
+        } else {
+          content = await this.docxConverter.read(inputPath);
+        }
       } else if (inputFormat === 'md') {
         content = await this.markdownConverter.read(inputPath);
       } else if (inputFormat === 'html') {
@@ -68,15 +145,19 @@ export class FileConverter {
       let output: Buffer;
 
       if (options.targetFormat === 'pdf') {
-        output = await this.convertToPDF(content, inputFormat, options, docxHtml);
+        if (!this.htmlToPdfRenderer) {
+          throw new UserFacingError('当前环境不支持静默导出 PDF，请在桌面应用中使用 PDF 导出');
+        }
+        const pdfHtml = await this.convertToPDFHtml(content, inputFormat, options, docxHtml);
+        output = await this.htmlToPdfRenderer(pdfHtml.toString('utf-8'), options);
       } else if (options.targetFormat === 'docx') {
-        output = await this.convertToDOCX(content, inputFormat, options, inputPath);
+        output = await this.convertToDOCX(content, inputFormat, options, pdfPrepared);
       } else if (options.targetFormat === 'md') {
-        output = await this.convertToMarkdown(content, inputFormat, inputPath, docxHtml);
+        output = await this.convertToMarkdown(content, inputFormat, pdfPrepared, docxHtml);
       } else if (options.targetFormat === 'html') {
-        output = await this.convertToHTML(content, inputFormat, inputPath, docxHtml);
+        output = await this.convertToHTML(content, inputFormat, pdfPrepared, docxHtml);
       } else {
-        output = await this.convertToText(content, inputFormat, inputPath);
+        output = await this.convertToText(content, inputFormat, pdfPrepared);
       }
 
       onProgress?.({ status: 'writing', progress: 80, message: '正在保存文件...' });
@@ -102,49 +183,27 @@ export class FileConverter {
 
       return {
         success: false,
-        error: this.getUserFriendlyError(errorMessage),
+        error: error instanceof UserFacingError ? errorMessage : this.getUserFriendlyError(errorMessage),
         duration: Date.now() - startTime
       };
     }
   }
 
-  private detectFormat(filePath: string): FileFormat {
-    const ext = path.extname(filePath).toLowerCase();
-    const formatMap: Record<string, FileFormat> = {
-      '.pdf': 'pdf',
-      '.doc': 'docx',
-      '.docx': 'docx',
-      '.md': 'md',
-      '.markdown': 'md',
-      '.html': 'html',
-      '.htm': 'html',
-      '.txt': 'txt'
-    };
-    return formatMap[ext] || 'txt';
-  }
-
-  private getOutputPath(inputPath: string, options: ConversionOptions): string {
-    const dir = options.outputDir || path.dirname(inputPath);
-    const ext = `.${options.targetFormat}`;
-    const baseName = options.filename || path.basename(inputPath, path.extname(inputPath));
-    return path.join(dir, `${baseName}${ext}`);
-  }
-
-  private async convertToPDF(content: string | Buffer, inputFormat: FileFormat, options: ConversionOptions, docxHtml?: string): Promise<Buffer> {
+  private async convertToPDFHtml(content: string | Buffer, inputFormat: FileFormat, options: ConversionOptions, docxHtml?: string): Promise<Buffer> {
     if (inputFormat === 'md') {
-      return this.markdownConverter.toPDF(content as string, options);
+      return this.markdownConverter.toPDFHtml(content as string, options);
     } else if (inputFormat === 'html') {
-      return this.htmlConverter.toPDF(content as string, options);
+      return this.htmlConverter.toPDFHtml(content as string, options);
     } else if (inputFormat === 'docx') {
-      return this.docxConverter.toPDF(docxHtml || content as string, options);
+      return this.docxConverter.toPDFHtml(docxHtml || content as string, options);
     } else {
-      return this.textConverter.toPDF(content as string, options);
+      return this.textConverter.toPDFHtml(content as string, options);
     }
   }
 
-  private async convertToDOCX(content: string | Buffer, inputFormat: FileFormat, options: ConversionOptions, inputPath?: string): Promise<Buffer> {
+  private async convertToDOCX(content: string | Buffer, inputFormat: FileFormat, options: ConversionOptions, pdfPrepared?: PDFPrepared): Promise<Buffer> {
     if (inputFormat === 'pdf') {
-      return this.pdfConverter.toDOCX(content as string, inputPath);
+      return this.pdfConverter.toDOCX(pdfPrepared || content as string);
     } else if (inputFormat === 'md') {
       return this.markdownConverter.toDOCX(content as string);
     } else if (inputFormat === 'html') {
@@ -154,9 +213,9 @@ export class FileConverter {
     }
   }
 
-  private async convertToMarkdown(content: string | Buffer, inputFormat: FileFormat, inputPath?: string, docxHtml?: string): Promise<Buffer> {
+  private async convertToMarkdown(content: string | Buffer, inputFormat: FileFormat, pdfPrepared?: PDFPrepared, docxHtml?: string): Promise<Buffer> {
     if (inputFormat === 'pdf') {
-      return this.pdfConverter.toMarkdown(content as string, inputPath);
+      return this.pdfConverter.toMarkdown(pdfPrepared || content as string);
     } else if (inputFormat === 'docx') {
       return this.docxConverter.toMarkdown(docxHtml || content as string);
     } else if (inputFormat === 'html') {
@@ -166,9 +225,9 @@ export class FileConverter {
     }
   }
 
-  private async convertToHTML(content: string | Buffer, inputFormat: FileFormat, inputPath?: string, docxHtml?: string): Promise<Buffer> {
+  private async convertToHTML(content: string | Buffer, inputFormat: FileFormat, pdfPrepared?: PDFPrepared, docxHtml?: string): Promise<Buffer> {
     if (inputFormat === 'pdf') {
-      return this.pdfConverter.toHTML(content as string, inputPath);
+      return this.pdfConverter.toHTML(pdfPrepared || content as string);
     } else if (inputFormat === 'docx') {
       return this.docxConverter.toHTML(docxHtml || content as string);
     } else if (inputFormat === 'md') {
@@ -178,9 +237,9 @@ export class FileConverter {
     }
   }
 
-  private async convertToText(content: string | Buffer, inputFormat: FileFormat, inputPath?: string): Promise<Buffer> {
+  private async convertToText(content: string | Buffer, inputFormat: FileFormat, pdfPrepared?: PDFPrepared): Promise<Buffer> {
     if (inputFormat === 'pdf') {
-      return this.pdfConverter.toText(content as string, inputPath);
+      return this.pdfConverter.toText(pdfPrepared || content as string);
     } else if (inputFormat === 'docx') {
       return this.docxConverter.toText(content as string);
     } else if (inputFormat === 'md') {

@@ -1,27 +1,69 @@
-import { ConversionOptions } from '../types';
 import * as fs from 'fs';
 
+export interface PDFPageImage {
+  data: Buffer;
+  /** 渲染时的 viewport 宽高（scale=2），用于保持原始宽高比 */
+  width: number;
+  height: number;
+}
+
+export interface PDFPrepared {
+  text: string;
+  images: PDFPageImage[] | null;
+}
+
 export class PDFConverter {
-  async read(filePath: string): Promise<string> {
+  /** 单次加载 PDF：提取文本，必要时渲染页面，最后 destroy 释放资源 */
+  async prepare(filePath: string): Promise<PDFPrepared> {
     const pdfjsLib = await import('pdfjs-dist');
     const data = new Uint8Array(fs.readFileSync(filePath));
+    const pdf = await pdfjsLib.getDocument({ data }).promise;
 
-    const loadingTask = pdfjsLib.getDocument({ data });
-    const pdf = await loadingTask.promise;
+    try {
+      const text = await this.extractText(pdf);
+      const images = this.isTextGarbled(text) ? await this.renderPages(pdf) : null;
+      return { text, images };
+    } finally {
+      await pdf.destroy();
+    }
+  }
 
+  /** 兼容旧调用：只有字符串 + 文件路径时走单次加载流程 */
+  private async resolvePrepared(input: string | PDFPrepared, filePath?: string): Promise<PDFPrepared> {
+    if (typeof input !== 'string') return input;
+    return filePath ? this.prepare(filePath) : { text: input, images: null };
+  }
+
+  private async extractText(pdf: any): Promise<string> {
     let fullText = '';
 
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i);
       const textContent = await page.getTextContent();
-      const pageText = textContent.items
-        .map((item: any) => item.str)
-        .join(' ');
+      let pageText = '';
+      let lastY: number | null = null;
 
-      if (i > 1) {
-        fullText += '\n\n';
+      for (const item of textContent.items as any[]) {
+        if (!item || typeof item.str !== 'string') continue;
+
+        const y = Array.isArray(item.transform) ? item.transform[5] : undefined;
+        const changedLine = typeof y === 'number' && lastY !== null && Math.abs(lastY - y) > 3;
+        if (pageText && (changedLine || item.hasEOL)) {
+          pageText += '\n';
+        }
+
+        pageText += item.str;
+
+        if (item.hasEOL) {
+          pageText += '\n';
+          lastY = null;
+        } else if (typeof y === 'number') {
+          lastY = y;
+        }
       }
-      fullText += pageText;
+
+      if (i > 1) fullText += '\n\n';
+      fullText += pageText.trimEnd();
     }
 
     return fullText;
@@ -42,21 +84,17 @@ export class PDFConverter {
     return garbledCount / cleaned.length > 0.3;
   }
 
-  // 将 PDF 每页渲染为 PNG 图片 Buffer
-  private async renderPagesToImages(filePath: string): Promise<Buffer[]> {
+  /** 将 PDF 每页渲染为 PNG 图片，并记录 viewport 宽高 */
+  private async renderPages(pdf: any): Promise<PDFPageImage[]> {
     const { createCanvas } = await import('@napi-rs/canvas');
-    const pdfjsLib = await import('pdfjs-dist');
-    const data = new Uint8Array(fs.readFileSync(filePath));
-    const pdf = await pdfjsLib.getDocument({ data }).promise;
-
-    const images: Buffer[] = [];
+    const images: PDFPageImage[] = [];
     const scale = 2;
 
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i);
       const viewport = page.getViewport({ scale });
 
-      const canvas = createCanvas(viewport.width, viewport.height);
+      const canvas = createCanvas(Math.round(viewport.width), Math.round(viewport.height));
       const context = canvas.getContext('2d');
 
       // pdfjs-dist 需要的 canvas 工厂接口
@@ -65,150 +103,132 @@ export class PDFConverter {
         viewport
       }).promise;
 
-      const pngBuffer = canvas.toBuffer('image/png');
-      images.push(pngBuffer);
+      images.push({
+        data: canvas.toBuffer('image/png'),
+        width: viewport.width,
+        height: viewport.height
+      });
     }
 
     return images;
   }
 
-  // 检测是否需要回退为图片模式，返回图片数组或 null
-  private async getImagesIfNeeded(filePath: string, text: string): Promise<Buffer[] | null> {
-    // 空文本（扫描件）或乱码文本，回退为图片
-    if (this.isTextGarbled(text)) {
-      try {
-        return await this.renderPagesToImages(filePath);
-      } catch (e) {
-        console.error('PDF 渲染为图片失败:', e);
-        return null;
-      }
-    }
-    return null;
+  private imageMarkdown(images: PDFPageImage[]): string {
+    return images
+      .map((image, i) => `![第 ${i + 1} 页](data:image/png;base64,${image.data.toString('base64')})`)
+      .join('\n\n');
   }
 
-  async toMarkdown(text: string, filePath?: string): Promise<Buffer> {
-    // 如果有文件路径，检测是否需要图片回退
-    if (filePath) {
-      const images = await this.getImagesIfNeeded(filePath, text);
-      if (images) {
-        let markdown = '';
-        for (let i = 0; i < images.length; i++) {
-          const base64 = images[i].toString('base64');
-          markdown += `![第 ${i + 1} 页](data:image/png;base64,${base64})\n\n`;
-        }
-        return Buffer.from(markdown.trim(), 'utf-8');
-      }
+  private imageHtml(images: PDFPageImage[]): string {
+    return images
+      .map((image, i) => `<div><img src="data:image/png;base64,${image.data.toString('base64')}" alt="第 ${i + 1} 页" /></div>`)
+      .join('\n');
+  }
+
+  async toMarkdown(input: string | PDFPrepared, filePath?: string): Promise<Buffer> {
+    const prepared = await this.resolvePrepared(input, filePath);
+    if (prepared.images) {
+      return Buffer.from(this.imageMarkdown(prepared.images), 'utf-8');
     }
 
-    const lines = text.split('\n');
     let markdown = '';
-
-    for (const line of lines) {
+    for (const line of prepared.text.split('\n')) {
       const trimmedLine = line.trim();
-
       if (this.isLikelyHeading(trimmedLine)) {
         markdown += `## ${trimmedLine}\n\n`;
       } else if (trimmedLine) {
         markdown += `${trimmedLine}\n\n`;
       }
     }
-
     return Buffer.from(markdown.trim(), 'utf-8');
   }
 
-  async toHTML(text: string, filePath?: string): Promise<Buffer> {
-    if (filePath) {
-      const images = await this.getImagesIfNeeded(filePath, text);
-      if (images) {
-        let html = '<!DOCTYPE html>\n<html lang="zh-CN">\n<head>\n<meta charset="UTF-8">\n<title>转换结果</title>\n';
-        html += '<style>body{font-family:sans-serif;max-width:800px;margin:0 auto;padding:20px}img{max-width:100%;height:auto;margin-bottom:20px;box-shadow:0 2px 8px rgba(0,0,0,0.1);border-radius:4px}</style>\n</head>\n<body>\n';
-        for (let i = 0; i < images.length; i++) {
-          const base64 = images[i].toString('base64');
-          html += `<div><img src="data:image/png;base64,${base64}" alt="第 ${i + 1} 页" /></div>\n`;
-        }
-        html += '</body>\n</html>';
-        return Buffer.from(html, 'utf-8');
-      }
+  async toHTML(input: string | PDFPrepared, filePath?: string): Promise<Buffer> {
+    const prepared = await this.resolvePrepared(input, filePath);
+    if (prepared.images) {
+      return Buffer.from(`<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>转换结果</title>
+<style>body{font-family:sans-serif;max-width:800px;margin:0 auto;padding:20px}img{max-width:100%;height:auto;margin-bottom:20px;box-shadow:0 2px 8px rgba(0,0,0,0.1);border-radius:4px}</style>
+</head>
+<body>
+${this.imageHtml(prepared.images)}
+</body>
+</html>`, 'utf-8');
     }
 
-    const lines = text.split('\n');
     let html = '<!DOCTYPE html>\n<html>\n<head>\n<meta charset="UTF-8">\n<title>Converted Document</title>\n</head>\n<body>\n';
-
-    for (const line of lines) {
+    for (const line of prepared.text.split('\n')) {
       const trimmedLine = line.trim();
-
       if (this.isLikelyHeading(trimmedLine)) {
         html += `<h2>${this.escapeHtml(trimmedLine)}</h2>\n`;
       } else if (trimmedLine) {
         html += `<p>${this.escapeHtml(trimmedLine)}</p>\n`;
       }
     }
-
     html += '</body>\n</html>';
     return Buffer.from(html, 'utf-8');
   }
 
-  async toDOCX(text: string, filePath?: string): Promise<Buffer> {
+  async toDOCX(input: string | PDFPrepared, filePath?: string): Promise<Buffer> {
     const { Document, Packer, Paragraph, TextRun, ImageRun, PageBreak } = await import('docx');
+    const prepared = await this.resolvePrepared(input, filePath);
 
-    if (filePath) {
-      const images = await this.getImagesIfNeeded(filePath, text);
-      if (images) {
-        const children: any[] = [];
-        for (let i = 0; i < images.length; i++) {
-          children.push(new Paragraph({
-            children: [
-              new ImageRun({
-                data: new Uint8Array(images[i]),
-                transformation: { width: 600, height: 800 },
-              }),
-            ],
-          }));
-          if (i < images.length - 1) {
-            children.push(new Paragraph({ children: [new PageBreak()] }));
-          }
+    if (prepared.images) {
+      const children: any[] = [];
+      const maxWidth = 602; // A4 可用宽度（约 6.27 英寸 @96dpi）
+
+      prepared.images.forEach((image, i) => {
+        const displayWidth = Math.min(maxWidth, image.width);
+        const displayHeight = image.width > 0
+          ? Math.round(image.height * (displayWidth / image.width))
+          : Math.round(image.height);
+
+        children.push(new Paragraph({
+          children: [
+            new ImageRun({
+              data: new Uint8Array(image.data),
+              transformation: { width: displayWidth, height: displayHeight }
+            })
+          ]
+        }));
+
+        if (i < prepared.images!.length - 1) {
+          children.push(new Paragraph({ children: [new PageBreak()] }));
         }
-        const doc = new Document({ sections: [{ children }] });
-        return await Packer.toBuffer(doc);
-      }
+      });
+
+      const doc = new Document({ sections: [{ children }] });
+      return await Packer.toBuffer(doc);
     }
 
-    const lines = text.split('\n');
-    const paragraphs = lines
+    const paragraphs = prepared.text
+      .split('\n')
       .filter(line => line.trim())
       .map(line => {
         const trimmedLine = line.trim();
         const isHeading = this.isLikelyHeading(trimmedLine);
-
         return new Paragraph({
-          children: [
-            new TextRun({
-              text: trimmedLine,
-              bold: isHeading,
-              size: isHeading ? 32 : 24
-            })
-          ]
+          children: [new TextRun({
+            text: trimmedLine,
+            bold: isHeading,
+            size: isHeading ? 32 : 24
+          })]
         });
       });
 
-    const doc = new Document({
-      sections: [{
-        properties: {},
-        children: paragraphs
-      }]
-    });
-
+    const doc = new Document({ sections: [{ properties: {}, children: paragraphs }] });
     return await Packer.toBuffer(doc);
   }
 
-  async toText(text: string, filePath?: string): Promise<Buffer> {
-    if (filePath) {
-      const images = await this.getImagesIfNeeded(filePath, text);
-      if (images) {
-        return Buffer.from(`[扫描件PDF，共 ${images.length} 页，无法提取文本内容]`, 'utf-8');
-      }
+  async toText(input: string | PDFPrepared, filePath?: string): Promise<Buffer> {
+    const prepared = await this.resolvePrepared(input, filePath);
+    if (prepared.images) {
+      return Buffer.from(`[扫描件PDF，共 ${prepared.images.length} 页，无法提取文本内容]`, 'utf-8');
     }
-    return Buffer.from(text, 'utf-8');
+    return Buffer.from(prepared.text, 'utf-8');
   }
 
   private isLikelyHeading(text: string): boolean {

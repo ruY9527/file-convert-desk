@@ -112,8 +112,8 @@ console.log(hello);
       expect(text).not.toContain('<p>');
     });
 
-    test('HTML 转 PDF', async () => {
-      const result = await htmlConverter.toPDF(sampleHTML);
+    test('HTML 生成 PDF 打印模板（HTML 由 Electron 渲染为 PDF）', async () => {
+      const result = await htmlConverter.toPDFHtml(sampleHTML);
 
       expect(result).toBeInstanceOf(Buffer);
       expect(result.length).toBeGreaterThan(0);

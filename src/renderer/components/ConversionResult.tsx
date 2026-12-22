@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 interface ConversionResultProps {
   success: boolean;
   outputPath?: string;
+  isElectron?: boolean;
   error?: string;
   onOpenFile?: () => void;
   onOpenFolder?: () => void;
@@ -12,6 +13,7 @@ interface ConversionResultProps {
 const ConversionResult: React.FC<ConversionResultProps> = ({
   success,
   outputPath,
+  isElectron,
   error,
   onOpenFile,
   onOpenFolder,
@@ -55,7 +57,7 @@ const ConversionResult: React.FC<ConversionResultProps> = ({
           fontSize: '14px',
           color: '#1890ff'
         }}>
-          文件已自动下载到您的下载文件夹
+          {isElectron ? '文件已保存到下方所示位置' : '文件已由浏览器下载，请在下载记录中查看'}
         </div>
         {outputPath && (
           <div style={{
@@ -72,7 +74,7 @@ const ConversionResult: React.FC<ConversionResultProps> = ({
               marginBottom: '8px',
               fontWeight: 500
             }}>
-              预期保存位置：
+              保存位置：
             </div>
             <div style={{
               display: 'flex',

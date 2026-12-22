@@ -35,13 +35,8 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
               if (window.electronAPI) {
                 const dir = await window.electronAPI.selectFolder();
                 if (dir) onDefaultOutputDirChange(dir);
-              } else if ('showDirectoryPicker' in window) {
-                try {
-                  const handle = await (window as any).showDirectoryPicker();
-                  onDefaultOutputDirChange(handle.name);
-                } catch {}
               } else {
-                alert('当前浏览器不支持文件夹选择，请手动输入路径');
+                alert('浏览器端无法获取真实保存路径，文件会下载到浏览器默认下载文件夹；此处仅作备注。');
               }
             }}
           >

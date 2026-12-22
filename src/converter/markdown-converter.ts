@@ -1,10 +1,10 @@
 import { ConversionOptions } from '../types';
-import * as fs from 'fs';
-import * as path from 'path';
+import { readTextWithEncoding } from './text-encoding';
+import { isSafeUrl, sanitizeHtml } from './html-sanitize';
 
 export class MarkdownConverter {
   async read(filePath: string): Promise<string> {
-    return fs.readFileSync(filePath, 'utf-8');
+    return readTextWithEncoding(filePath);
   }
 
   async toHTML(markdown: string): Promise<Buffer> {
@@ -14,8 +14,9 @@ export class MarkdownConverter {
       linkify: true,
       typographer: true
     });
+    md.validateLink = isSafeUrl;
 
-    const htmlContent = md.render(markdown);
+    const htmlContent = sanitizeHtml(md.render(markdown));
 
     const html = `<!DOCTYPE html>
 <html>
@@ -50,10 +51,12 @@ ${htmlContent}
     return Buffer.from(html, 'utf-8');
   }
 
-  async toPDF(markdown: string, options?: ConversionOptions): Promise<Buffer> {
+  /** 生成带打印样式的 HTML，由 Electron 主进程渲染为真正的 PDF */
+  async toPDFHtml(markdown: string, options?: ConversionOptions): Promise<Buffer> {
     const MarkdownIt = (await import('markdown-it')).default;
     const md = new MarkdownIt({ html: true, linkify: true, typographer: true });
-    const htmlContent = md.render(markdown);
+    md.validateLink = isSafeUrl;
+    const htmlContent = sanitizeHtml(md.render(markdown));
 
     const pageSize = options?.pageSize || 'A4';
     const margins = options?.margins || 'normal';
@@ -84,6 +87,11 @@ ${htmlContent}
 </html>`;
 
     return Buffer.from(html, 'utf-8');
+  }
+
+  /** @deprecated 仅用于兼容旧调用；返回的是 HTML，不是 PDF 文件 */
+  async toPDF(markdown: string, options?: ConversionOptions): Promise<Buffer> {
+    return this.toPDFHtml(markdown, options);
   }
 
   async toDOCX(markdown: string): Promise<Buffer> {
@@ -122,7 +130,7 @@ ${htmlContent}
         text = trimmedLine.substring(7);
       }
 
-      const textRuns = this.parseInlineFormatting(text);
+      const textRuns = this.parseInlineFormatting(text, TextRun);
 
       const paragraph = new Paragraph({
         children: textRuns,
@@ -166,8 +174,7 @@ ${htmlContent}
     return Buffer.from(text.trim(), 'utf-8');
   }
 
-  private parseInlineFormatting(text: string): any[] {
-    const { TextRun } = require('docx');
+  private parseInlineFormatting(text: string, TextRun: new (options: any) => any): any[] {
     const runs: any[] = [];
 
     const regex = /(\*\*(.*?)\*\*|\*(.*?)\*|`(.*?)`)/g;

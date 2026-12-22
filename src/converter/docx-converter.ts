@@ -1,5 +1,6 @@
 import { ConversionOptions } from '../types';
 import * as fs from 'fs';
+import { sanitizeHtml } from './html-sanitize';
 
 export class DOCXConverter {
   async read(filePath: string): Promise<string> {
@@ -57,7 +58,9 @@ ${html}
     return Buffer.from(fullHtml, 'utf-8');
   }
 
-  async toPDF(html: string, options?: ConversionOptions): Promise<Buffer> {
+  /** 生成带打印样式的 HTML，由 Electron 主进程渲染为真正的 PDF */
+  async toPDFHtml(html: string, options?: ConversionOptions): Promise<Buffer> {
+    html = sanitizeHtml(html);
     const pageSize = options?.pageSize || 'A4';
     const margins = options?.margins || 'normal';
 
@@ -91,6 +94,11 @@ ${html}
 </html>`;
 
     return Buffer.from(fullHtml, 'utf-8');
+  }
+
+  /** @deprecated 仅用于兼容旧调用；返回的是 HTML，不是 PDF 文件 */
+  async toPDF(html: string, options?: ConversionOptions): Promise<Buffer> {
+    return this.toPDFHtml(html, options);
   }
 
   async toText(text: string): Promise<Buffer> {

@@ -1,9 +1,10 @@
 import { ConversionOptions } from '../types';
-import * as fs from 'fs';
+import { readTextWithEncoding } from './text-encoding';
+import { sanitizeHtml } from './html-sanitize';
 
 export class HTMLConverter {
   async read(filePath: string): Promise<string> {
-    return fs.readFileSync(filePath, 'utf-8');
+    return readTextWithEncoding(filePath);
   }
 
   async toMarkdown(html: string): Promise<Buffer> {
@@ -47,7 +48,8 @@ export class HTMLConverter {
     return Buffer.from(markdown, 'utf-8');
   }
 
-  async toPDF(html: string, options?: ConversionOptions): Promise<Buffer> {
+  /** 生成带打印样式的 HTML，由 Electron 主进程渲染为真正的 PDF */
+  async toPDFHtml(html: string, options?: ConversionOptions): Promise<Buffer> {
     const pageSize = options?.pageSize || 'A4';
     const margins = options?.margins || 'normal';
 
@@ -59,9 +61,9 @@ export class HTMLConverter {
 
     // 如果输入已经是完整 HTML 文档，直接使用；否则包裹一层
     const hasHtmlTag = /<html[\s>]/i.test(html);
-    const bodyContent = hasHtmlTag
+    const bodyContent = sanitizeHtml(hasHtmlTag
       ? html.replace(/<\/?(!doctype|html|head|body)[^>]*>/gi, '')
-      : html;
+      : html);
 
     const styledHtml = `<!DOCTYPE html>
 <html>
@@ -93,6 +95,11 @@ ${bodyContent}
 </html>`;
 
     return Buffer.from(styledHtml, 'utf-8');
+  }
+
+  /** @deprecated 仅用于兼容旧调用；返回的是 HTML，不是 PDF 文件 */
+  async toPDF(html: string, options?: ConversionOptions): Promise<Buffer> {
+    return this.toPDFHtml(html, options);
   }
 
   async toDOCX(html: string): Promise<Buffer> {
@@ -163,7 +170,7 @@ ${bodyContent}
       // 段落 / div
       const pMatch = trimmed.match(/^<(?:p|div)[^>]*>([\s\S]*?)<\/(?:p|div)>/i);
       if (pMatch) {
-        const runs = this.parseInlineRuns(pMatch[1]);
+        const runs = this.parseInlineRuns(pMatch[1], TextRun);
         if (runs.length > 0) {
           children.push(new Paragraph({ children: runs }));
         }
@@ -230,8 +237,7 @@ ${bodyContent}
       .replace(/&#039;/g, "'");
   }
 
-  private parseInlineRuns(html: string): any[] {
-    const { TextRun } = require('docx');
+  private parseInlineRuns(html: string, TextRun: new (options: any) => any): any[] {
     const runs: any[] = [];
 
     // 简单的内联解析：bold, italic, code

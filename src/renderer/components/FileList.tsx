@@ -1,5 +1,6 @@
 import React from 'react';
 import { FileInfo, FileFormat } from '../../types';
+import { FORMAT_ICONS, FORMAT_NAMES, SUPPORTED_FORMATS, formatFileSize } from '../utils/file';
 
 interface FileListProps {
   files: FileInfo[];
@@ -9,30 +10,6 @@ interface FileListProps {
   onOutputPathChange: (index: number, path: string) => void;
 }
 
-const formatIcons: Record<string, string> = {
-  pdf: '📄',
-  docx: '📝',
-  md: '📋',
-  html: '🌐',
-  txt: '📃'
-};
-
-const formatNames: Record<string, string> = {
-  pdf: 'PDF',
-  docx: 'DOCX',
-  md: 'Markdown',
-  html: 'HTML',
-  txt: 'TXT'
-};
-
-const allFormats: FileFormat[] = ['pdf', 'docx', 'md', 'html', 'txt'];
-
-const formatFileSize = (bytes: number): string => {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-};
-
 const FileList: React.FC<FileListProps> = ({ files, fileSettings, onRemove, onFormatChange, onOutputPathChange }) => {
   return (
     <div className="card">
@@ -40,16 +17,20 @@ const FileList: React.FC<FileListProps> = ({ files, fileSettings, onRemove, onFo
       <ul className="file-list">
         {files.map((file, index) => {
           const settings = fileSettings[index] || { targetFormat: 'docx' as FileFormat };
+          const availableFormats = SUPPORTED_FORMATS.filter(f => f !== file.format);
+          const selectedFormat = availableFormats.includes(settings.targetFormat)
+            ? settings.targetFormat
+            : availableFormats[0];
           return (
-            <li key={index} className="file-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '8px' }}>
+            <li key={file.id} className="file-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '8px' }}>
               <div style={{ display: 'flex', alignItems: 'center' }}>
                 <span className="file-icon">
-                  {formatIcons[file.format] || '📄'}
+                  {FORMAT_ICONS[file.format]}
                 </span>
                 <div className="file-info">
                   <div className="file-name">{file.name}</div>
                   <div className="file-meta">
-                    {formatNames[file.format] || file.format} · {formatFileSize(file.size)}
+                    {FORMAT_NAMES[file.format]} · {formatFileSize(file.size)}
                   </div>
                 </div>
                 <div className="file-actions">
@@ -72,7 +53,7 @@ const FileList: React.FC<FileListProps> = ({ files, fileSettings, onRemove, onFo
                 <label style={{ display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
                   转为
                   <select
-                    value={settings.targetFormat}
+                    value={selectedFormat}
                     onChange={(e) => onFormatChange(index, e.target.value as FileFormat)}
                     style={{
                       padding: '4px 8px',
@@ -82,8 +63,8 @@ const FileList: React.FC<FileListProps> = ({ files, fileSettings, onRemove, onFo
                       background: '#fff'
                     }}
                   >
-                    {allFormats.map(f => (
-                      <option key={f} value={f}>{formatNames[f]}</option>
+                    {availableFormats.map(f => (
+                      <option key={f} value={f}>{FORMAT_NAMES[f]}</option>
                     ))}
                   </select>
                 </label>

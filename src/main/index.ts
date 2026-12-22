@@ -1,11 +1,12 @@
-import { app, BrowserWindow, ipcMain, dialog } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, shell, OpenDialogOptions } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
-import { FileConverter } from '../converter';
-import { FileFormat, ConversionOptions } from '../types';
+import { FileConverter, detectFormat } from '../converter';
+import { ConversionOptions, createFileInfo } from '../types';
+import { renderHtmlToPdf } from './pdf-renderer';
 
 let mainWindow: BrowserWindow | null = null;
-const converter = new FileConverter();
+const converter = new FileConverter(renderHtmlToPdf);
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -53,30 +54,39 @@ app.on('activate', () => {
 });
 
 ipcMain.handle('select-files', async () => {
-  const result = await dialog.showOpenDialog(mainWindow!, {
+  const options: OpenDialogOptions = {
     properties: ['openFile', 'multiSelections'],
     filters: [
-      { name: '支持的文件', extensions: ['pdf', 'doc', 'docx', 'md', 'html', 'htm', 'txt'] }
+      { name: '支持的文件', extensions: ['pdf', 'docx', 'md', 'markdown', 'html', 'htm', 'txt'] }
     ]
-  });
+  };
+  const result = mainWindow
+    ? await dialog.showOpenDialog(mainWindow, options)
+    : await dialog.showOpenDialog(options);
 
   return result.filePaths;
 });
 
 ipcMain.handle('select-folder', async () => {
-  const result = await dialog.showOpenDialog(mainWindow!, {
-    properties: ['openDirectory']
-  });
+  const options: OpenDialogOptions = { properties: ['openDirectory'] };
+  const result = mainWindow
+    ? await dialog.showOpenDialog(mainWindow, options)
+    : await dialog.showOpenDialog(options);
 
   return result.filePaths[0];
 });
 
 ipcMain.handle('select-output-dir', async () => {
-  const result = await dialog.showOpenDialog(mainWindow!, {
-    properties: ['openDirectory', 'createDirectory']
-  });
+  const options: OpenDialogOptions = { properties: ['openDirectory', 'createDirectory'] };
+  const result = mainWindow
+    ? await dialog.showOpenDialog(mainWindow, options)
+    : await dialog.showOpenDialog(options);
 
   return result.filePaths[0];
+});
+
+ipcMain.handle('get-default-output-dir', async () => {
+  return app.getPath('downloads');
 });
 
 ipcMain.handle('convert-file', async (event, inputPath: string, options: ConversionOptions) => {
@@ -88,41 +98,22 @@ ipcMain.handle('convert-file', async (event, inputPath: string, options: Convers
 ipcMain.handle('get-file-info', async (event, filePath: string) => {
   try {
     const stats = fs.statSync(filePath);
-    const ext = path.extname(filePath).toLowerCase();
+    const format = detectFormat(filePath);
 
-    const formatMap: Record<string, FileFormat> = {
-      '.pdf': 'pdf',
-      '.doc': 'docx',
-      '.docx': 'docx',
-      '.md': 'md',
-      '.markdown': 'md',
-      '.html': 'html',
-      '.htm': 'html',
-      '.txt': 'txt'
-    };
-
-    return {
-      path: filePath,
-      name: path.basename(filePath),
-      format: formatMap[ext] || 'txt',
-      size: stats.size
-    };
+    return createFileInfo(filePath, path.basename(filePath), format, stats.size);
   } catch (error) {
-    throw new Error('无法读取文件信息');
+    throw error instanceof Error ? error : new Error('无法读取文件信息');
   }
 });
 
 ipcMain.handle('open-file', async (event, filePath: string) => {
-  const { shell } = require('electron');
   await shell.openPath(filePath);
 });
 
 ipcMain.handle('open-folder', async (event, folderPath: string) => {
-  const { shell } = require('electron');
   await shell.openPath(folderPath);
 });
 
 ipcMain.handle('show-item-in-folder', async (event, filePath: string) => {
-  const { shell } = require('electron');
   shell.showItemInFolder(filePath);
 });

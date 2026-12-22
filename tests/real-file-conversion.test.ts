@@ -111,7 +111,7 @@ describe('真实文件转换测试', () => {
       expect(content).not.toContain('<h1>');
     });
 
-    test('HTML 转 PDF 文件', async () => {
+    test('HTML 转 PDF 文件（Node 环境无渲染器时明确报错）', async () => {
       const result = await converter.convert(testFile, {
         targetFormat: 'pdf',
         outputDir: outputDir,
@@ -119,11 +119,22 @@ describe('真实文件转换测试', () => {
         margins: 'normal'
       });
 
-      expect(result.success).toBe(true);
-      expect(fs.existsSync(result.outputPath!)).toBe(true);
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('桌面应用');
+    });
 
-      const stats = fs.statSync(result.outputPath!);
-      expect(stats.size).toBeGreaterThan(0);
+    test('注入渲染器后输出真实 PDF（校验 %PDF- 文件头）', async () => {
+      const pdfConverter = new FileConverter(async (html: string) => {
+        expect(html).toContain('@page');
+        return Buffer.from('%PDF-1.4\n%%EOF');
+      });
+      const result = await pdfConverter.convert(testFile, {
+        targetFormat: 'pdf',
+        outputDir: outputDir
+      });
+
+      expect(result.success).toBe(true);
+      expect(fs.readFileSync(result.outputPath!).subarray(0, 5).toString()).toBe('%PDF-');
     });
   });
 
@@ -209,7 +220,7 @@ describe('真实文件转换测试', () => {
       expect(result.error).toBeDefined();
     });
 
-    test('不支持的格式应返回错误', async () => {
+    test('未知扩展名按纯文本兜底处理', async () => {
       const testFile = path.join(fixturesDir, 'test.xyz');
       fs.writeFileSync(testFile, 'test content');
 

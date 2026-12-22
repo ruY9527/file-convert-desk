@@ -1,9 +1,10 @@
 import { ConversionOptions } from '../types';
-import * as fs from 'fs';
+import { readTextWithEncoding } from './text-encoding';
+import { sanitizeHtml } from './html-sanitize';
 
 export class TextConverter {
   async read(filePath: string): Promise<string> {
-    return fs.readFileSync(filePath, 'utf-8');
+    return readTextWithEncoding(filePath);
   }
 
   async toHTML(text: string): Promise<Buffer> {
@@ -73,7 +74,8 @@ export class TextConverter {
     return Buffer.from(markdown.trim(), 'utf-8');
   }
 
-  async toPDF(text: string, options?: ConversionOptions): Promise<Buffer> {
+  /** 生成带打印样式的 HTML，由 Electron 主进程渲染为真正的 PDF */
+  async toPDFHtml(text: string, options?: ConversionOptions): Promise<Buffer> {
     const pageSize = options?.pageSize || 'A4';
     const margins = options?.margins || 'normal';
 
@@ -116,7 +118,12 @@ ${htmlContent}
 </body>
 </html>`;
 
-    return Buffer.from(html, 'utf-8');
+    return Buffer.from(sanitizeHtml(html), 'utf-8');
+  }
+
+  /** @deprecated 仅用于兼容旧调用；返回的是 HTML，不是 PDF 文件 */
+  async toPDF(text: string, options?: ConversionOptions): Promise<Buffer> {
+    return this.toPDFHtml(text, options);
   }
 
   async toDOCX(text: string): Promise<Buffer> {

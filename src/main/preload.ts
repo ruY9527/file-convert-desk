@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   selectFiles: (): Promise<string[]> => ipcRenderer.invoke('select-files'),
   selectFolder: (): Promise<string> => ipcRenderer.invoke('select-folder'),
   selectOutputDir: (): Promise<string> => ipcRenderer.invoke('select-output-dir'),
+  getDefaultOutputDir: (): Promise<string> => ipcRenderer.invoke('get-default-output-dir'),
 
   convertFile: (inputPath: string, options: ConversionOptions) =>
     ipcRenderer.invoke('convert-file', inputPath, options),

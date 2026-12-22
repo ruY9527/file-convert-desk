@@ -1,24 +1,15 @@
 import React, { useState, useCallback, useRef } from 'react';
-import { FileInfo, FileFormat } from '../../types';
+import { FileInfo } from '../../types';
+import {
+  ACCEPT_EXTENSIONS,
+  UNSUPPORTED_DOC_MESSAGE,
+  createBrowserFileInfo,
+  isUnsupportedDoc
+} from '../utils/file';
 
 interface FileDropZoneProps {
   onFilesSelected: (files: FileInfo[], rawFiles?: File[]) => void;
 }
-
-const getFileFormat = (filename: string): FileFormat => {
-  const ext = filename.split('.').pop()?.toLowerCase() || '';
-  const formatMap: Record<string, FileFormat> = {
-    pdf: 'pdf',
-    doc: 'docx',
-    docx: 'docx',
-    md: 'md',
-    markdown: 'md',
-    html: 'html',
-    htm: 'html',
-    txt: 'txt'
-  };
-  return formatMap[ext] || 'txt';
-};
 
 const FileDropZone: React.FC<FileDropZoneProps> = ({ onFilesSelected }) => {
   const [isDragging, setIsDragging] = useState(false);
@@ -41,86 +32,66 @@ const FileDropZone: React.FC<FileDropZoneProps> = ({ onFilesSelected }) => {
     e.stopPropagation();
   }, []);
 
-  const handleDrop = useCallback(async (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragging(false);
+  const acceptFiles = useCallback(async (files: File[]) => {
+    const supported = files.filter(file => {
+      const ok = !isUnsupportedDoc(file.name);
+      if (!ok) alert(UNSUPPORTED_DOC_MESSAGE);
+      return ok;
+    });
+    if (supported.length === 0) return;
 
-    const files = Array.from(e.dataTransfer.files);
-    if (files.length === 0) return;
-
-    // 在 Electron 环境中使用 electronAPI
     if (window.electronAPI) {
-      const fileInfos: FileInfo[] = [];
-      for (const file of files) {
+      const infos: FileInfo[] = [];
+      for (const file of supported) {
         try {
-          const info = await window.electronAPI.getFileInfo(file.path);
-          fileInfos.push(info);
+          const filePath = (file as File & { path?: string }).path || file.name;
+          infos.push(await window.electronAPI.getFileInfo(filePath));
         } catch (error) {
-          console.error('Failed to get file info:', error);
+          alert(error instanceof Error ? error.message : '无法读取文件信息');
         }
       }
-      if (fileInfos.length > 0) {
-        onFilesSelected(fileInfos);
-      }
+      if (infos.length > 0) onFilesSelected(infos);
     } else {
-      // 在浏览器环境中使用 File API
-      const fileInfos: FileInfo[] = files.map(file => ({
-        path: file.name,
-        name: file.name,
-        format: getFileFormat(file.name),
-        size: file.size
-      }));
-      onFilesSelected(fileInfos, files);
+      onFilesSelected(supported.map(createBrowserFileInfo), supported);
     }
   }, [onFilesSelected]);
 
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    void acceptFiles(Array.from(e.dataTransfer.files));
+  }, [acceptFiles]);
+
   const handleSelectFiles = useCallback(async () => {
-    // 在 Electron 环境中使用 electronAPI
     if (window.electronAPI) {
       try {
-        const filePaths = await window.electronAPI.selectFiles();
-        if (filePaths.length === 0) return;
-
-        const fileInfos: FileInfo[] = [];
-        for (const filePath of filePaths) {
+        const paths = await window.electronAPI.selectFiles();
+        const infos: FileInfo[] = [];
+        for (const filePath of paths) {
+          if (isUnsupportedDoc(filePath)) {
+            alert(UNSUPPORTED_DOC_MESSAGE);
+            continue;
+          }
           try {
-            const info = await window.electronAPI.getFileInfo(filePath);
-            fileInfos.push(info);
+            infos.push(await window.electronAPI.getFileInfo(filePath));
           } catch (error) {
-            console.error('Failed to get file info:', error);
+            alert(error instanceof Error ? error.message : '无法读取文件信息');
           }
         }
-
-        if (fileInfos.length > 0) {
-          onFilesSelected(fileInfos);
-        }
+        if (infos.length > 0) onFilesSelected(infos);
       } catch (error) {
         console.error('Failed to select files:', error);
       }
     } else {
-      // 在浏览器环境中使用原生文件选择
       fileInputRef.current?.click();
     }
   }, [onFilesSelected]);
 
   const handleFileInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
-
-    const fileInfos: FileInfo[] = files.map(file => ({
-      path: file.name,
-      name: file.name,
-      format: getFileFormat(file.name),
-      size: file.size
-    }));
-
-    onFilesSelected(fileInfos, files);
-    // 重置 input 以便可以再次选择相同文件
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
-  }, [onFilesSelected]);
+    void acceptFiles(Array.from(e.target.files || []));
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  }, [acceptFiles]);
 
   return (
     <div
@@ -135,19 +106,13 @@ const FileDropZone: React.FC<FileDropZoneProps> = ({ onFilesSelected }) => {
         ref={fileInputRef}
         type="file"
         multiple
-        accept=".pdf,.doc,.docx,.md,.html,.htm,.txt"
+        accept={ACCEPT_EXTENSIONS}
         style={{ display: 'none' }}
         onChange={handleFileInputChange}
       />
-      <div className="drop-zone-icon">
-        {isDragging ? '📂' : '📁'}
-      </div>
-      <div className="drop-zone-text">
-        {isDragging ? '松开鼠标添加文件' : '把文件拖到这里'}
-      </div>
-      <div className="drop-zone-hint">
-        或者点击这里选择文件（支持批量选择）
-      </div>
+      <div className="drop-zone-icon">{isDragging ? '📂' : '📁'}</div>
+      <div className="drop-zone-text">{isDragging ? '松开鼠标添加文件' : '把文件拖到这里'}</div>
+      <div className="drop-zone-hint">或者点击这里选择文件（支持批量选择）</div>
     </div>
   );
 };

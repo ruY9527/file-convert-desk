@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 
 export interface BatchResultItem {
+  id?: string;
   fileName: string;
   success: boolean;
   outputPath?: string;
@@ -9,10 +10,12 @@ export interface BatchResultItem {
 
 interface BatchResultListProps {
   results: BatchResultItem[];
+  isElectron?: boolean;
+  onOpenFolder?: (outputPath: string) => void;
   onReset: () => void;
 }
 
-const BatchResultList: React.FC<BatchResultListProps> = ({ results, onReset }) => {
+const BatchResultList: React.FC<BatchResultListProps> = ({ results, isElectron, onOpenFolder, onReset }) => {
   const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
 
   const successCount = results.filter(r => r.success).length;
@@ -65,7 +68,7 @@ const BatchResultList: React.FC<BatchResultListProps> = ({ results, onReset }) =
         textAlign: 'left'
       }}>
         {results.map((item, index) => (
-          <div key={index}>
+          <div key={item.id || `${item.fileName}-${index}`}>
             <div
               style={{
                 display: 'flex',
@@ -94,6 +97,18 @@ const BatchResultList: React.FC<BatchResultListProps> = ({ results, onReset }) =
               }}>
                 {item.fileName}
               </span>
+              {item.success && isElectron && item.outputPath && onOpenFolder && (
+                <button
+                  className="btn btn-secondary btn-sm"
+                  style={{ marginLeft: '8px', whiteSpace: 'nowrap' }}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onOpenFolder(item.outputPath!);
+                  }}
+                >
+                  打开所在文件夹
+                </button>
+              )}
               {!item.success && (
                 <span style={{
                   fontSize: '12px',
