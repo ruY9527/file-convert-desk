@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "commonjs",
+    "outDir": "./dist",
+    "rootDir": "./src"
+  },
+  "include": ["src/cli/**/*", "src/converter/**/*", "src/types/**/*", "src/main/preset-store.ts", "src/main/folder-scanner.ts"]
+}

@@ -46,34 +46,34 @@ const ConversionResult: React.FC<ConversionResultProps> = ({
 
   if (success) {
     return (
-      <div className="result-card">
+      <div className="result-card" role="status" aria-live="polite">
         <div className="result-icon">✅</div>
         <div className="result-text">
           {t('successDone')}
         </div>
         <div style={{
           marginBottom: '16px',
-          background: '#e6f7ff',
-          border: '1px solid #91d5ff',
+          background: 'var(--color-primary-bg)',
+          border: '1px solid var(--color-primary)',
           borderRadius: '8px',
           padding: '12px 16px',
           fontSize: '14px',
-          color: '#1890ff'
+          color: 'var(--color-primary)'
         }}>
           {isElectron ? t('openFolder') : t('browserDownloadHint')}
         </div>
         {outputPath && (
           <div style={{
             marginBottom: '20px',
-            background: '#f6ffed',
-            border: '1px solid #b7eb8f',
+            background: 'var(--color-success-bg)',
+            border: '1px solid var(--color-success-border)',
             borderRadius: '8px',
             padding: '16px',
             textAlign: 'left'
           }}>
             <div style={{
               fontSize: '12px',
-              color: '#666',
+              color: 'var(--text-secondary)',
               marginBottom: '8px',
               fontWeight: 500
             }}>
@@ -86,12 +86,12 @@ const ConversionResult: React.FC<ConversionResultProps> = ({
             }}>
               <code style={{
                 flex: 1,
-                background: '#fff',
+                background: 'var(--bg-surface)',
                 padding: '8px 12px',
                 borderRadius: '4px',
                 fontSize: '13px',
-                color: '#333',
-                border: '1px solid #e8e8e8',
+                color: 'var(--text-primary)',
+                border: '1px solid var(--border-default)',
                 wordBreak: 'break-all',
                 fontFamily: 'Menlo, Monaco, "Courier New", monospace'
               }}>
@@ -132,7 +132,7 @@ const ConversionResult: React.FC<ConversionResultProps> = ({
   }
 
   return (
-    <div className="error-card">
+    <div className="error-card" role="alert" aria-live="assertive">
       <div className="error-icon">❌</div>
       <div className="error-text">
         {error || t('errGeneric')}

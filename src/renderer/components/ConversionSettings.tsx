@@ -5,6 +5,7 @@ import { LOCALES } from '../../i18n';
 import PresetSelector from './PresetSelector';
 import AiSettingsPanel from './AiSettingsPanel';
 import WatchFolderPanel from './WatchFolderPanel';
+import SystemIntegrationPanel from './SystemIntegrationPanel';
 
 interface ConversionSettingsProps {
   settings: AppSettings;
@@ -43,15 +44,15 @@ const optionButton = (active: boolean): React.CSSProperties => ({
   padding: '8px 14px',
   border: '1px solid ' + (active ? 'var(--primary-color)' : 'var(--border-color)'),
   borderRadius: '6px',
-  background: active ? 'var(--primary-color)' : '#fff',
-  color: active ? '#fff' : 'var(--text-color)',
+  background: active ? 'var(--primary-color)' : 'var(--bg-surface)',
+  color: active ? 'var(--text-inverse)' : 'var(--text-color)',
   cursor: 'pointer',
   fontSize: '13px'
 });
 
 const hintStyle: React.CSSProperties = {
   fontSize: '12px',
-  color: '#999',
+  color: 'var(--text-muted)',
   marginTop: '8px',
   wordBreak: 'break-all'
 };
@@ -122,6 +123,40 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
       </div>
 
       <div className="settings-section">
+        <div className="settings-title">{t('themeModeTitle')}</div>
+        <div className="settings-group">
+          {(['system', 'light', 'dark'] as const).map(mode => (
+            <button
+              key={mode}
+              type="button"
+              style={optionButton(settings.themeMode === mode)}
+              onClick={() => onSettingsChange({ themeMode: mode })}
+            >
+              {t(mode === 'system' ? 'themeSystem' : mode === 'light' ? 'themeLight' : 'themeDark')}
+            </button>
+          ))}
+        </div>
+        <div style={hintStyle}>{t('themeModeHint')}</div>
+      </div>
+
+      <div className="settings-section">
+        <div className="settings-title">{t('concurrencyTitle')}</div>
+        <div className="settings-group">
+          {([1, 2, 4] as const).map(value => (
+            <button
+              key={value}
+              type="button"
+              style={optionButton(settings.concurrency === value)}
+              onClick={() => onSettingsChange({ concurrency: value })}
+            >
+              {t(value === 1 ? 'concurrencyLow' : value === 2 ? 'concurrencyStandard' : 'concurrencyHigh')}
+            </button>
+          ))}
+        </div>
+        <div style={hintStyle}>{t('concurrencyHint')}</div>
+      </div>
+
+      <div className="settings-section">
         <div className="settings-title">{t('saveLocation')}</div>
         <div className="settings-group">
           {OUTPUT_MODE_KEYS.map(mode => (
@@ -142,7 +177,7 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
               value={settings.customOutputDir}
               onChange={(e) => onSettingsChange({ customOutputDir: e.target.value })}
               placeholder={t('chooseFolder')}
-              style={{ flex: 1, padding: '6px 10px', borderRadius: '6px', border: '1px solid #d9d9d9', fontSize: '13px', minWidth: 0 }}
+              style={{ flex: 1, padding: '6px 10px', borderRadius: '6px', border: '1px solid var(--border-default)', fontSize: '13px', minWidth: 0 }}
             />
             <button type="button" className="btn btn-secondary btn-sm" onClick={chooseCustomDir}>
               {t('chooseFolder')}
@@ -168,7 +203,7 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
       </div>
 
       <details>
-        <summary style={{ cursor: 'pointer', fontSize: '13px', color: '#666' }}>
+        <summary style={{ cursor: 'pointer', fontSize: '13px', color: 'var(--text-secondary)' }}>
           {t('advancedSettings')}
         </summary>
 
@@ -238,6 +273,12 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
         <WatchFolderPanel
           settings={settings}
           presets={presets}
+          onSettingsChange={onSettingsChange}
+        />
+      )}
+      {isElectron && (
+        <SystemIntegrationPanel
+          settings={settings}
           onSettingsChange={onSettingsChange}
         />
       )}

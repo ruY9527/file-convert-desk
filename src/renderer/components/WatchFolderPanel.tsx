@@ -10,7 +10,7 @@ interface WatchFolderPanelProps {
 }
 
 const inputStyle: React.CSSProperties = {
-  flex: 1, padding: '6px 10px', borderRadius: '6px', border: '1px solid #d9d9d9',
+  flex: 1, padding: '6px 10px', borderRadius: '6px', border: '1px solid var(--border-default)',
   fontSize: '12px', minWidth: 0
 };
 
@@ -73,13 +73,13 @@ const WatchFolderPanel: React.FC<WatchFolderPanelProps> = ({
 
   return (
     <details className="settings-section">
-      <summary style={{ cursor: 'pointer', fontSize: '13px', color: '#666' }}>
+      <summary style={{ cursor: 'pointer', fontSize: '13px', color: 'var(--text-secondary)' }}>
         {t('watcherTitle')}
       </summary>
       <div style={{ paddingTop: '12px' }}>
-        {rules.length === 0 && <div style={{ fontSize: '12px', color: '#999', marginBottom: '10px' }}>{t('watcherEmpty')}</div>}
+        {rules.length === 0 && <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '10px' }}>{t('watcherEmpty')}</div>}
         {rules.map((rule, index) => (
-          <div key={rule.id} style={{ border: '1px solid #f0f0f0', borderRadius: '6px', padding: '10px', marginBottom: '10px' }}>
+          <div key={rule.id} style={{ border: '1px solid var(--border-subtle)', borderRadius: '6px', padding: '10px', marginBottom: '10px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px' }}>
                 <input

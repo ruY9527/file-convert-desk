@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { AiTask, AppSettings, ConversionOptions, ConversionPreset, ConversionProgress, FileFormat, FileInfo, FolderScanResult, HistoryEntry, Locale, PreviewContent, SystemPaths, WatchFolderRule } from '../types';
+import { AiTask, AppSettings, ConversionOptions, ConversionPreset, ConversionProgress, FileFormat, FileInfo, FolderScanResult, HistoryEntry, Locale, PdfMetadata, PdfSplitMode, PdfWatermarkOptions, PreviewContent, SystemPaths, WatchFolderRule } from '../types';
 
 export interface PresetImportResult {
   imported: ConversionPreset[];
@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getSettings: (): Promise<AppSettings> => ipcRenderer.invoke('get-settings'),
   updateSettings: (patch: Partial<AppSettings>): Promise<AppSettings> => ipcRenderer.invoke('update-settings', patch),
   getLocale: (): Promise<Locale> => ipcRenderer.invoke('get-locale'),
+  getTheme: (): Promise<{ mode: AppSettings['themeMode']; resolved: 'light' | 'dark' }> =>
+    ipcRenderer.invoke('get-theme'),
 
   getPresets: (): Promise<ConversionPreset[]> => ipcRenderer.invoke('get-presets'),
   savePreset: (data: unknown): Promise<ConversionPreset[]> => ipcRenderer.invoke('save-preset', data),
@@ -32,6 +34,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   convertFile: (inputPath: string, options: ConversionOptions) =>
     ipcRenderer.invoke('convert-file', inputPath, options),
+  jobCancel: (jobId: string): Promise<boolean> => ipcRenderer.invoke('job-cancel', jobId),
+  jobStatus: (jobId: string): Promise<unknown> => ipcRenderer.invoke('job-status', jobId),
+  jobList: (): Promise<unknown[]> => ipcRenderer.invoke('job-list'),
 
   getFileInfo: (filePath: string): Promise<FileInfo> =>
     ipcRenderer.invoke('get-file-info', filePath),
@@ -57,6 +62,21 @@ contextBridge.exposeInMainWorld('electronAPI', {
   watchApplyRules: (rules: WatchFolderRule[]): Promise<{ rules: WatchFolderRule[]; errors: string[] }> =>
     ipcRenderer.invoke('watch-apply-rules', rules),
   watchStopAll: (): Promise<WatchFolderRule[]> => ipcRenderer.invoke('watch-stop-all'),
+
+  pdfMerge: (inputPaths: string[], outputPath: string): Promise<string> =>
+    ipcRenderer.invoke('pdf-merge', inputPaths, outputPath),
+  pdfSplit: (inputPath: string, rangeInput: string, outputDir: string, mode: PdfSplitMode): Promise<string[]> =>
+    ipcRenderer.invoke('pdf-split', inputPath, rangeInput, outputDir, mode),
+  pdfWatermark: (inputPath: string, outputPath: string, options: PdfWatermarkOptions): Promise<string> =>
+    ipcRenderer.invoke('pdf-watermark', inputPath, outputPath, options),
+  pdfGetMetadata: (inputPath: string): Promise<PdfMetadata> =>
+    ipcRenderer.invoke('pdf-get-metadata', inputPath),
+  pdfUpdateMetadata: (inputPath: string, outputPath: string, metadata: PdfMetadata): Promise<string> =>
+    ipcRenderer.invoke('pdf-update-metadata', inputPath, outputPath, metadata),
+  pdfStripMetadata: (inputPath: string, outputPath: string): Promise<string> =>
+    ipcRenderer.invoke('pdf-strip-metadata', inputPath, outputPath),
+  pdfSplitOutline: (inputPath: string, outputDir: string): Promise<string[]> =>
+    ipcRenderer.invoke('pdf-split-outline', inputPath, outputDir),
   getHistory: (): Promise<HistoryEntry[]> => ipcRenderer.invoke('get-history'),
   addHistory: (entry: HistoryEntry): Promise<HistoryEntry[]> => ipcRenderer.invoke('add-history', entry),
   removeHistory: (id: string): Promise<HistoryEntry[]> => ipcRenderer.invoke('remove-history', id),
@@ -76,5 +96,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   removeHistoryUpdatedListener: () => {
     ipcRenderer.removeAllListeners('history-updated');
+  },
+
+  onThemeChanged: (callback: (theme: { mode: AppSettings['themeMode']; resolved: 'light' | 'dark' }) => void) => {
+    ipcRenderer.on('theme-changed', (_, theme) => callback(theme));
+  },
+
+  removeThemeChangedListener: () => {
+    ipcRenderer.removeAllListeners('theme-changed');
+  },
+
+  onMiniShortcutStatus: (callback: (status: { ok: boolean; message: string }) => void) => {
+    ipcRenderer.on('mini-shortcut-status', (_, status) => callback(status));
+  },
+  onContextMenuStatus: (callback: (status: { ok: boolean; message: string }) => void) => {
+    ipcRenderer.on('context-menu-status', (_, status) => callback(status));
   }
 });

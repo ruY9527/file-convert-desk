@@ -12,6 +12,9 @@ export type ImageExportMode = 'inline' | 'folder';
 /** 界面语言（zh-CN 为类型基准） */
 export type Locale = 'zh-CN' | 'zh-TW' | 'en-US' | 'ja-JP';
 
+/** UI 外观主题模式（与 PDF 打印主题解耦） */
+export type ThemeMode = 'system' | 'light' | 'dark';
+
 /** 可选 AI 后处理任务 */
 export type AiTask = 'fix-ocr' | 'structure-md' | 'repair-table' | 'summarize';
 
@@ -120,6 +123,13 @@ export interface AppSettings {
   imageExportMode: ImageExportMode;
   lastTargetFormat: FileFormat;
   locale: Locale;
+  themeMode: ThemeMode;
+  /** 统一任务队列并发数：1 低占用 / 2 标准 / 4 高性能 */
+  concurrency: 1 | 2 | 4;
+  /** 迷你悬浮窗全局快捷键（默认关闭） */
+  miniWindowShortcut?: string;
+  /** Windows 用户级右键菜单（默认关闭） */
+  contextMenuEnabled: boolean;
   aiConfig: AiConfig;
   watchFolders: WatchFolderRule[];
   windowBounds?: { x: number; y: number; width: number; height: number };
@@ -144,6 +154,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   imageExportMode: 'inline',
   lastTargetFormat: 'docx',
   locale: 'zh-CN',
+  themeMode: 'system',
+  concurrency: 2,
+  miniWindowShortcut: undefined,
+  contextMenuEnabled: false,
   aiConfig: DEFAULT_AI_CONFIG,
   watchFolders: []
 };
@@ -197,6 +211,34 @@ export interface ConversionPreset {
   options: Partial<ConversionOptions>;
   createdAt: string;
   updatedAt: string;
+}
+
+/** PDF 工具箱：水印配置 */
+export interface PdfWatermarkOptions {
+  text: string;
+  fontSize?: number;
+  opacity?: number;
+  /** 十六进制颜色，如 #808080 */
+  color?: string;
+  /** 旋转角度（度） */
+  rotate?: number;
+  /** 居中单条或全页平铺 */
+  layout?: 'center' | 'tile';
+}
+
+/** PDF 工具箱：拆分模式 */
+export type PdfSplitMode = 'extract-single' | 'split-multiple';
+
+/** PDF 标准元数据（v2.1 阶段 3 读写/清空） */
+export interface PdfMetadata {
+  title?: string;
+  author?: string;
+  subject?: string;
+  keywords?: string[];
+  creator?: string;
+  producer?: string;
+  creationDate?: Date;
+  modDate?: Date;
 }
 
 /** 由转换器产出、需交由主进程 printToPDF 渲染的中间 HTML */

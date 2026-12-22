@@ -1,0 +1,334 @@
+import * as fs from 'fs';
+import * as path from 'path';
+import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
+import { PdfMetadata, PdfSplitMode, PdfWatermarkOptions } from '../types';
+import { UserFacingError } from './errors';
+
+/**
+ * 解析页码范围（1-based），如 "1-3, 5, 8-10"。
+ * 自动校验越界、非法片段、去重并升序返回。
+ */
+export function parsePageRanges(input: string, totalPages: number): number[] {
+  if (totalPages <= 0) throw new UserFacingError('PDF 没有可处理的页面');
+  const trimmed = (input || '').trim();
+  if (!trimmed) return Array.from({ length: totalPages }, (_, i) => i + 1);
+
+  const pages = new Set<number>();
+  for (const rawPart of trimmed.split(',')) {
+    const part = rawPart.trim();
+    if (!part) continue;
+    const range = part.match(/^(\d+)\s*-\s*(\d+)$/);
+    if (range) {
+      const start = Number(range[1]);
+      const end = Number(range[2]);
+      if (start < 1 || end > totalPages || start > end) {
+        throw new UserFacingError(`页码范围 "${part}" 超出 1-${totalPages} 或起止颠倒`);
+      }
+      for (let p = start; p <= end; p += 1) pages.add(p);
+    } else if (/^\d+$/.test(part)) {
+      const p = Number(part);
+      if (p < 1 || p > totalPages) throw new UserFacingError(`页码 ${p} 超出 1-${totalPages}`);
+      pages.add(p);
+    } else {
+      throw new UserFacingError(`无法识别的页码 "${part}"，请使用 1-3, 5, 8-10 这样的格式`);
+    }
+  }
+  if (pages.size === 0) throw new UserFacingError('没有指定任何有效页码');
+  return Array.from(pages).sort((a, b) => a - b);
+}
+
+/** 读取 PDF 字节并做基础合法性校验（加密 PDF 给出友好提示） */
+async function loadPdf(filePath: string, password?: string): Promise<PDFDocument> {
+  void password; // pdf-lib 不解密加密内容；加密 PDF 统一给出友好引导
+  if (!fs.existsSync(filePath)) throw new UserFacingError(`找不到文件：${filePath}`);
+  const bytes = fs.readFileSync(filePath);
+  try {
+    return await PDFDocument.load(bytes, { ignoreEncryption: false });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '';
+    if (/encrypt|password/i.test(message)) {
+      throw new UserFacingError('这个 PDF 有密码保护，请先在阅读器中解锁后再使用 PDF 工具箱');
+    }
+    throw new UserFacingError('文件打不开，可能不是有效的 PDF 或已损坏');
+  }
+}
+
+/** 合并多个 PDF 为单个合法 PDF（保持原始顺序） */
+export async function mergePdfs(inputPaths: string[], outputPath: string): Promise<string> {
+  if (!Array.isArray(inputPaths) || inputPaths.length === 0) {
+    throw new UserFacingError('请至少添加一个 PDF 文件');
+  }
+  const merged = await PDFDocument.create();
+  for (const inputPath of inputPaths) {
+    const source = await loadPdf(inputPath);
+    const copied = await merged.copyPages(source, source.getPageIndices());
+    copied.forEach(page => merged.addPage(page));
+  }
+  fs.writeFileSync(outputPath, await merged.save());
+  return outputPath;
+}
+
+/** 将指定页码（1-based）复制到目标文档 */
+async function copySelectedPages(source: PDFDocument, pages1Based: number[], target: PDFDocument): Promise<void> {
+  const indices = pages1Based.map(p => p - 1);
+  const copied = await target.copyPages(source, indices);
+  copied.forEach(page => target.addPage(page));
+}
+
+/**
+ * PDF 拆分/提取页面。
+ * - extract-single：把所选页码合并为一个 PDF；
+ * - split-multiple：按原始输入片段逐个导出，若只指定单段则按每页拆分。
+ */
+export async function splitPdf(
+  inputPath: string,
+  rangeInput: string,
+  outputDir: string,
+  mode: PdfSplitMode = 'extract-single'
+): Promise<string[]> {
+  const source = await loadPdf(inputPath);
+  const totalPages = source.getPageCount();
+  const selected = parsePageRanges(rangeInput, totalPages);
+  const base = path.basename(inputPath, path.extname(inputPath));
+  fs.mkdirSync(outputDir, { recursive: true });
+
+  if (mode === 'extract-single') {
+    const target = await PDFDocument.create();
+    await copySelectedPages(source, selected, target);
+    const out = path.join(outputDir, `${base}-pages.pdf`);
+    fs.writeFileSync(out, await target.save());
+    return [out];
+  }
+
+  const outputs: string[] = [];
+  const segments = (rangeInput || '').trim()
+    ? rangeInput.split(',').map(s => s.trim()).filter(Boolean)
+    : [];
+
+  const groups: number[][] = segments.length > 1
+    ? segments.map(seg => parsePageRanges(seg, totalPages))
+    : selected.map(p => [p]);
+
+  for (let i = 0; i < groups.length; i += 1) {
+    const group = groups[i];
+    const target = await PDFDocument.create();
+    await copySelectedPages(source, group, target);
+    const label = group.length === 1
+      ? `p${group[0]}`
+      : `p${group[0]}-${group[group.length - 1]}`;
+    const out = path.join(outputDir, `${base}-${label}-${String(i + 1).padStart(2, '0')}.pdf`);
+    fs.writeFileSync(out, await target.save());
+    outputs.push(out);
+  }
+  return outputs;
+}
+
+function hexToRgb(hex: string) {
+  const clean = (hex || '#808080').replace('#', '');
+  const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean;
+  const num = parseInt(full, 16);
+  if (Number.isNaN(num)) return rgb(0.5, 0.5, 0.5);
+  return rgb(((num >> 16) & 255) / 255, ((num >> 8) & 255) / 255, (num & 255) / 255);
+}
+
+/**
+ * 添加文字水印。
+ * - 若提供 renderPng（主进程用 Chromium 渲染透明 PNG，原生支持中文），走 embedPng 叠加；
+ * - 否则退化为 pdf-lib 标准字体 Helvetica（适合英文/数字水印），零字体授权与体积风险。
+ */
+export async function addWatermark(
+  inputPath: string,
+  outputPath: string,
+  options: PdfWatermarkOptions,
+  renderPng?: (text: string, options: PdfWatermarkOptions) => Promise<Buffer>
+): Promise<string> {
+  const doc = await loadPdf(inputPath);
+  const text = (options.text || '').trim();
+  if (!text) throw new UserFacingError('请输入水印文字');
+  const fontSize = options.fontSize ?? 36;
+  const opacity = Math.max(0.05, Math.min(1, options.opacity ?? 0.25));
+  const color = hexToRgb(options.color || '#808080');
+  const angle = options.rotate ?? 30;
+  const layout = options.layout ?? 'center';
+
+  let pngBytes: Buffer | undefined;
+  if (renderPng) {
+    pngBytes = await renderPng(text, options);
+  }
+
+  for (const page of doc.getPages()) {
+    const { width, height } = page.getSize();
+    if (pngBytes) {
+      const image = await doc.embedPng(pngBytes);
+      const scaled = image.scaleToFit(width * 0.9, height * 0.9);
+      if (layout === 'tile') {
+        for (let y = 0; y < height; y += scaled.height * 1.6) {
+          for (let x = 0; x < width; x += scaled.width * 1.6) {
+            page.drawImage(image, { x, y, width: scaled.width, height: scaled.height, opacity, rotate: degrees(angle) });
+          }
+        }
+      } else {
+        page.drawImage(image, {
+          x: (width - scaled.width) / 2,
+          y: (height - scaled.height) / 2,
+          width: scaled.width,
+          height: scaled.height,
+          opacity,
+          rotate: degrees(angle)
+        });
+      }
+    } else {
+      const font = await doc.embedFont(StandardFonts.Helvetica);
+      const textWidth = font.widthOfTextAtSize(text, fontSize);
+      const drawAt = (x: number, y: number) =>
+        page.drawText(text, { x, y, size: fontSize, font, color, opacity, rotate: degrees(angle) });
+      if (layout === 'tile') {
+        const stepX = Math.max(textWidth + 60, width / 2);
+        const stepY = Math.max(fontSize * 4, height / 3);
+        for (let y = 0; y < height; y += stepY) {
+          for (let x = 0; x < width; x += stepX) drawAt(x, y);
+        }
+      } else {
+        drawAt(Math.max(0, (width - textWidth) / 2), height / 2);
+      }
+    }
+  }
+  fs.writeFileSync(outputPath, await doc.save());
+  return outputPath;
+}
+
+/* ========== v2.1 阶段 3：元数据读写/隐私清空与按一级书签拆分 ========== */
+
+/** 读取 PDF 标准元数据字段 */
+export async function getPdfMetadata(filePath: string, password?: string): Promise<PdfMetadata> {
+  const doc = await loadPdf(filePath, password);
+  return {
+    title: doc.getTitle() || undefined,
+    author: doc.getAuthor() || undefined,
+    subject: doc.getSubject() || undefined,
+    keywords: doc.getKeywords() ? doc.getKeywords()!.split(/[,;\s]+/).map(k => k.trim()).filter(Boolean) : undefined,
+    creator: doc.getCreator() || undefined,
+    producer: doc.getProducer() || undefined,
+    creationDate: doc.getCreationDate() || undefined,
+    modDate: doc.getModificationDate() || undefined
+  };
+}
+
+/** 更新指定元数据字段；未提供的字段保留原值 */
+export async function updatePdfMetadata(
+  filePath: string,
+  outputPath: string,
+  metadata: PdfMetadata,
+  password?: string
+): Promise<string> {
+  const doc = await loadPdf(filePath, password);
+  if (metadata.title !== undefined) doc.setTitle(metadata.title);
+  if (metadata.author !== undefined) doc.setAuthor(metadata.author);
+  if (metadata.subject !== undefined) doc.setSubject(metadata.subject);
+  if (metadata.keywords !== undefined) doc.setKeywords(metadata.keywords);
+  if (metadata.creator !== undefined) doc.setCreator(metadata.creator);
+  if (metadata.producer !== undefined) doc.setProducer(metadata.producer);
+  if (metadata.creationDate !== undefined) doc.setCreationDate(metadata.creationDate);
+  if (metadata.modDate !== undefined) doc.setModificationDate(metadata.modDate);
+  fs.writeFileSync(outputPath, await doc.save());
+  return outputPath;
+}
+
+/** 隐私清空：移除全部标准元信息并重置时间戳 */
+export async function stripPdfMetadata(
+  filePath: string,
+  outputPath: string,
+  password?: string
+): Promise<string> {
+  return updatePdfMetadata(filePath, outputPath, {
+    title: '', author: '', subject: '', keywords: [], creator: '', producer: '',
+    creationDate: new Date(0), modDate: new Date(0)
+  }, password);
+}
+
+/** 清洗书签标题为合法文件名，并保留序号前缀 */
+export function sanitizeOutlineFilename(title: string, chapterNumber: number): string {
+  const clean = (title || '未命名章节')
+    .replace(/[\\/:*?"<>|]/g, '-')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 60);
+  return `${String(chapterNumber).padStart(2, '0')}-${clean || '未命名章节'}.pdf`;
+}
+
+export interface OutlineChapter {
+  title: string;
+  startPage: number;
+  endPage: number;
+}
+
+/** 基于 pdfjs-dist getOutline() 解析一级书签的 [startPage, endPage] 区间（0-based） */
+export async function readOutlineChapters(filePath: string, password?: string): Promise<{
+  numPages: number;
+  chapters: OutlineChapter[];
+}> {
+  const data = new Uint8Array(fs.readFileSync(filePath));
+  const pdfjsLib = await import('pdfjs-dist');
+  const pdf = await pdfjsLib.getDocument({ data, password }).promise;
+  try {
+    const numPages: number = pdf.numPages;
+    const outline = await pdf.getOutline();
+    const raw = Array.isArray(outline) ? outline : [];
+    const chapters: { title: string; startPage: number }[] = [];
+
+    for (const item of raw) {
+      try {
+        if (!item || !item.dest || typeof item.title !== 'string') continue;
+        const dest = Array.isArray(item.dest)
+          ? item.dest
+          : await pdf.getDestination(item.dest as string);
+        if (!dest || !dest[0]) continue;
+        const pageIndex: number = await pdf.getPageIndex(dest[0]);
+        if (Number.isInteger(pageIndex) && pageIndex >= 0 && pageIndex < numPages) {
+          chapters.push({ title: item.title, startPage: pageIndex });
+        }
+      } catch {
+        // 逐项容错：跳过无法解析的书签目标
+      }
+    }
+
+    chapters.sort((a, b) => a.startPage - b.startPage);
+    const unique = chapters.filter((c, i) => i === 0 || c.startPage > chapters[i - 1].startPage);
+    const result: OutlineChapter[] = unique.map((c, i) => ({
+      title: c.title,
+      startPage: c.startPage,
+      endPage: i + 1 < unique.length ? unique[i + 1].startPage - 1 : numPages - 1
+    }));
+    return { numPages, chapters: result };
+  } finally {
+    await pdf.destroy();
+  }
+}
+
+/** 按一级书签章节拆分 PDF，输出命名合法且可正常打开的独立 PDF 列表 */
+export async function splitPdfByOutline(
+  filePath: string,
+  outputDir: string,
+  password?: string
+): Promise<string[]> {
+  const { chapters } = await readOutlineChapters(filePath, password);
+  if (chapters.length === 0) {
+    throw new UserFacingError('这个 PDF 没有可解析的书签，请改用「按页码范围拆分」');
+  }
+  const source = await loadPdf(filePath, password);
+  fs.mkdirSync(outputDir, { recursive: true });
+  const outputs: string[] = [];
+  for (let i = 0; i < chapters.length; i += 1) {
+    const chapter = chapters[i];
+    const target = await PDFDocument.create();
+    const indices: number[] = [];
+    for (let p = chapter.startPage; p <= chapter.endPage; p += 1) indices.push(p);
+    const copied = await target.copyPages(source, indices);
+    copied.forEach(page => target.addPage(page));
+    const out = path.join(outputDir, sanitizeOutlineFilename(chapter.title, i + 1));
+    fs.writeFileSync(out, await target.save());
+    outputs.push(out);
+  }
+  return outputs;
+}

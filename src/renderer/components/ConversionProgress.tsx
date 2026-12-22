@@ -21,7 +21,7 @@ const ConversionProgress: React.FC<ConversionProgressProps> = ({ progress }) => 
     <div className="card">
       <h3 style={{ marginBottom: '20px' }}>{t('statusConverting')}</h3>
 
-      <div className="progress-container">
+      <div className="progress-container" role="status" aria-live="polite">
         <div className="progress-bar">
           <div
             className="progress-fill"
@@ -36,12 +36,12 @@ const ConversionProgress: React.FC<ConversionProgressProps> = ({ progress }) => 
       <div style={{
         marginTop: '20px',
         textAlign: 'center',
-        color: '#666'
+        color: 'var(--text-secondary)'
       }}>
         <div style={{
           display: 'inline-block',
           padding: '8px 16px',
-          background: '#f5f5f5',
+          background: 'var(--bg-canvas)',
           borderRadius: '20px',
           fontSize: '14px'
         }}>

@@ -1,17 +1,4 @@
-:root {
-  --primary-color: #667eea;
-  --primary-dark: #5a6fd6;
-  --secondary-color: #764ba2;
-  --success-color: #52c41a;
-  --warning-color: #faad14;
-  --error-color: #ff4d4f;
-  --text-color: #333;
-  --text-secondary: #666;
-  --bg-color: #f5f5f5;
-  --card-bg: #fff;
-  --border-color: #e8e8e8;
-  --shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-}
+@import './tokens.css';
 
 * {
   margin: 0;
@@ -52,12 +39,12 @@ body {
 
 .drop-zone:hover {
   border-color: var(--primary-color);
-  background: rgba(102, 126, 234, 0.05);
+  background: var(--color-primary-bg);
 }
 
 .drop-zone.dragging {
   border-color: var(--primary-color);
-  background: rgba(102, 126, 234, 0.1);
+  background: var(--color-primary-bg-strong);
   transform: scale(1.02);
 }
 
@@ -74,7 +61,7 @@ body {
 
 .drop-zone-hint {
   font-size: 14px;
-  color: #999;
+  color: var(--text-muted);
 }
 
 .btn {
@@ -97,12 +84,12 @@ body {
 
 .btn-primary {
   background: linear-gradient(135deg, var(--primary-color) 0%, var(--secondary-color) 100%);
-  color: white;
+  color: var(--text-inverse);
 }
 
 .btn-primary:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+  box-shadow: 0 4px 12px var(--color-primary-shadow);
 }
 
 .btn-secondary {
@@ -204,8 +191,8 @@ body {
 }
 
 .result-card {
-  background: linear-gradient(135deg, #f6ffed 0%, #e6f7ff 100%);
-  border: 1px solid #b7eb8f;
+  background: var(--color-success-bg);
+  border: 1px solid var(--color-success-border);
   border-radius: 12px;
   padding: 24px;
   text-align: center;
@@ -229,8 +216,8 @@ body {
 }
 
 .error-card {
-  background: #fff2f0;
-  border: 1px solid #ffccc7;
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-border);
   border-radius: 12px;
   padding: 24px;
   text-align: center;
@@ -278,7 +265,7 @@ body {
 
 .settings-option.selected {
   background: var(--primary-color);
-  color: white;
+  color: var(--text-inverse);
   border-color: var(--primary-color);
 }
 

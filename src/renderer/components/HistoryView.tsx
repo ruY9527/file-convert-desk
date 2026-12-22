@@ -46,7 +46,7 @@ const HistoryView: React.FC<HistoryViewProps> = ({
       </div>
 
       {entries.length === 0 && (
-        <div style={{ textAlign: 'center', padding: '48px 16px', color: '#999' }}>
+        <div style={{ textAlign: 'center', padding: '48px 16px', color: 'var(--text-muted)' }}>
           <div style={{ fontSize: '40px', marginBottom: '12px' }}>🕘</div>
           {t('historyEmpty')}
         </div>
@@ -57,8 +57,8 @@ const HistoryView: React.FC<HistoryViewProps> = ({
           <div
             key={entry.id}
             style={{
-              border: '1px solid #e8e8e8', borderRadius: '8px', padding: '12px 14px',
-              background: entry.status === 'success' ? '#fff' : '#fffbe6'
+              border: '1px solid var(--border-default)', borderRadius: '8px', padding: '12px 14px',
+              background: entry.status === 'success' ? 'var(--bg-surface)' : 'var(--color-warning-bg)'
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -66,19 +66,19 @@ const HistoryView: React.FC<HistoryViewProps> = ({
               <span style={{ flex: 1, minWidth: 160, fontWeight: 500, wordBreak: 'break-all' }}>
                 {entry.sourceName}
               </span>
-              <span style={{ fontSize: '12px', color: '#666' }}>
+              <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
                 {FORMAT_NAMES[entry.sourceFormat]} → {FORMAT_NAMES[entry.targetFormat]}
               </span>
-              <span style={{ fontSize: '12px', color: '#999' }}>{formatTime(entry.createdAt)}</span>
+              <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{formatTime(entry.createdAt)}</span>
             </div>
 
             {entry.error && (
-              <div style={{ fontSize: '12px', color: '#cf1322', marginTop: '6px', wordBreak: 'break-all' }}>
+              <div style={{ fontSize: '12px', color: 'var(--color-error)', marginTop: '6px', wordBreak: 'break-all' }}>
                 {entry.error}
               </div>
             )}
             {entry.outputPath && (
-              <div style={{ fontSize: '12px', color: '#999', marginTop: '6px', wordBreak: 'break-all' }}>
+              <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '6px', wordBreak: 'break-all' }}>
                 {t('saveLocation')}：{entry.outputPath}
               </div>
             )}

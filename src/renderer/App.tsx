@@ -10,6 +10,7 @@ import PasswordModal from './components/PasswordModal';
 import AiDiffModal from './components/AiDiffModal';
 import PreviewModal from './components/PreviewModal';
 import HistoryView from './components/HistoryView';
+import PdfToolboxView from './components/PdfToolboxView';
 import Header from './components/Header';
 import { I18nProvider, useTranslation } from '../i18n/I18nProvider';
 import { useConversion } from './hooks/useConversion';
@@ -62,7 +63,12 @@ const AppContent: React.FC = () => {
     handleImportPresets
   } = useConversion();
 
-  const [activeTab, setActiveTab] = useState<'convert' | 'history'>('convert');
+  useEffect(() => {
+    if (window.electronAPI || settings.themeMode === 'system') return;
+    document.documentElement.setAttribute('data-theme', settings.themeMode);
+  }, [settings.themeMode]);
+
+  const [activeTab, setActiveTab] = useState<'convert' | 'history' | 'pdf-toolbox'>('convert');
   const [previewRequest, setPreviewRequest] = useState<{ filePath: string; fileName: string; comparePath?: string } | null>(null);
   const isElectron = !!window.electronAPI;
 
@@ -99,6 +105,10 @@ const AppContent: React.FC = () => {
           className={`tab ${activeTab === 'history' ? 'active' : ''}`}
           onClick={() => setActiveTab('history')}
         >{t('tabHistory')}</div>
+        <div
+          className={`tab ${activeTab === 'pdf-toolbox' ? 'active' : ''}`}
+          onClick={() => setActiveTab('pdf-toolbox')}
+        >{t('tabPdfToolbox')}</div>
       </div>
 
       {activeTab === 'convert' && (
@@ -143,7 +153,7 @@ const AppContent: React.FC = () => {
                   {files.length > 1 ? t('batchConvert', { count: files.length }) : t('startConvert')}
                 </button>
               </div>
-              <div style={{ textAlign: 'center', fontSize: '12px', color: '#999', marginTop: '10px' }}>
+              <div style={{ textAlign: 'center', fontSize: '12px', color: 'var(--text-muted)', marginTop: '10px' }}>
                 {t('shortcutHint')}
               </div>
             </>
@@ -196,6 +206,8 @@ const AppContent: React.FC = () => {
         </>
       )}
 
+      {activeTab === 'pdf-toolbox' && <PdfToolboxView />}
+
       {activeTab === 'history' && (
         <HistoryView
           entries={historyEntries}
@@ -243,13 +255,24 @@ const App: React.FC = () => {
   const [locale, setLocale] = useState<Locale>('zh-CN');
 
   useEffect(() => {
-    if (!window.electronAPI) return;
+    const applyTheme = (resolved: 'light' | 'dark') => {
+      document.documentElement.setAttribute('data-theme', resolved);
+    };
+    if (!window.electronAPI) {
+      applyTheme('light');
+      return;
+    }
     window.electronAPI.getSettings()
       .then(settings => { if (settings?.locale) setLocale(settings.locale); })
       .catch(() => {});
     window.electronAPI.getLocale()
       .then(value => { if (value) setLocale(value); })
       .catch(() => {});
+    window.electronAPI.getTheme()
+      .then(theme => applyTheme(theme.resolved))
+      .catch(() => applyTheme('light'));
+    window.electronAPI.onThemeChanged(theme => applyTheme(theme.resolved));
+    return () => window.electronAPI?.removeThemeChangedListener();
   }, []);
 
   return (

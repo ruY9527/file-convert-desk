@@ -10,6 +10,8 @@ export class HTMLConverter {
   }
 
   async toMarkdown(html: string): Promise<Buffer> {
+    // turndown 会保留 script 文本与 javascript: 链接，必须先做安全清洗
+    const safeHtml = sanitizeHtml(html);
     const TurndownService = (await import('turndown')).default;
 
     const turndownService = new TurndownService({
@@ -46,17 +48,18 @@ export class HTMLConverter {
       }
     });
 
-    const markdown = turndownService.turndown(html);
+    const markdown = turndownService.turndown(safeHtml);
     return Buffer.from(markdown, 'utf-8');
   }
 
   /** 生成带打印样式的 HTML，由 Electron 主进程渲染为真正的 PDF */
   async toPDFHtml(html: string, options?: ConversionOptions): Promise<Buffer> {
     // 完整文档只取正文；移除自带 style 以确保内置主题生效
-    const hasHtmlTag = /<html[\s>]/i.test(html);
+    const safeHtml = sanitizeHtml(html);
+    const hasHtmlTag = /<html[\s>]/i.test(safeHtml);
     let bodyContent = hasHtmlTag
-      ? html.replace(/<\/?(!doctype|html|head|body)[^>]*>/gi, '')
-      : html;
+      ? safeHtml.replace(/<\/?(!doctype|html|head|body)[^>]*>/gi, '')
+      : safeHtml;
     bodyContent = bodyContent.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '');
     return Buffer.from(buildPdfHtml(bodyContent, options), 'utf-8');
   }

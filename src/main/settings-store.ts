@@ -13,6 +13,7 @@ import {
   OutputMode,
   PageOrientation,
   PdfTheme,
+  ThemeMode,
   WatchFolderRule
 } from '../types';
 
@@ -26,6 +27,7 @@ const MARGINS = ['narrow', 'normal', 'wide'] as const;
 const ORIENTATIONS: PageOrientation[] = ['portrait', 'landscape'];
 const IMAGE_MODES: ImageExportMode[] = ['inline', 'folder'];
 const LOCALES: Locale[] = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'];
+const THEME_MODES: ThemeMode[] = ['system', 'light', 'dark'];
 const AI_TASKS: AiTask[] = ['fix-ocr', 'structure-md', 'repair-table', 'summarize'];
 const FORMATS: FileFormat[] = ['pdf', 'docx', 'md', 'html', 'txt'];
 
@@ -82,6 +84,14 @@ export function normalizeSettings(raw: unknown): AppSettings {
     imageExportMode: pick(source.imageExportMode, IMAGE_MODES, DEFAULT_SETTINGS.imageExportMode),
     lastTargetFormat: pick(source.lastTargetFormat, FORMATS, DEFAULT_SETTINGS.lastTargetFormat),
     locale: pick(source.locale, LOCALES, DEFAULT_SETTINGS.locale),
+    themeMode: pick(source.themeMode, THEME_MODES, DEFAULT_SETTINGS.themeMode),
+    concurrency: ([1, 2, 4] as const).includes(source.concurrency as 1 | 2 | 4)
+      ? source.concurrency as 1 | 2 | 4
+      : DEFAULT_SETTINGS.concurrency,
+    miniWindowShortcut: typeof source.miniWindowShortcut === 'string' && source.miniWindowShortcut.trim()
+      ? source.miniWindowShortcut
+      : undefined,
+    contextMenuEnabled: source.contextMenuEnabled === true,
     aiConfig: normalizeAiConfig(source.aiConfig),
     watchFolders: normalizeWatchFolders(source.watchFolders),
     windowBounds: validBounds

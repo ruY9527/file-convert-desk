@@ -16,6 +16,10 @@
 - **配置迁移**：`schemaVersion: 2` 平滑迁移 v1.x，迁移前自动备份 `settings.v1.bak.json` / `history.v1.bak.json`
 - **可选 AI 辅助排版**：默认关闭、零请求；兼容 OpenAI Chat Completions（含本地 Ollama / LM Studio），API Key 经 `safeStorage` 加密，支持 `fix-ocr` / `structure-md` / `repair-table` / `summarize`，输出必须经 Diff 对比点击「应用修改」后才写入，绝不静默改写
 - **热文件夹自动转换**：规则启停、禁止输入/输出目录相同或互相嵌套、忽略临时/隐藏文件、800ms 两次 `stat` 稳定检测、指纹去重、系统通知与历史记录
+- **PDF 工具箱**：合并、拆分/按页码提取、中文水印、元数据读取/编辑/隐私清空、按一级书签拆分（无书签时友好引导）；主转换链路保留基本元信息
+- **深色模式**：跟随系统 / 浅色 / 深色三态切换，语义化设计令牌收敛，防启动白屏闪烁；UI 主题与 PDF 打印主题解耦（默认导出仍为白底可打印样式）
+- **进程隔离与统一队列**：`utilityProcess.fork()` 后台 Worker 池接管手动批量、热文件夹与悬浮窗任务，可配置并发 1/2/4、单任务超时与心跳续期、取消任务、Worker 异常退出自动重启
+- **命令行与系统集成**：零重型框架的 `fcd` CLI（`convert` / `batch` / `presets list`、`--json`、退出码 0/1/2）；可选迷你悬浮窗全局快捷键与 Windows 用户级右键菜单（均默认关闭，无需管理员权限）；完整无障碍支持（键盘触发、`aria-live`、模态框焦点陷阱与恢复）
 - **快捷键**：`Ctrl/Cmd + O` 添加文件，`Ctrl/Cmd + Enter` 开始转换，`Esc` 关闭弹窗
 - **完全离线**：核心转换引擎内嵌，无需网络连接
 - **跨平台**：支持 macOS 和 Windows
@@ -78,13 +82,28 @@ npm run electron:build       # 所有平台
 4. **预览与对比**：结果页或历史记录中点「预览」，可提供源文件时点击「前后对比」左右分屏拖拽查看。
 5. **可选 AI**：默认完全关闭。启用后填入 OpenAI 兼容服务地址与模型（本地 Ollama 可留空 API Key），勾选允许的任务，点击「测试连接」验证；转换后 AI 结果仅在 Diff 弹窗点击「应用修改」时写回。
 6. **热文件夹**：添加规则选择监听与输出目录、绑定预设，点击「应用规则」启动；输入/输出目录不可相同或互相嵌套。退出应用时自动释放全部监听。
+7. **PDF 工具箱**：在标签页中切换「PDF 工具箱」，使用合并、拆分/提取、水印、元数据编辑、按书签拆分等子功能。
+8. **系统集成（可选）**：在「转换设置 → 系统集成」中设置迷你悬浮窗全局快捷键（留空关闭）或启用 Windows 用户级右键菜单，均默认关闭。
+
+## 命令行（CLI）
+
+构建后可直接运行 `fcd`（`package.json` 已配置 `bin.fcd` → `dist/cli/index.js`）：
+
+```bash
+fcd convert input.md -t pdf [--out DIR] [--preset NAME] [--json]
+fcd batch ./docs -t pdf [--concurrency 2] [--json]
+fcd presets list [--json]
+```
+
+`--json` 时标准输出仅包含合法 JSON，进度信息走标准错误；退出码 `0` 全部成功、`1` 参数/环境错误、`2` 部分失败。
 
 ## 技术栈
 
-- **Electron 28** - 桌面应用框架（隐藏 `BrowserWindow` + `printToPDF` 输出真 PDF；`safeStorage` 加密密钥）
+- **Electron 28** - 桌面应用框架（隐藏 `BrowserWindow` + `printToPDF` 输出真 PDF；`safeStorage` 加密密钥；`utilityProcess.fork()` 进程隔离；`nativeTheme` 深色模式）
 - **React 18** + **TypeScript** - 前端
 - **Vite 5** - 构建工具
-- **pdfjs-dist** - PDF 解析
+- **pdfjs-dist** - PDF 解析与书签大纲（`getOutline()`）
+- **pdf-lib** - PDF 合并/拆分/水印/元数据读写（v2.1 新增）
 - **mammoth** - DOCX 解析
 - **markdown-it** / **turndown** - Markdown 解析与 HTML 转 Markdown
 - **docx** - DOCX 生成
@@ -98,16 +117,18 @@ npm run electron:build       # 所有平台
 ```
 file-convert-desk/
 ├── src/
-│   ├── main/              # Electron 主进程（IPC、PDF 渲染、设置/历史/预设、AI、热文件夹）
+│   ├── main/              # Electron 主进程（IPC、PDF 渲染、设置/历史/预设、AI、热文件夹、Worker 队列、悬浮窗、右键菜单）
+│   ├── cli/               # 零重型框架的命令行入口（fcd）
 │   ├── renderer/          # React 前端
 │   │   ├── components/    # UI 组件
-│   │   ├── hooks/         # 转换队列与状态管理
+│   │   ├── hooks/         # 转换队列与状态管理、模态框无障碍
+│   │   ├── styles/        # 语义化设计令牌（tokens.css）
 │   │   └── utils/         # 浏览器端转换与格式工具
-│   ├── converter/         # 转换引擎（策略注册表 + 各格式适配器 + 安全清洗）
+│   ├── converter/         # 转换引擎（策略注册表 + 各格式适配器 + PDF 工具箱 + 安全清洗）
 │   ├── i18n/              # 四语言包与 I18nProvider
 │   ├── types/             # TypeScript 类型定义
 │   └── renderer/public/   # 静态资源（pdf.worker.min.js）
-├── tests/                 # Jest 单元测试
+├── tests/                 # Jest 单元测试（含 tests/golden/ 回归基准集）
 ├── release/               # 构建产物
 └── package.json
 ```
@@ -128,8 +149,9 @@ file-convert-desk/
 | jszip | ^3.10.2 | ~0.79 MB | PPTX/EPUB 解包（v2.0 复用） |
 | iconv-lite | ^0.6.3 | ~0.33 MB | GBK/GB18030 解码 |
 | fast-xml-parser | ^4.5.7 | ~0.19 MB | PPTX/EPUB XML 解析（v2.0 复用） |
+| pdf-lib | ^1.17.1 | ~2.4 MB | PDF 合并/拆分/水印/元数据（v2.1 新增，按需加载） |
 
-前端产物（Vite 构建）：5 个 chunk，JS 合计约 1.64 MB（gzip 约 519 KB），CSS 约 4.55 KB。v2.0 新增的 `xlsx`、`jszip`、`fast-xml-parser` 均为纯 JS 离线依赖，其中 `xlsx` 仅在处理表格格式时动态加载；未引入 `tesseract.js`、`sqlite`、`electron-updater` 等范围外依赖。
+前端产物（Vite 构建）：5 个 chunk，JS 合计约 1.66 MB（gzip 约 526 KB），CSS 约 6.55 KB（gzip 约 1.79 KB）。v2.0/v2.1 新增的 `xlsx`、`jszip`、`fast-xml-parser`、`pdf-lib` 均为纯 JS 离线依赖，其中 `xlsx` 仅在处理表格格式时动态加载；CLI 基于 Node 内置 `util.parseArgs`，零额外框架；未引入 `tesseract.js`、`sqlite`、`electron-updater` 等范围外依赖。
 
 ## 许可证
 

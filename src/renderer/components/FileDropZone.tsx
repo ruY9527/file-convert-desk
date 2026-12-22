@@ -140,6 +140,15 @@ const FileDropZone: React.FC<FileDropZoneProps> = ({ onFilesSelected }) => {
 
   return (
     <div
+      role="button"
+      tabIndex={0}
+      aria-label={t('dropHint')}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleSelectFiles();
+        }
+      }}
       className={`drop-zone ${isDragging ? 'dragging' : ''}`}
       onDragEnter={handleDragEnter}
       onDragLeave={handleDragLeave}

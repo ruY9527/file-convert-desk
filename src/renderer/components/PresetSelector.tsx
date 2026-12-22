@@ -68,7 +68,7 @@ const PresetSelector: React.FC<PresetSelectorProps> = ({
       {manageOpen && (
         <div style={{
           marginTop: '10px', padding: '12px', border: '1px solid var(--border-color)',
-          borderRadius: '6px', background: 'var(--bg-color, #fafafa)'
+          borderRadius: '6px', background: 'var(--bg-muted)'
         }}>
           <div style={{ display: 'flex', gap: '8px', marginBottom: '10px', flexWrap: 'wrap' }}>
             <button type="button" className="btn btn-secondary btn-sm" onClick={onExportPresets}>
@@ -82,7 +82,7 @@ const PresetSelector: React.FC<PresetSelectorProps> = ({
             {presets.map(preset => (
               <li key={preset.id} style={{
                 display: 'flex', alignItems: 'center', gap: '8px',
-                padding: '6px 0', borderBottom: '1px solid #eee', fontSize: '13px'
+                padding: '6px 0', borderBottom: '1px solid var(--border-subtle)', fontSize: '13px'
               }}>
                 <span style={{ flex: 1 }}>
                   {preset.name}
@@ -104,7 +104,7 @@ const PresetSelector: React.FC<PresetSelectorProps> = ({
           </ul>
         </div>
       )}
-      <div style={{ fontSize: '12px', color: '#999', marginTop: '6px' }}>
+      <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '6px' }}>
         {t('settingsTitle')}: {targetFormat.toUpperCase()} · {settings.pdfTheme}
       </div>
     </div>

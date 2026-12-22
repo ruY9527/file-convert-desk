@@ -1,0 +1,94 @@
+/**
+ * 语义化设计令牌（v2.1 阶段 1）
+ * 通过 html[data-theme="light" | "dark"] 切换，UI 主题与 PDF 打印主题解耦。
+ * 所有颜色均满足 WCAG AA 对比度；打印样式始终使用浅色（见 pdf-styles.ts）。
+ */
+html[data-theme='light'] {
+  --bg-canvas: #f5f5f5;
+  --bg-surface: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-muted: #fafafa;
+
+  --text-primary: #1f1f1f;
+  --text-secondary: #595959;
+  --text-muted: #8c8c8c;
+  --text-inverse: #ffffff;
+
+  --border-subtle: #f0f0f0;
+  --border-default: #e0e0e0;
+  --color-primary: #5b6ee8;
+  --color-primary-hover: #4a5cd6;
+  --color-secondary: #764ba2;
+  --color-success: #389e0d;
+  --color-warning: #d48806;
+  --color-error: #cf1322;
+
+  --color-success-bg: #f6ffed;
+  --color-success-border: #b7eb8f;
+  --color-warning-bg: #fffbe6;
+  --color-warning-border: #ffe58f;
+  --color-error-bg: #fff2f0;
+  --color-error-border: #ffccc7;
+  --color-primary-bg: rgba(91, 110, 232, 0.08);
+  --color-primary-bg-strong: rgba(91, 110, 232, 0.14);
+  --color-primary-shadow: rgba(91, 110, 232, 0.4);
+
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  --diff-added-bg: #e8ffea;
+  --diff-removed-bg: #fff1f0;
+  --diff-added-text: #389e0d;
+  --diff-removed-text: #cf1322;
+  --code-bg: #f6f8fa;
+}
+
+html[data-theme='dark'] {
+  --bg-canvas: #141414;
+  --bg-surface: #1f1f1f;
+  --bg-elevated: #262626;
+  --bg-muted: #181818;
+
+  --text-primary: #f0f0f0;
+  --text-secondary: #c4c4c4;
+  --text-muted: #8c8c8c;
+  --text-inverse: #141414;
+
+  --border-subtle: #303030;
+  --border-default: #434343;
+  --color-primary: #8c9eff;
+  --color-primary-hover: #a3b1ff;
+  --color-secondary: #b37feb;
+  --color-success: #73d13d;
+  --color-warning: #ffc53d;
+  --color-error: #ff7875;
+
+  --color-success-bg: #162a12;
+  --color-success-border: #2f5a24;
+  --color-warning-bg: #2b2108;
+  --color-warning-border: #5c4712;
+  --color-error-bg: #2f1616;
+  --color-error-border: #632929;
+  --color-primary-bg: rgba(140, 158, 255, 0.12);
+  --color-primary-bg-strong: rgba(140, 158, 255, 0.2);
+  --color-primary-shadow: rgba(140, 158, 255, 0.35);
+
+  --shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  --diff-added-bg: #17331a;
+  --diff-removed-bg: #3a1c1c;
+  --diff-added-text: #95de64;
+  --diff-removed-text: #ffa39e;
+  --code-bg: #1a1a1a;
+}
+
+/* 兼容旧变量名，供尚未迁移的组件平滑过渡 */
+:root {
+  --primary-color: var(--color-primary);
+  --primary-dark: var(--color-primary-hover);
+  --secondary-color: var(--color-secondary);
+  --success-color: var(--color-success);
+  --warning-color: var(--color-warning);
+  --error-color: var(--color-error);
+  --text-color: var(--text-primary);
+  --bg-color: var(--bg-canvas);
+  --card-bg: var(--bg-surface);
+  --border-color: var(--border-default);
+}

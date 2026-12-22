@@ -22,7 +22,7 @@ const FileList: React.FC<FileListProps> = ({ files, fileSettings, outputFormats,
       <h3 style={{ marginBottom: '16px' }}>{t('selectedFiles')}</h3>
 
       <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap' }}>
-        <span style={{ fontSize: '13px', color: '#666' }}>{t('bulkSetAll')}</span>
+        <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>{t('bulkSetAll')}</span>
         <select
           className="format-select"
           value={outputFormats.includes(bulkFormat) ? bulkFormat : outputFormats[0]}
@@ -39,7 +39,7 @@ const FileList: React.FC<FileListProps> = ({ files, fileSettings, outputFormats,
         >
           {t('applyToAll')}
         </button>
-        <span style={{ fontSize: '12px', color: '#999' }}>{t('bulkSkipHint')}</span>
+        <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{t('bulkSkipHint')}</span>
       </div>
 
       <ul className="file-list">
@@ -87,9 +87,9 @@ const FileList: React.FC<FileListProps> = ({ files, fileSettings, outputFormats,
                     style={{
                       padding: '4px 8px',
                       borderRadius: '4px',
-                      border: '1px solid #d9d9d9',
+                      border: '1px solid var(--border-default)',
                       fontSize: '13px',
-                      background: '#fff'
+                      background: 'var(--bg-surface)'
                     }}
                   >
                     {availableFormats.map(f => (
@@ -109,7 +109,7 @@ const FileList: React.FC<FileListProps> = ({ files, fileSettings, outputFormats,
                       flex: 1,
                       padding: '4px 8px',
                       borderRadius: '4px',
-                      border: '1px solid #d9d9d9',
+                      border: '1px solid var(--border-default)',
                       fontSize: '13px',
                       minWidth: 0
                     }}

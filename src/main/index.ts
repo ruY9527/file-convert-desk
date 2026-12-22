@@ -1,8 +1,8 @@
-import { app, BrowserWindow, ipcMain, dialog, shell, Menu, Tray, nativeImage, safeStorage, Notification, OpenDialogOptions, SaveDialogOptions } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, shell, Menu, Tray, nativeImage, safeStorage, Notification, nativeTheme, OpenDialogOptions, SaveDialogOptions } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import { FileConverter, SUPPORTED_EXTENSIONS, detectFormat } from '../converter';
-import { AiTask, AppSettings, ConversionOptions, ConversionPreset, FolderScanResult, HistoryEntry, Locale, PreviewContent, SystemPaths, WatchFolderRule, createFileInfo } from '../types';
+import { AiTask, AppSettings, ConversionOptions, ConversionPreset, FolderScanResult, HistoryEntry, Locale, PdfMetadata, PdfSplitMode, PdfWatermarkOptions, PreviewContent, SystemPaths, WatchFolderRule, createFileInfo } from '../types';
 import { detectLocale, translate, TranslationKey } from '../i18n';
 import { renderHtmlToPdf } from './pdf-renderer';
 import { loadSettings, saveSettings } from './settings-store';
@@ -17,11 +17,35 @@ import {
   AI_MAX_INPUT_BYTES, AI_TEXT_EXTENSIONS, isAiEnabled, requestAiCompletion, testAiConnection
 } from './ai-service';
 import { WatchManager, isRuleValid } from './watch-folder';
+import {
+  addWatermark, getPdfMetadata, mergePdfs, splitPdf, splitPdfByOutline,
+  stripPdfMetadata, updatePdfMetadata
+} from '../converter/pdf-tools';
+import { renderWatermarkPng } from './watermark-renderer';
+import { JobQueue } from './job-queue';
+import { createWorkerFactory } from './worker-factory';
+import { MiniWindow } from './mini-window';
+import { setWindowsContextMenu } from './context-menu';
 
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 const converter = new FileConverter(renderHtmlToPdf);
 const watchManager = new WatchManager();
+const jobQueue = new JobQueue(createWorkerFactory(), renderHtmlToPdf, {
+  onJobUpdate: job => {
+    if (job.source === 'mini-window') {
+      miniWindow.pushProgress({ progress: job.progress, message: job.message });
+      return;
+    }
+    if (job.source !== 'manual') return;
+    mainWindow?.webContents.send('conversion-progress', {
+      status: job.status === 'completed' ? 'completed' : job.status === 'failed' ? 'error' : 'converting',
+      progress: job.progress,
+      message: job.message
+    });
+  }
+});
+const miniWindow = new MiniWindow(jobQueue);
 
 /** 首次启动按系统语言自动匹配并持久化；已有偏好时永不覆盖用户选择 */
 function initializeLocale(): Locale {
@@ -62,9 +86,26 @@ function createTray(): void {
   refreshTrayMenu();
 }
 
+/** 将 UI 主题模式同步到 Electron nativeTheme 并向渲染进程推送解析后的主题 */
+function applyThemeMode(mode: AppSettings['themeMode']): void {
+  nativeTheme.themeSource = mode;
+  const resolved = nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+  mainWindow?.webContents.send('theme-changed', { mode, resolved });
+}
+
+nativeTheme.on('updated', () => {
+  const mode = loadSettings(app.getPath('userData')).themeMode;
+  mainWindow?.webContents.send('theme-changed', {
+    mode,
+    resolved: nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
+  });
+});
+
 function createWindow() {
   const userDataDir = app.getPath('userData');
-  const bounds = loadSettings(userDataDir).windowBounds;
+  const settings = loadSettings(userDataDir);
+  const bounds = settings.windowBounds;
+  nativeTheme.themeSource = settings.themeMode;
   mainWindow = new BrowserWindow({
     width: bounds?.width ?? 900,
     height: bounds?.height ?? 700,
@@ -72,6 +113,7 @@ function createWindow() {
     y: bounds?.y,
     minWidth: 800,
     minHeight: 600,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#141414' : '#f5f5f5',
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -145,7 +187,7 @@ async function handleWatchFile(ruleId: string, filePath: string): Promise<void> 
   const startedAt = Date.now();
   const fileName = path.basename(filePath);
   try {
-    const result = await converter.convert(filePath, options);
+    const result = await jobQueue.submit({ source: 'watch-folder', inputPath: filePath, options }).done;
     addHistory(userDataDir, {
       id: `${Date.now()}-watch-${Math.random().toString(36).slice(2, 8)}`,
       sourcePath: filePath,
@@ -210,7 +252,8 @@ app.whenReady().then(() => {
   currentLocale = initializeLocale();
   // 启动时自动清理 30 天前的历史记录
   loadHistory(app.getPath('userData'));
-  // 恢复已启用的热文件夹规则
+  // 恢复并发配置与热文件夹规则
+  jobQueue.setConcurrency(loadSettings(app.getPath('userData')).concurrency);
   const restoredRules = loadSettings(app.getPath('userData')).watchFolders;
   if (restoredRules.length > 0) {
     const synced = syncWatchers(restoredRules);
@@ -222,10 +265,32 @@ app.whenReady().then(() => {
   }
   createWindow();
   createTray();
+
+  // 可选系统集成：恢复迷你悬浮窗快捷键
+  const settings = loadSettings(app.getPath('userData'));
+  if (settings.miniWindowShortcut) {
+    const res = miniWindow.setShortcut(settings.miniWindowShortcut);
+    if (!res.ok) mainWindow?.webContents.send('mini-shortcut-status', res);
+  }
+  // Windows 右键菜单传入的文件路径：--convert "<path>"
+  const convertIndex = process.argv.indexOf('--convert');
+  if (convertIndex >= 0 && process.argv[convertIndex + 1]) {
+    const input = process.argv[convertIndex + 1];
+    jobQueue.submit({
+      source: 'manual',
+      inputPath: input,
+      options: { targetFormat: settings.lastTargetFormat, conflictStrategy: settings.conflictStrategy }
+    });
+  }
+});
+
+app.on('will-quit', () => {
+  miniWindow.dispose();
 });
 
 app.on('before-quit', () => {
   watchManager.stopAll();
+  jobQueue.shutdown();
 });
 
 app.on('window-all-closed', () => {
@@ -302,6 +367,16 @@ ipcMain.handle('get-settings', async (): Promise<AppSettings> => {
 
 ipcMain.handle('update-settings', async (_event, patch: Partial<AppSettings>): Promise<AppSettings> => {
   const next = saveSettings(app.getPath('userData'), patch);
+  if (patch.concurrency) jobQueue.setConcurrency(patch.concurrency);
+  if (patch.themeMode) applyThemeMode(patch.themeMode);
+  if ('miniWindowShortcut' in patch) {
+    const res = miniWindow.setShortcut(patch.miniWindowShortcut);
+    mainWindow?.webContents.send('mini-shortcut-status', res);
+  }
+  if ('contextMenuEnabled' in patch) {
+    const res = setWindowsContextMenu(patch.contextMenuEnabled === true, app.getPath('exe'));
+    mainWindow?.webContents.send('context-menu-status', res);
+  }
   if (patch.locale && patch.locale !== currentLocale) {
     currentLocale = patch.locale;
     refreshTrayMenu();
@@ -309,6 +384,11 @@ ipcMain.handle('update-settings', async (_event, patch: Partial<AppSettings>): P
   }
   return next;
 });
+
+ipcMain.handle('get-theme', async (): Promise<{ mode: AppSettings['themeMode']; resolved: 'light' | 'dark' }> => ({
+  mode: loadSettings(app.getPath('userData')).themeMode,
+  resolved: nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
+}));
 
 ipcMain.handle('get-locale', async (): Promise<Locale> => currentLocale);
 
@@ -356,11 +436,15 @@ ipcMain.handle('import-presets', async (): Promise<PresetImportResult & { preset
   return importPresets(app.getPath('userData'), json);
 });
 
-ipcMain.handle('convert-file', async (event, inputPath: string, options: ConversionOptions) => {
-  return await converter.convert(inputPath, options, (progress) => {
-    mainWindow?.webContents.send('conversion-progress', progress);
-  });
+ipcMain.handle('convert-file', async (_event, inputPath: string, options: ConversionOptions) => {
+  const { jobId, done } = jobQueue.submit({ source: 'manual', inputPath, options });
+  const result = await done;
+  return { ...result, jobId };
 });
+
+ipcMain.handle('job-cancel', async (_event, jobId: string): Promise<boolean> => jobQueue.cancelJob(jobId));
+ipcMain.handle('job-status', async (_event, jobId: string) => jobQueue.getJob(jobId));
+ipcMain.handle('job-list', async () => jobQueue.listJobs());
 
 ipcMain.handle('get-file-info', async (event, filePath: string) => {
   try {
@@ -489,3 +573,36 @@ ipcMain.handle('watch-stop-all', async (): Promise<WatchFolderRule[]> => {
   saveSettings(app.getPath('userData'), { watchFolders: rules });
   return rules;
 });
+
+/* ========== v1.2 前置补齐 / v2.1 阶段 3：PDF 工具箱 ========== */
+
+ipcMain.handle('pdf-merge', async (_event, inputPaths: string[], outputPath: string): Promise<string> => {
+  return mergePdfs(inputPaths, outputPath);
+});
+
+ipcMain.handle('pdf-split', async (
+  _event, inputPath: string, rangeInput: string, outputDir: string, mode: PdfSplitMode
+): Promise<string[]> => {
+  return splitPdf(inputPath, rangeInput, outputDir, mode);
+});
+
+ipcMain.handle('pdf-watermark', async (
+  _event, inputPath: string, outputPath: string, options: PdfWatermarkOptions
+): Promise<string> => {
+  return addWatermark(inputPath, outputPath, options, renderWatermarkPng);
+});
+
+ipcMain.handle('pdf-get-metadata', async (_event, inputPath: string): Promise<PdfMetadata> =>
+  getPdfMetadata(inputPath));
+
+ipcMain.handle('pdf-update-metadata', async (
+  _event, inputPath: string, outputPath: string, metadata: PdfMetadata
+): Promise<string> => updatePdfMetadata(inputPath, outputPath, metadata));
+
+ipcMain.handle('pdf-strip-metadata', async (
+  _event, inputPath: string, outputPath: string
+): Promise<string> => stripPdfMetadata(inputPath, outputPath));
+
+ipcMain.handle('pdf-split-outline', async (
+  _event, inputPath: string, outputDir: string
+): Promise<string[]> => splitPdfByOutline(inputPath, outputDir));

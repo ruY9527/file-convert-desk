@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import MarkdownIt from 'markdown-it';
 import { PreviewContent } from '../../types';
 import { isSafeUrl } from '../../converter/html-sanitize';
 import { useTranslation } from '../../i18n/I18nProvider';
+import { useModalA11y } from '../hooks/useModalA11y';
 import ComparePreviewModal from './ComparePreviewModal';
 
 interface PreviewModalProps {
@@ -23,6 +24,8 @@ const PreviewModal: React.FC<PreviewModalProps> = ({ filePath, fileName, compare
   const [showSource, setShowSource] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
   const [compareMode, setCompareMode] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalA11y(dialogRef, onClose);
 
   useEffect(() => {
     let mounted = true;
@@ -59,7 +62,6 @@ const PreviewModal: React.FC<PreviewModalProps> = ({ filePath, fileName, compare
   return (
     <div
       role="presentation"
-      onKeyDown={(event) => { if (event.key === 'Escape') onClose(); }}
       style={{
         position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
         display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000
@@ -67,6 +69,11 @@ const PreviewModal: React.FC<PreviewModalProps> = ({ filePath, fileName, compare
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('previewTitle', { name: fileName })}
+        tabIndex={-1}
         className="card"
         style={{ width: '860px', maxWidth: '94vw', maxHeight: '88vh', display: 'flex', flexDirection: 'column', margin: 0 }}
         onClick={(event) => event.stopPropagation()}
@@ -98,19 +105,19 @@ const PreviewModal: React.FC<PreviewModalProps> = ({ filePath, fileName, compare
 
         {content?.notice && (
           <div style={{
-            background: '#fffbe6', border: '1px solid #ffe58f', borderRadius: '6px',
-            padding: '8px 12px', fontSize: '13px', color: '#ad6800', marginBottom: '12px'
+            background: 'var(--color-warning-bg)', border: '1px solid var(--color-warning-border)', borderRadius: '6px',
+            padding: '8px 12px', fontSize: '13px', color: 'var(--color-warning)', marginBottom: '12px'
           }}>
             {content.notice}
           </div>
         )}
 
-        <div style={{ flex: 1, overflow: 'auto', border: '1px solid #e8e8e8', borderRadius: '6px', background: '#fff' }}>
+        <div aria-live="polite" style={{ flex: 1, overflow: 'auto', border: '1px solid var(--border-default)', borderRadius: '6px', background: 'var(--bg-surface)' }}>
           {error && (
-            <div style={{ padding: '24px', color: '#ff4d4f', textAlign: 'center' }}>{error}</div>
+            <div style={{ padding: '24px', color: 'var(--color-error)', textAlign: 'center' }}>{error}</div>
           )}
 
-          {!error && !content && <div style={{ padding: '24px', textAlign: 'center', color: '#999' }}>{t('previewLoading')}</div>}
+          {!error && !content && <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)' }}>{t('previewLoading')}</div>}
 
           {content?.kind === 'text' && (
             <pre style={{ margin: 0, padding: '16px', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: '13px' }}>
@@ -147,7 +154,7 @@ const PreviewModal: React.FC<PreviewModalProps> = ({ filePath, fileName, compare
                   disabled={pageIndex === 0}
                   onClick={() => setPageIndex(prev => Math.max(0, prev - 1))}
                 >{t('previewPrev')}</button>
-                <span style={{ fontSize: '13px', color: '#666' }}>
+                <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
                   {pageIndex + 1} / {pages.length}
                   {content.pageCount && content.pageCount > pages.length ? ` (${content.pageCount})` : ''}
                 </span>

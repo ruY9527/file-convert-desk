@@ -66,10 +66,10 @@ const BatchResultList: React.FC<BatchResultListProps> = ({
 
   const rowBackground = (status: QueueStatus): string => {
     switch (status) {
-      case 'success': return '#fafafa';
-      case 'error': return '#fffbe6';
-      case 'cancelled': return '#f5f5f5';
-      default: return '#fff';
+      case 'success': return 'var(--bg-muted)';
+      case 'error': return 'var(--color-warning-bg)';
+      case 'cancelled': return 'var(--bg-canvas)';
+      default: return 'var(--bg-surface)';
     }
   };
 
@@ -88,24 +88,24 @@ const BatchResultList: React.FC<BatchResultListProps> = ({
         flexWrap: 'wrap'
       }}>
         {successCount > 0 && (
-          <span style={{ background: '#f6ffed', border: '1px solid #b7eb8f', borderRadius: '16px', padding: '4px 12px', fontSize: '13px', color: '#52c41a' }}>
+          <span aria-live="polite" style={{ background: 'var(--color-success-bg)', border: '1px solid var(--color-success-border)', borderRadius: '16px', padding: '4px 12px', fontSize: '13px', color: 'var(--color-success)' }}>
             {successCount} {t('statusSuccess')}
           </span>
         )}
         {failCount > 0 && (
-          <span style={{ background: '#fff2f0', border: '1px solid #ffccc7', borderRadius: '16px', padding: '4px 12px', fontSize: '13px', color: '#ff4d4f' }}>
+          <span aria-live="polite" style={{ background: 'var(--color-error-bg)', border: '1px solid var(--color-error-border)', borderRadius: '16px', padding: '4px 12px', fontSize: '13px', color: 'var(--color-error)' }}>
             {failCount} {t('statusError')}
           </span>
         )}
         {cancelledCount > 0 && (
-          <span style={{ background: '#f5f5f5', border: '1px solid #d9d9d9', borderRadius: '16px', padding: '4px 12px', fontSize: '13px', color: '#999' }}>
+          <span aria-live="polite" style={{ background: 'var(--bg-canvas)', border: '1px solid var(--border-default)', borderRadius: '16px', padding: '4px 12px', fontSize: '13px', color: 'var(--text-muted)' }}>
             {cancelledCount} {t('statusCancelled')}
           </span>
         )}
       </div>
 
       <div style={{
-        border: '1px solid #e8e8e8',
+        border: '1px solid var(--border-default)',
         borderRadius: '8px',
         overflow: 'hidden',
         marginBottom: '20px',
@@ -122,7 +122,7 @@ const BatchResultList: React.FC<BatchResultListProps> = ({
                   flexWrap: 'wrap',
                   gap: '6px',
                   padding: '10px 14px',
-                  borderBottom: index < results.length - 1 ? '1px solid #f0f0f0' : 'none',
+                  borderBottom: index < results.length - 1 ? '1px solid var(--border-subtle)' : 'none',
                   background: rowBackground(status),
                   cursor: status === 'error' ? 'pointer' : 'default'
                 }}
@@ -135,14 +135,14 @@ const BatchResultList: React.FC<BatchResultListProps> = ({
                   flex: 1,
                   minWidth: 120,
                   fontSize: '13px',
-                  color: '#333',
+                  color: 'var(--text-primary)',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   whiteSpace: 'nowrap'
                 }}>
                   {item.fileName}
                 </span>
-                <span style={{ fontSize: '12px', color: status === 'error' ? '#ff4d4f' : '#999' }}>
+                <span style={{ fontSize: '12px', color: status === 'error' ? 'var(--color-error)' : 'var(--text-muted)' }}>
                   {t(STATUS_KEY[status])}
                 </span>
 
@@ -182,7 +182,7 @@ const BatchResultList: React.FC<BatchResultListProps> = ({
                 )}
 
                 {status === 'error' && (
-                  <span style={{ fontSize: '12px', color: '#999' }}>
+                  <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
                     {expandedIndex === index ? '−' : '+'}
                   </span>
                 )}
@@ -191,10 +191,10 @@ const BatchResultList: React.FC<BatchResultListProps> = ({
               {status === 'error' && expandedIndex === index && item.error && (
                 <div style={{
                   padding: '10px 14px',
-                  background: '#fff2f0',
-                  borderBottom: index < results.length - 1 ? '1px solid #f0f0f0' : 'none',
+                  background: 'var(--color-error-bg)',
+                  borderBottom: index < results.length - 1 ? '1px solid var(--border-subtle)' : 'none',
                   fontSize: '12px',
-                  color: '#cf1322',
+                  color: 'var(--color-error)',
                   lineHeight: '1.6',
                   wordBreak: 'break-all'
                 }}>

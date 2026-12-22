@@ -146,11 +146,23 @@ function createCoreAdapter(source: FileFormat, deps: CoreDeps): ConverterAdapter
 
       if (targetFormat === 'epub') {
         const { EpubConverter } = await import('./epub-converter');
+        const { getPdfMetadata } = await import('./pdf-tools');
         const html = await coreContentToHtml(read, source, deps);
+        // PDF → EPUB 时保留源 PDF 的基本元信息（title / author），用户显式指定优先
+        let inherited: { title?: string; author?: string } = {};
+        if (source === 'pdf') {
+          try {
+            const meta = await getPdfMetadata(inputPath, options.password);
+            inherited = { title: meta.title, author: meta.author };
+          } catch {
+            // 元数据读取失败不影响转换
+          }
+        }
         const epubOptions: ConversionOptions = {
           ...options,
           epubMeta: {
-            title: options.epubMeta?.title || path.basename(inputPath, path.extname(inputPath)),
+            title: options.epubMeta?.title || inherited.title || path.basename(inputPath, path.extname(inputPath)),
+            author: options.epubMeta?.author || inherited.author,
             ...options.epubMeta
           }
         };

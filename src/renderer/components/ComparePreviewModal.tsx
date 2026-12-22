@@ -3,6 +3,7 @@ import MarkdownIt from 'markdown-it';
 import { PreviewContent } from '../../types';
 import { isSafeUrl } from '../../converter/html-sanitize';
 import { useTranslation } from '../../i18n/I18nProvider';
+import { useModalA11y } from '../hooks/useModalA11y';
 
 interface ComparePreviewModalProps {
   beforePath: string;
@@ -35,9 +36,9 @@ function PreviewPane({ filePath, title }: { filePath: string; title: string }) {
   return (
     <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
       <div style={{ fontSize: '13px', fontWeight: 600, marginBottom: '8px', paddingLeft: '4px' }}>{title}</div>
-      <div style={{ flex: 1, overflow: 'auto', border: '1px solid #e8e8e8', borderRadius: '6px', background: '#fff' }}>
-        {error && <div style={{ padding: '16px', color: '#ff4d4f' }}>{error}</div>}
-        {!error && !content && <div style={{ padding: '16px', color: '#999' }}>…</div>}
+      <div style={{ flex: 1, overflow: 'auto', border: '1px solid var(--border-default)', borderRadius: '6px', background: 'var(--bg-surface)' }}>
+        {error && <div style={{ padding: '16px', color: 'var(--color-error)' }}>{error}</div>}
+        {!error && !content && <div style={{ padding: '16px', color: 'var(--text-muted)' }}>…</div>}
         {content?.kind === 'table' && (
           <pre style={{ margin: 0, padding: '12px', whiteSpace: 'pre-wrap', fontSize: '12px' }}>{content.content}</pre>
         )}
@@ -67,6 +68,8 @@ const ComparePreviewModal: React.FC<ComparePreviewModalProps> = ({ beforePath, a
   const [ratio, setRatio] = useState(50);
   const containerRef = useRef<HTMLDivElement>(null);
   const draggingRef = useRef(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalA11y(dialogRef, onClose);
 
   const onMouseMove = (event: React.MouseEvent) => {
     if (!draggingRef.current || !containerRef.current) return;
@@ -85,6 +88,11 @@ const ComparePreviewModal: React.FC<ComparePreviewModalProps> = ({ beforePath, a
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('compareMode')}
+        tabIndex={-1}
         className="card"
         style={{ width: '96vw', maxWidth: '1400px', height: '86vh', display: 'flex', flexDirection: 'column', margin: 0 }}
         onClick={event => event.stopPropagation()}
@@ -106,7 +114,7 @@ const ComparePreviewModal: React.FC<ComparePreviewModalProps> = ({ beforePath, a
           <div
             role="separator"
             onMouseDown={() => { draggingRef.current = true; }}
-            style={{ width: '6px', cursor: 'col-resize', background: '#e8e8e8', borderRadius: '3px', flexShrink: 0 }}
+            style={{ width: '6px', cursor: 'col-resize', background: 'var(--border-default)', borderRadius: '3px', flexShrink: 0 }}
           />
           <div style={{ flex: 1, display: 'flex' }}>
             <PreviewPane filePath={afterPath} title={t('compareAfter')} />

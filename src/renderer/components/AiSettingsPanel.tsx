@@ -15,7 +15,7 @@ const TASKS: { value: AiTask; key: 'aiTaskFixOcr' | 'aiTaskStructureMd' | 'aiTas
 ];
 
 const inputStyle: React.CSSProperties = {
-  flex: 1, padding: '6px 10px', borderRadius: '6px', border: '1px solid #d9d9d9',
+  flex: 1, padding: '6px 10px', borderRadius: '6px', border: '1px solid var(--border-default)',
   fontSize: '13px', minWidth: 0
 };
 
@@ -79,7 +79,7 @@ const AiSettingsPanel: React.FC<AiSettingsPanelProps> = ({ settings, onSettingsC
 
   return (
     <details className="settings-section">
-      <summary style={{ cursor: 'pointer', fontSize: '13px', color: '#666' }}>
+      <summary style={{ cursor: 'pointer', fontSize: '13px', color: 'var(--text-secondary)' }}>
         {t('aiTitle')}
       </summary>
       <div style={{ paddingTop: '12px' }}>
@@ -148,10 +148,10 @@ const AiSettingsPanel: React.FC<AiSettingsPanelProps> = ({ settings, onSettingsC
           <button type="button" className="btn btn-secondary btn-sm" onClick={testConnection} disabled={testing || !config.enabled}>
             {t('aiTestConnection')}{testing ? '…' : ''}
           </button>
-          {testResult && <span style={{ fontSize: '12px', color: '#ad6800' }}>{testResult}</span>}
+          {testResult && <span style={{ fontSize: '12px', color: 'var(--color-warning)' }}>{testResult}</span>}
         </div>
 
-        <div style={{ fontSize: '12px', color: '#999', marginTop: '8px', lineHeight: 1.5 }}>
+        <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '8px', lineHeight: 1.5 }}>
           {t('aiNotice')}
         </div>
       </div>
