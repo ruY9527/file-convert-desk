@@ -1,6 +1,6 @@
 import { ConversionOptions } from '../types';
 import { readTextWithEncoding } from './text-encoding';
-import { sanitizeHtml } from './html-sanitize';
+import { buildPdfHtml } from './pdf-styles';
 
 export class TextConverter {
   async read(filePath: string): Promise<string> {
@@ -76,49 +76,13 @@ export class TextConverter {
 
   /** 生成带打印样式的 HTML，由 Electron 主进程渲染为真正的 PDF */
   async toPDFHtml(text: string, options?: ConversionOptions): Promise<Buffer> {
-    const pageSize = options?.pageSize || 'A4';
-    const margins = options?.margins || 'normal';
-
-    const marginMap = {
-      narrow: '0.5in',
-      normal: '1in',
-      wide: '1.5in'
-    };
-
     const paragraphs = text.split(/\n\s*\n/);
-
-    let htmlContent = '';
-    for (const para of paragraphs) {
-      const trimmed = para.trim();
-      if (trimmed) {
-        const escaped = this.escapeHtml(trimmed);
-        htmlContent += `<p>${escaped.replace(/\n/g, '<br>')}</p>\n`;
-      }
-    }
-
-    const html = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="UTF-8">
-  <style>
-    @page {
-      size: ${pageSize};
-      margin: ${marginMap[margins]};
-    }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      line-height: 1.6;
-      color: #333;
-    }
-    p { margin-bottom: 1em; }
-  </style>
-</head>
-<body>
-${htmlContent}
-</body>
-</html>`;
-
-    return Buffer.from(sanitizeHtml(html), 'utf-8');
+    const htmlContent = paragraphs
+      .map(para => para.trim())
+      .filter(Boolean)
+      .map(trimmed => `<p>${this.escapeHtml(trimmed).replace(/\n/g, '<br>')}</p>`)
+      .join('\n');
+    return Buffer.from(buildPdfHtml(htmlContent, options), 'utf-8');
   }
 
   /** @deprecated 仅用于兼容旧调用；返回的是 HTML，不是 PDF 文件 */

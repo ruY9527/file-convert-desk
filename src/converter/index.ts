@@ -1,5 +1,6 @@
 import { FileFormat, ConversionOptions, ConversionResult, ConversionCallback, HtmlToPdfRenderer } from '../types';
 import { PDFConverter, PDFPrepared } from './pdf-converter';
+import { PdfPasswordError } from './pdf-password';
 import { DOCXConverter } from './docx-converter';
 import { MarkdownConverter } from './markdown-converter';
 import { HTMLConverter } from './html-converter';
@@ -32,11 +33,43 @@ export function detectFormat(filePath: string): FileFormat {
   return formatMap[ext] || 'txt';
 }
 
+/** 目标文件已存在且用户选择“覆盖确认”策略时抛出，由前端弹窗确认后重试 */
+export class OverwriteConfirmError extends Error {
+  readonly code = 'OVERWRITE_CONFIRM_REQUIRED' as const;
+  constructor(readonly candidatePath: string) {
+    super(`已存在同名文件：${candidatePath}，是否覆盖？`);
+  }
+}
+
+const isSamePath = (a: string, b: string): boolean =>
+  path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+
+/** 从候选路径开始找第一个不存在、且不等于源文件的路径 */
+function findAvailablePath(
+  candidate: string,
+  inputPath: string,
+  ext: string,
+  fileExists: (p: string) => boolean
+): string {
+  const dir = path.dirname(candidate);
+  const base = path.basename(candidate, path.extname(candidate));
+  for (let index = 0; index < 10000; index += 1) {
+    const suffix = index === 0 ? '' : ` (${index})`;
+    const target = path.join(dir, `${base}${suffix}${ext}`);
+    if (!isSamePath(target, inputPath) && !fileExists(target)) return target;
+  }
+  throw new Error('可用文件名已耗尽，请更换保存位置');
+}
+
 /**
  * 计算输出路径。outputPath 为完整目标路径，outputDir 为目录，filename 为不含扩展名的文件名。
- * 源路径与目标路径相同时自动改名，避免覆盖源文件。
+ * 源文件永不被覆盖（最高优先级）；其余同名冲突按 conflictStrategy 处理。
  */
-export function getOutputPath(inputPath: string, options: ConversionOptions): string {
+export function getOutputPath(
+  inputPath: string,
+  options: ConversionOptions,
+  fileExists: (target: string) => boolean = (target) => fs.existsSync(target)
+): string {
   const ext = `.${options.targetFormat}`;
   const inputBase = path.basename(inputPath, path.extname(inputPath));
   let baseName = options.filename || inputBase;
@@ -46,39 +79,40 @@ export function getOutputPath(inputPath: string, options: ConversionOptions): st
   if (!baseName) baseName = inputBase;
 
   const outputDir = options.outputDir || path.dirname(inputPath);
-  let outputPath: string;
+  let candidate: string;
 
   if (options.outputPath) {
     const target = options.outputPath.trim();
     if (/[\\/]$/.test(target)) {
-      // 以分隔符结尾，视为目录
-      outputPath = path.join(target, `${baseName}${ext}`);
+      candidate = path.join(target, `${baseName}${ext}`);
     } else {
       const resolved = path.isAbsolute(target) ? target : path.resolve(outputDir, target);
-      outputPath = path.extname(resolved).toLowerCase() === ext
-        ? resolved
-        : `${resolved}${ext}`;
+      candidate = path.extname(resolved).toLowerCase() === ext ? resolved : `${resolved}${ext}`;
     }
   } else {
-    outputPath = path.join(outputDir, `${baseName}${ext}`);
+    candidate = path.join(outputDir, `${baseName}${ext}`);
   }
 
-  // 防覆盖：Windows 大小写不敏感，统一规范化后比较
-  if (path.resolve(outputPath).toLowerCase() === path.resolve(inputPath).toLowerCase()) {
-    let index = 1;
-    let renamed: string;
-    do {
-      const suffix = index === 1 ? '' : `-${index}`;
-      renamed = path.join(path.dirname(outputPath), `${baseName}_converted${suffix}${ext}`);
-      index += 1;
-    } while (
-      path.resolve(renamed).toLowerCase() === path.resolve(inputPath).toLowerCase() ||
-      fs.existsSync(renamed)
-    );
-    outputPath = renamed;
+  // 源文件保护：任何策略下都不得覆盖源文件
+  if (isSamePath(candidate, inputPath)) {
+    const protectedCandidate = path.join(path.dirname(candidate), `${baseName}_converted${ext}`);
+    return findAvailablePath(protectedCandidate, inputPath, ext, fileExists);
   }
 
-  return outputPath;
+  const strategy = options.conflictStrategy || 'auto-number';
+  if (strategy === 'overwrite-confirm') {
+    if (fileExists(candidate) && !options.allowOverwrite) {
+      throw new OverwriteConfirmError(candidate);
+    }
+    return candidate;
+  }
+
+  if (strategy === 'suffix-converted') {
+    const suffixed = path.join(path.dirname(candidate), `${baseName}_converted${ext}`);
+    return findAvailablePath(suffixed, inputPath, ext, fileExists);
+  }
+
+  return findAvailablePath(candidate, inputPath, ext, fileExists);
 }
 
 export class FileConverter {
@@ -121,7 +155,7 @@ export class FileConverter {
       let pdfPrepared: PDFPrepared | undefined;
 
       if (inputFormat === 'pdf') {
-        pdfPrepared = await this.pdfConverter.prepare(inputPath);
+        pdfPrepared = await this.pdfConverter.prepare(inputPath, options.password);
         content = pdfPrepared.text;
       } else if (inputFormat === 'docx') {
         // 按目标格式按需读取，避免 extractRawText 与 convertToHtml 重复解压 docx
@@ -180,6 +214,25 @@ export class FileConverter {
       console.error('转换错误:', error);
       const errorMessage = error instanceof Error ? error.message : '未知错误';
       onProgress?.({ status: 'error', progress: 0, message: errorMessage });
+
+      if (error instanceof OverwriteConfirmError) {
+        return {
+          success: false,
+          code: error.code,
+          candidatePath: error.candidatePath,
+          error: errorMessage,
+          duration: Date.now() - startTime
+        };
+      }
+
+      if (error instanceof PdfPasswordError) {
+        return {
+          success: false,
+          code: error.code,
+          error: errorMessage,
+          duration: Date.now() - startTime
+        };
+      }
 
       return {
         success: false,
@@ -269,6 +322,8 @@ export class FileConverter {
 }
 
 export * from './pdf-converter';
+export * from './pdf-layout';
+export * from './pdf-password';
 export * from './docx-converter';
 export * from './markdown-converter';
 export * from './html-converter';

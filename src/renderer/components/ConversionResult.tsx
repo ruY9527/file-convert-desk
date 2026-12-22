@@ -7,6 +7,7 @@ interface ConversionResultProps {
   error?: string;
   onOpenFile?: () => void;
   onOpenFolder?: () => void;
+  onPreview?: () => void;
   onReset: () => void;
 }
 
@@ -17,6 +18,7 @@ const ConversionResult: React.FC<ConversionResultProps> = ({
   error,
   onOpenFile,
   onOpenFolder,
+  onPreview,
   onReset
 }) => {
   const [copied, setCopied] = useState(false);
@@ -105,6 +107,11 @@ const ConversionResult: React.FC<ConversionResultProps> = ({
           </div>
         )}
         <div className="result-actions">
+          {onPreview && isElectron && (
+            <button className="btn btn-secondary" onClick={onPreview}>
+              预览结果
+            </button>
+          )}
           {onOpenFile && (
             <button className="btn btn-primary" onClick={onOpenFile}>
               打开文件

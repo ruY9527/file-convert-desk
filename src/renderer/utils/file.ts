@@ -48,7 +48,66 @@ export function createBrowserFileInfo(file: File): FileInfo {
   return createFileInfo(file.name, file.name, getFileFormat(file.name), file.size);
 }
 
-/** 默认目标格式：避免与源格式相同造成覆盖 */
+/** 将 Electron 路径列表批量转换为 FileInfo，返回无法读取的路径 */
+export async function pathsToFileInfos(paths: string[]): Promise<{ infos: FileInfo[]; skipped: string[] }> {
+  const infos: FileInfo[] = [];
+  const skipped: string[] = [];
+  for (const filePath of paths) {
+    if (isUnsupportedDoc(filePath)) {
+      skipped.push(filePath);
+      continue;
+    }
+    try {
+      infos.push(await window.electronAPI!.getFileInfo(filePath));
+    } catch {
+      skipped.push(filePath);
+    }
+  }
+  return { infos, skipped };
+}
+
+/** 浏览器端递归读取拖入的目录（受浏览器安全限制，仅能读取用户主动拖入的内容） */
+export async function collectFilesFromEntries(entries: FileSystemEntry[]): Promise<File[]> {
+  const collect = async (entry: FileSystemEntry): Promise<File[]> => {
+    if (entry.isFile) {
+      return [await new Promise<File>((resolve, reject) =>
+        (entry as FileSystemFileEntry).file(resolve, reject))];
+    }
+    if (entry.isDirectory) {
+      const reader = (entry as FileSystemDirectoryEntry).createReader();
+      const found: File[] = [];
+      for (;;) {
+        const children = await new Promise<FileSystemEntry[]>(resolve => reader.readEntries(resolve));
+        if (children.length === 0) break;
+        for (const child of children) {
+          found.push(...await collect(child));
+          if (found.length >= 500) return found;
+        }
+      }
+      return found;
+    }
+    return [];
+  };
+
+  const groups = await Promise.all(entries.map(collect));
+  return groups.flat();
+}
+
+/** 智能推荐：每种源格式最合适的目标格式 */
+export const RECOMMENDED_FORMAT: Record<FileFormat, FileFormat> = {
+  pdf: 'docx',
+  docx: 'pdf',
+  md: 'pdf',
+  html: 'md',
+  txt: 'docx'
+};
+
+/** 可选目标格式：过滤掉源格式自身，避免同格式覆盖 */
+export function availableTargets(source: FileFormat): FileFormat[] {
+  return SUPPORTED_FORMATS.filter(format => format !== source);
+}
+
+/** 默认目标格式：与源格式相同时改用智能推荐 */
 export function defaultTargetFormat(source: FileFormat, preferred: FileFormat): FileFormat {
-  return source === preferred ? (preferred === 'pdf' ? 'docx' : 'pdf') : preferred;
+  return source === preferred ? RECOMMENDED_FORMAT[source] : preferred;
 }

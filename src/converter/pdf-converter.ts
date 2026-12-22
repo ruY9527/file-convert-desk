@@ -1,4 +1,6 @@
 import * as fs from 'fs';
+import { PdfTextBlock, blocksToText, buildPdfBlocks, textToBlocks, toTextItems } from './pdf-layout';
+import { PdfPasswordError, classifyPdfPasswordError } from './pdf-password';
 
 export interface PDFPageImage {
   data: Buffer;
@@ -9,20 +11,31 @@ export interface PDFPageImage {
 
 export interface PDFPrepared {
   text: string;
+  /** 带标题层级与段落空行的结构，供各目标格式复用 */
+  blocks: PdfTextBlock[];
   images: PDFPageImage[] | null;
 }
 
 export class PDFConverter {
-  /** 单次加载 PDF：提取文本，必要时渲染页面，最后 destroy 释放资源 */
-  async prepare(filePath: string): Promise<PDFPrepared> {
-    const pdfjsLib = await import('pdfjs-dist');
+  /** 单次加载 PDF：提取文本与版面结构，必要时渲染页面，最后 destroy 释放资源 */
+  async prepare(filePath: string, password?: string): Promise<PDFPrepared> {
+    // 先读文件再加载 pdfjs：文件不存在时无需付出加载成本（也避免 Jest 中 ESM 解析噪音）
     const data = new Uint8Array(fs.readFileSync(filePath));
-    const pdf = await pdfjsLib.getDocument({ data }).promise;
+    const pdfjsLib = await import('pdfjs-dist');
+
+    let pdf: any;
+    try {
+      pdf = await pdfjsLib.getDocument({ data, password }).promise;
+    } catch (error) {
+      const passwordCode = classifyPdfPasswordError(error);
+      if (passwordCode) throw new PdfPasswordError(passwordCode);
+      throw error;
+    }
 
     try {
-      const text = await this.extractText(pdf);
+      const { text, blocks } = await this.extractStructured(pdf);
       const images = this.isTextGarbled(text) ? await this.renderPages(pdf) : null;
-      return { text, images };
+      return { text, blocks, images };
     } finally {
       await pdf.destroy();
     }
@@ -31,42 +44,26 @@ export class PDFConverter {
   /** 兼容旧调用：只有字符串 + 文件路径时走单次加载流程 */
   private async resolvePrepared(input: string | PDFPrepared, filePath?: string): Promise<PDFPrepared> {
     if (typeof input !== 'string') return input;
-    return filePath ? this.prepare(filePath) : { text: input, images: null };
+    if (filePath) return this.prepare(filePath);
+    const blocks = textToBlocks(input);
+    return { text: input, blocks, images: null };
   }
 
-  private async extractText(pdf: any): Promise<string> {
-    let fullText = '';
+  /** 基于坐标与字号还原文本行、空行和标题层级 */
+  private async extractStructured(pdf: any): Promise<{ text: string; blocks: PdfTextBlock[] }> {
+    const allBlocks: PdfTextBlock[] = [];
 
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i);
       const textContent = await page.getTextContent();
-      let pageText = '';
-      let lastY: number | null = null;
-
-      for (const item of textContent.items as any[]) {
-        if (!item || typeof item.str !== 'string') continue;
-
-        const y = Array.isArray(item.transform) ? item.transform[5] : undefined;
-        const changedLine = typeof y === 'number' && lastY !== null && Math.abs(lastY - y) > 3;
-        if (pageText && (changedLine || item.hasEOL)) {
-          pageText += '\n';
-        }
-
-        pageText += item.str;
-
-        if (item.hasEOL) {
-          pageText += '\n';
-          lastY = null;
-        } else if (typeof y === 'number') {
-          lastY = y;
-        }
+      const pageBlocks = buildPdfBlocks(toTextItems(textContent.items));
+      if (i > 1 && pageBlocks.length > 0 && allBlocks.length > 0) {
+        pageBlocks[0] = { ...pageBlocks[0], blankLinesBefore: 1 };
       }
-
-      if (i > 1) fullText += '\n\n';
-      fullText += pageText.trimEnd();
+      allBlocks.push(...pageBlocks);
     }
 
-    return fullText;
+    return { text: blocksToText(allBlocks), blocks: allBlocks };
   }
 
   private isTextGarbled(text: string): boolean {
@@ -132,13 +129,15 @@ export class PDFConverter {
     }
 
     let markdown = '';
-    for (const line of prepared.text.split('\n')) {
-      const trimmedLine = line.trim();
-      if (this.isLikelyHeading(trimmedLine)) {
-        markdown += `## ${trimmedLine}\n\n`;
-      } else if (trimmedLine) {
-        markdown += `${trimmedLine}\n\n`;
+    for (const block of prepared.blocks) {
+      if (!block.text) {
+        if (markdown) markdown += '\n';
+        continue;
       }
+      if (block.blankLinesBefore > 0 && markdown) markdown += '\n';
+      markdown += block.level > 0
+        ? `${'#'.repeat(block.level)} ${block.text}\n\n`
+        : `${block.text}\n\n`;
     }
     return Buffer.from(markdown.trim(), 'utf-8');
   }
@@ -160,20 +159,19 @@ ${this.imageHtml(prepared.images)}
     }
 
     let html = '<!DOCTYPE html>\n<html>\n<head>\n<meta charset="UTF-8">\n<title>Converted Document</title>\n</head>\n<body>\n';
-    for (const line of prepared.text.split('\n')) {
-      const trimmedLine = line.trim();
-      if (this.isLikelyHeading(trimmedLine)) {
-        html += `<h2>${this.escapeHtml(trimmedLine)}</h2>\n`;
-      } else if (trimmedLine) {
-        html += `<p>${this.escapeHtml(trimmedLine)}</p>\n`;
-      }
+    for (const block of prepared.blocks) {
+      if (!block.text) continue;
+      const escaped = this.escapeHtml(block.text);
+      html += block.level > 0
+        ? `<h${block.level}>${escaped}</h${block.level}>\n`
+        : `<p>${escaped}</p>\n`;
     }
     html += '</body>\n</html>';
     return Buffer.from(html, 'utf-8');
   }
 
   async toDOCX(input: string | PDFPrepared, filePath?: string): Promise<Buffer> {
-    const { Document, Packer, Paragraph, TextRun, ImageRun, PageBreak } = await import('docx');
+    const { Document, Packer, Paragraph, TextRun, ImageRun, PageBreak, HeadingLevel } = await import('docx');
     const prepared = await this.resolvePrepared(input, filePath);
 
     if (prepared.images) {
@@ -204,20 +202,17 @@ ${this.imageHtml(prepared.images)}
       return await Packer.toBuffer(doc);
     }
 
-    const paragraphs = prepared.text
-      .split('\n')
-      .filter(line => line.trim())
-      .map(line => {
-        const trimmedLine = line.trim();
-        const isHeading = this.isLikelyHeading(trimmedLine);
-        return new Paragraph({
-          children: [new TextRun({
-            text: trimmedLine,
-            bold: isHeading,
-            size: isHeading ? 32 : 24
-          })]
-        });
-      });
+    const headingLevels = [undefined, HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.HEADING_3];
+    const paragraphs = prepared.blocks
+      .filter(block => block.text)
+      .map(block => new Paragraph({
+        heading: headingLevels[block.level],
+        children: [new TextRun({
+          text: block.text,
+          bold: block.level > 0,
+          size: block.level > 0 ? 32 - block.level * 2 : 24
+        })]
+      }));
 
     const doc = new Document({ sections: [{ properties: {}, children: paragraphs }] });
     return await Packer.toBuffer(doc);
@@ -229,19 +224,6 @@ ${this.imageHtml(prepared.images)}
       return Buffer.from(`[扫描件PDF，共 ${prepared.images.length} 页，无法提取文本内容]`, 'utf-8');
     }
     return Buffer.from(prepared.text, 'utf-8');
-  }
-
-  private isLikelyHeading(text: string): boolean {
-    if (text.length > 100) return false;
-
-    const words = text.split(/\s+/);
-    if (words.length > 10) return false;
-
-    const hasNumberPrefix = /^\d+[\.\)]\s/.test(text);
-    const isAllCaps = text === text.toUpperCase() && /[A-Z]/.test(text);
-    const hasSpecialChars = /^[\d\.\)]+\s/.test(text);
-
-    return hasNumberPrefix || isAllCaps || hasSpecialChars;
   }
 
   private escapeHtml(text: string): string {

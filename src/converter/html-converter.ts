@@ -1,6 +1,8 @@
 import { ConversionOptions } from '../types';
 import { readTextWithEncoding } from './text-encoding';
 import { sanitizeHtml } from './html-sanitize';
+import { buildPdfHtml } from './pdf-styles';
+import { buildTableRow } from './markdown-table';
 
 export class HTMLConverter {
   async read(filePath: string): Promise<string> {
@@ -31,9 +33,9 @@ export class HTMLConverter {
 
         rows.forEach((row, index) => {
           const cells = Array.from(row.querySelectorAll('td, th'));
-          const cellTexts = cells.map(cell => cell.textContent?.trim() || '');
+          const cellTexts = cells.map(cell => cell.textContent || '');
 
-          markdown += '| ' + cellTexts.join(' | ') + ' |\n';
+          markdown += buildTableRow(cellTexts) + '\n';
 
           if (index === 0) {
             markdown += '| ' + cellTexts.map(() => '---').join(' | ') + ' |\n';
@@ -50,51 +52,13 @@ export class HTMLConverter {
 
   /** 生成带打印样式的 HTML，由 Electron 主进程渲染为真正的 PDF */
   async toPDFHtml(html: string, options?: ConversionOptions): Promise<Buffer> {
-    const pageSize = options?.pageSize || 'A4';
-    const margins = options?.margins || 'normal';
-
-    const marginMap = {
-      narrow: '0.5in',
-      normal: '1in',
-      wide: '1.5in'
-    };
-
-    // 如果输入已经是完整 HTML 文档，直接使用；否则包裹一层
+    // 完整文档只取正文；移除自带 style 以确保内置主题生效
     const hasHtmlTag = /<html[\s>]/i.test(html);
-    const bodyContent = sanitizeHtml(hasHtmlTag
+    let bodyContent = hasHtmlTag
       ? html.replace(/<\/?(!doctype|html|head|body)[^>]*>/gi, '')
-      : html);
-
-    const styledHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="UTF-8">
-  <style>
-    @page {
-      size: ${pageSize};
-      margin: ${marginMap[margins]};
-    }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      line-height: 1.6;
-      color: #333;
-    }
-    h1, h2, h3, h4, h5, h6 { color: #222; margin-top: 24px; }
-    a { color: #0366d6; }
-    code { background: #f6f8fa; padding: 2px 4px; border-radius: 3px; }
-    pre { background: #f6f8fa; padding: 16px; border-radius: 6px; overflow-x: auto; }
-    table { border-collapse: collapse; width: 100%; }
-    th, td { border: 1px solid #ddd; padding: 8px; }
-    th { background-color: #f2f2f2; }
-    img { max-width: 100%; }
-  </style>
-</head>
-<body>
-${bodyContent}
-</body>
-</html>`;
-
-    return Buffer.from(styledHtml, 'utf-8');
+      : html;
+    bodyContent = bodyContent.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '');
+    return Buffer.from(buildPdfHtml(bodyContent, options), 'utf-8');
   }
 
   /** @deprecated 仅用于兼容旧调用；返回的是 HTML，不是 PDF 文件 */

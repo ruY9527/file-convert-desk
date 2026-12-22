@@ -1,0 +1,150 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import MarkdownIt from 'markdown-it';
+import { PreviewContent } from '../../types';
+import { isSafeUrl } from '../../converter/html-sanitize';
+
+interface PreviewModalProps {
+  filePath: string;
+  fileName: string;
+  onClose: () => void;
+}
+
+const markdownIt = new MarkdownIt({ html: false, linkify: true, typographer: true });
+markdownIt.validateLink = isSafeUrl;
+
+const PreviewModal: React.FC<PreviewModalProps> = ({ filePath, fileName, onClose }) => {
+  const [content, setContent] = useState<PreviewContent | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [showSource, setShowSource] = useState(false);
+  const [pageIndex, setPageIndex] = useState(0);
+
+  useEffect(() => {
+    let mounted = true;
+    if (!window.electronAPI) {
+      setError('浏览器中无法读取本地文件预览，请在桌面应用中使用。');
+      return;
+    }
+    window.electronAPI.readPreviewContent(filePath)
+      .then(result => { if (mounted) setContent(result); })
+      .catch((err: unknown) => {
+        if (mounted) setError(err instanceof Error ? err.message : '无法打开预览');
+      });
+    return () => { mounted = false; };
+  }, [filePath]);
+
+  const pages = useMemo(() => {
+    if (!content || content.kind !== 'pdf-pages') return [];
+    try {
+      return JSON.parse(content.content) as string[];
+    } catch {
+      return [];
+    }
+  }, [content]);
+
+  const renderedMarkdown = useMemo(() => {
+    if (!content || content.kind !== 'markdown') return '';
+    return markdownIt.render(content.content);
+  }, [content]);
+
+  return (
+    <div
+      role="presentation"
+      onKeyDown={(event) => { if (event.key === 'Escape') onClose(); }}
+      style={{
+        position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000
+      }}
+      onClick={onClose}
+    >
+      <div
+        className="card"
+        style={{ width: '860px', maxWidth: '94vw', maxHeight: '88vh', display: 'flex', flexDirection: 'column', margin: 0 }}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', marginBottom: '12px', gap: '12px' }}>
+          <h3 style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            预览：{fileName}
+          </h3>
+          {content?.kind === 'markdown' && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setShowSource(prev => !prev)}
+            >
+              {showSource ? '渲染效果' : '查看原文'}
+            </button>
+          )}
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>关闭</button>
+        </div>
+
+        {content?.notice && (
+          <div style={{
+            background: '#fffbe6', border: '1px solid #ffe58f', borderRadius: '6px',
+            padding: '8px 12px', fontSize: '13px', color: '#ad6800', marginBottom: '12px'
+          }}>
+            {content.notice}
+          </div>
+        )}
+
+        <div style={{ flex: 1, overflow: 'auto', border: '1px solid #e8e8e8', borderRadius: '6px', background: '#fff' }}>
+          {error && (
+            <div style={{ padding: '24px', color: '#ff4d4f', textAlign: 'center' }}>{error}</div>
+          )}
+
+          {!error && !content && <div style={{ padding: '24px', textAlign: 'center', color: '#999' }}>正在加载预览…</div>}
+
+          {content?.kind === 'text' && (
+            <pre style={{ margin: 0, padding: '16px', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: '13px' }}>
+              {content.content}
+            </pre>
+          )}
+
+          {content?.kind === 'markdown' && (
+            showSource
+              ? <pre style={{ margin: 0, padding: '16px', whiteSpace: 'pre-wrap', fontSize: '13px' }}>{content.content}</pre>
+              : <div className="markdown-body" style={{ padding: '16px', lineHeight: 1.7 }} dangerouslySetInnerHTML={{ __html: renderedMarkdown }} />
+          )}
+
+          {content?.kind === 'html' && (
+            <iframe
+              title="HTML 预览"
+              srcDoc={content.content}
+              sandbox=""
+              style={{ width: '100%', minHeight: '520px', border: 0, display: 'block' }}
+            />
+          )}
+
+          {content?.kind === 'pdf-pages' && pages.length > 0 && (
+            <div style={{ textAlign: 'center', padding: '16px' }}>
+              <img
+                src={`data:image/png;base64,${pages[pageIndex]}`}
+                alt={`第 ${pageIndex + 1} 页`}
+                style={{ maxWidth: '100%', boxShadow: '0 2px 8px rgba(0,0,0,0.15)' }}
+              />
+              <div style={{ marginTop: '12px', display: 'flex', gap: '12px', justifyContent: 'center', alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={pageIndex === 0}
+                  onClick={() => setPageIndex(prev => Math.max(0, prev - 1))}
+                >上一页</button>
+                <span style={{ fontSize: '13px', color: '#666' }}>
+                  {pageIndex + 1} / {pages.length}
+                  {content.pageCount && content.pageCount > pages.length ? `（共 ${content.pageCount} 页）` : ''}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={pageIndex >= pages.length - 1}
+                  onClick={() => setPageIndex(prev => Math.min(pages.length - 1, prev + 1))}
+                >下一页</button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default PreviewModal;

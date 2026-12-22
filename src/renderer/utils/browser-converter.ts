@@ -2,6 +2,7 @@ import MarkdownIt from 'markdown-it';
 import TurndownService from 'turndown';
 import { FileFormat } from '../../types';
 import { isSafeUrl, sanitizeHtml } from '../../converter/html-sanitize';
+import { buildTableRow } from '../../converter/markdown-table';
 import { getFileFormat } from './file';
 
 /** Vite base: './' + Electron file:// 协议下必须使用相对路径 */
@@ -25,8 +26,8 @@ turndown.addRule('tables', {
     const rows = Array.from((node as HTMLElement).querySelectorAll('tr'));
     if (rows.length === 0) return '';
     const lines = rows.map((row, index) => {
-      const cells = Array.from(row.querySelectorAll('td, th')).map(cell => cell.textContent?.trim() || '');
-      const line = `| ${cells.join(' | ')} |`;
+      const cells = Array.from(row.querySelectorAll('td, th')).map(cell => cell.textContent || '');
+      const line = buildTableRow(cells);
       return index === 0 ? `${line}\n| ${cells.map(() => '---').join(' | ')} |` : line;
     });
     return `${lines.join('\n')}\n\n`;
