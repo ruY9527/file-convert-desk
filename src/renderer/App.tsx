@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import type { Locale } from '../types';
 import FileDropZone from './components/FileDropZone';
 import FileList from './components/FileList';
 import ConversionSettings from './components/ConversionSettings';
@@ -6,13 +7,16 @@ import ConversionProgress from './components/ConversionProgress';
 import ConversionResult from './components/ConversionResult';
 import BatchResultList from './components/BatchResultList';
 import PasswordModal from './components/PasswordModal';
+import AiDiffModal from './components/AiDiffModal';
 import PreviewModal from './components/PreviewModal';
 import HistoryView from './components/HistoryView';
 import Header from './components/Header';
+import { I18nProvider, useTranslation } from '../i18n/I18nProvider';
 import { useConversion } from './hooks/useConversion';
 import { ACCEPT_EXTENSIONS } from './utils/file';
 
-const App: React.FC = () => {
+const AppContent: React.FC = () => {
+  const { locale, t } = useTranslation();
   const {
     state,
     files,
@@ -25,7 +29,12 @@ const App: React.FC = () => {
     queue,
     batchResults,
     passwordRequest,
+    aiDiffRequest,
+    handleAiDiffApply,
+    handleAiDiffKeep,
     historyEntries,
+    outputFormats,
+    presets,
     hiddenInputRef,
     handleFilesSelected,
     handleAddMore,
@@ -44,11 +53,17 @@ const App: React.FC = () => {
     handleRetransform,
     handleOpenFile,
     handleOpenFolder,
-    handleReset
+    handleReset,
+    handleApplyPreset,
+    handleSavePreset,
+    handleRenamePreset,
+    handleDeletePreset,
+    handleExportPresets,
+    handleImportPresets
   } = useConversion();
 
   const [activeTab, setActiveTab] = useState<'convert' | 'history'>('convert');
-  const [previewRequest, setPreviewRequest] = useState<{ filePath: string; fileName: string } | null>(null);
+  const [previewRequest, setPreviewRequest] = useState<{ filePath: string; fileName: string; comparePath?: string } | null>(null);
   const isElectron = !!window.electronAPI;
 
   useEffect(() => {
@@ -79,11 +94,11 @@ const App: React.FC = () => {
         <div
           className={`tab ${activeTab === 'convert' ? 'active' : ''}`}
           onClick={() => setActiveTab('convert')}
-        >转换文件</div>
+        >{t('tabConvert')}</div>
         <div
           className={`tab ${activeTab === 'history' ? 'active' : ''}`}
           onClick={() => setActiveTab('history')}
-        >历史记录</div>
+        >{t('tabHistory')}</div>
       </div>
 
       {activeTab === 'convert' && (
@@ -95,6 +110,7 @@ const App: React.FC = () => {
               <FileList
                 files={files}
                 fileSettings={fileSettings}
+                outputFormats={outputFormats}
                 onRemove={handleRemoveFile}
                 onFormatChange={handleFileFormatChange}
                 onOutputPathChange={handleFileOutputPathChange}
@@ -103,7 +119,15 @@ const App: React.FC = () => {
               <ConversionSettings
                 settings={settings}
                 systemPaths={systemPaths}
+                presets={presets}
+                targetFormat={settings.lastTargetFormat}
                 onSettingsChange={updateSettings}
+                onApplyPreset={handleApplyPreset}
+                onSavePreset={handleSavePreset}
+                onRenamePreset={handleRenamePreset}
+                onDeletePreset={handleDeletePreset}
+                onExportPresets={handleExportPresets}
+                onImportPresets={handleImportPresets}
               />
               <input
                 ref={hiddenInputRef}
@@ -114,13 +138,13 @@ const App: React.FC = () => {
                 onChange={handleHiddenInputChange}
               />
               <div style={{ textAlign: 'center', marginTop: '20px', display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap' }}>
-                <button className="btn btn-secondary" onClick={handleAddMore}>继续添加文件</button>
+                <button className="btn btn-secondary" onClick={handleAddMore}>{t('addMore')}</button>
                 <button className="btn btn-primary" onClick={handleConvert} disabled={files.length === 0}>
-                  {files.length > 1 ? `批量转换 (${files.length} 个文件)` : '开始转换'}
+                  {files.length > 1 ? t('batchConvert', { count: files.length }) : t('startConvert')}
                 </button>
               </div>
               <div style={{ textAlign: 'center', fontSize: '12px', color: '#999', marginTop: '10px' }}>
-                快捷键：Ctrl/Cmd + O 添加文件，Ctrl/Cmd + Enter 开始转换
+                {t('shortcutHint')}
               </div>
             </>
           )}
@@ -132,7 +156,7 @@ const App: React.FC = () => {
                 <BatchResultList results={queue} isElectron={isElectron} inProgress onReset={handleReset} />
               )}
               <div style={{ textAlign: 'center' }}>
-                <button className="btn btn-secondary" onClick={handleCancel}>停止转换</button>
+                <button className="btn btn-secondary" onClick={handleCancel}>{t('stopConvert')}</button>
               </div>
             </>
           )}
@@ -144,7 +168,7 @@ const App: React.FC = () => {
               isElectron={isElectron}
               onOpenFile={() => handleOpenFile()}
               onOpenFolder={() => handleOpenFolder()}
-              onPreview={() => result.outputPath && setPreviewRequest({ filePath: result.outputPath!, fileName: '转换结果' })}
+              onPreview={() => result.outputPath && setPreviewRequest({ filePath: result.outputPath!, fileName: 'result', comparePath: files[0]?.path })}
               onReset={handleReset}
             />
           )}
@@ -155,7 +179,7 @@ const App: React.FC = () => {
               isElectron={isElectron}
               onOpenFile={handleOpenFile}
               onOpenFolder={handleOpenFolder}
-              onPreview={(filePath) => setPreviewRequest({ filePath, fileName: '转换结果' })}
+              onPreview={(filePath, sourcePath) => setPreviewRequest({ filePath, fileName: 'result', comparePath: sourcePath })}
               onRetryFailed={handleRetryFailed}
               onReset={handleReset}
             />
@@ -175,9 +199,10 @@ const App: React.FC = () => {
       {activeTab === 'history' && (
         <HistoryView
           entries={historyEntries}
+          locale={locale}
           onOpenFile={handleOpenFile}
           onOpenFolder={handleOpenFolder}
-          onPreview={(filePath, fileName) => setPreviewRequest({ filePath, fileName })}
+          onPreview={(filePath, fileName, comparePath) => setPreviewRequest({ filePath, fileName, comparePath })}
           onRetransform={handleRetransform}
           onRemove={handleRemoveHistory}
           onClear={handleClearHistory}
@@ -193,14 +218,44 @@ const App: React.FC = () => {
         />
       )}
 
+      {aiDiffRequest && (
+        <AiDiffModal
+          before={aiDiffRequest.before}
+          after={aiDiffRequest.after}
+          onApply={handleAiDiffApply}
+          onKeep={handleAiDiffKeep}
+        />
+      )}
+
       {previewRequest && (
         <PreviewModal
           filePath={previewRequest.filePath}
           fileName={previewRequest.fileName}
+          comparePath={previewRequest.comparePath}
           onClose={() => setPreviewRequest(null)}
         />
       )}
     </div>
+  );
+};
+
+const App: React.FC = () => {
+  const [locale, setLocale] = useState<Locale>('zh-CN');
+
+  useEffect(() => {
+    if (!window.electronAPI) return;
+    window.electronAPI.getSettings()
+      .then(settings => { if (settings?.locale) setLocale(settings.locale); })
+      .catch(() => {});
+    window.electronAPI.getLocale()
+      .then(value => { if (value) setLocale(value); })
+      .catch(() => {});
+  }, []);
+
+  return (
+    <I18nProvider locale={locale}>
+      <AppContent />
+    </I18nProvider>
   );
 };
 

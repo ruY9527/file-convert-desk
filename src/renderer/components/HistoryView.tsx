@@ -1,24 +1,22 @@
 import React from 'react';
-import { HistoryEntry } from '../../types';
+import { HistoryEntry, Locale } from '../../types';
 import { FORMAT_NAMES } from '../utils/file';
+import { useTranslation } from '../../i18n/I18nProvider';
 
 interface HistoryViewProps {
   entries: HistoryEntry[];
+  locale: Locale;
   onOpenFile: (outputPath: string) => void;
   onOpenFolder: (outputPath: string) => void;
-  onPreview: (filePath: string, fileName: string) => void;
+  onPreview: (filePath: string, fileName: string, comparePath?: string) => void;
   onRetransform: (entry: HistoryEntry) => void;
   onRemove: (id: string) => void;
   onClear: () => void;
 }
 
-const formatTime = (createdAt: string): string => {
-  const date = new Date(createdAt);
-  return Number.isNaN(date.getTime()) ? createdAt : date.toLocaleString('zh-CN', { hour12: false });
-};
-
 const HistoryView: React.FC<HistoryViewProps> = ({
   entries,
+  locale,
   onOpenFile,
   onOpenFolder,
   onPreview,
@@ -26,17 +24,23 @@ const HistoryView: React.FC<HistoryViewProps> = ({
   onRemove,
   onClear
 }) => {
+  const { t } = useTranslation();
+  const formatTime = (createdAt: string): string => {
+    const date = new Date(createdAt);
+    return Number.isNaN(date.getTime()) ? createdAt : date.toLocaleString(locale, { hour12: false });
+  };
+
   return (
     <div className="card">
       <div style={{ display: 'flex', alignItems: 'center', marginBottom: '16px', gap: '12px' }}>
-        <h3 style={{ flex: 1 }}>转换历史</h3>
+        <h3 style={{ flex: 1 }}>{t('tabHistory')}</h3>
         {entries.length > 0 && (
           <button
             type="button"
             className="btn btn-secondary btn-sm"
-            onClick={() => { if (window.confirm('确定清空全部历史记录吗？')) onClear(); }}
+            onClick={() => { if (window.confirm(t('dialogConfirmClearHistory'))) onClear(); }}
           >
-            清空全部
+            {t('historyClear')}
           </button>
         )}
       </div>
@@ -44,7 +48,7 @@ const HistoryView: React.FC<HistoryViewProps> = ({
       {entries.length === 0 && (
         <div style={{ textAlign: 'center', padding: '48px 16px', color: '#999' }}>
           <div style={{ fontSize: '40px', marginBottom: '12px' }}>🕘</div>
-          还没有转换记录。完成一次转换后，这里会自动保存。
+          {t('historyEmpty')}
         </div>
       )}
 
@@ -75,40 +79,36 @@ const HistoryView: React.FC<HistoryViewProps> = ({
             )}
             {entry.outputPath && (
               <div style={{ fontSize: '12px', color: '#999', marginTop: '6px', wordBreak: 'break-all' }}>
-                保存到：{entry.outputPath}
+                {t('saveLocation')}：{entry.outputPath}
               </div>
             )}
 
             <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => onPreview(entry.sourcePath, entry.sourceName)}>
-                预览原文件
+                {t('preview')}
               </button>
               {entry.outputPath && (
                 <>
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => onPreview(entry.outputPath!, entry.sourceName)}>
-                    预览结果
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => onPreview(entry.outputPath!, entry.sourceName, entry.sourcePath)}>
+                    {t('preview')}
                   </button>
                   <button type="button" className="btn btn-secondary btn-sm" onClick={() => onOpenFile(entry.outputPath!)}>
-                    打开文件
+                    {t('openFile')}
                   </button>
                   <button type="button" className="btn btn-secondary btn-sm" onClick={() => onOpenFolder(entry.outputPath!)}>
-                    打开所在文件夹
+                    {t('openFolder')}
                   </button>
                 </>
               )}
               <button type="button" className="btn btn-primary btn-sm" onClick={() => onRetransform(entry)}>
-                再次转换
+                {t('historyRetransform')}
               </button>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => onRemove(entry.id)}>
-                删除记录
+                {t('presetDelete')}
               </button>
             </div>
           </div>
         ))}
-      </div>
-
-      <div style={{ fontSize: '12px', color: '#999', marginTop: '16px', textAlign: 'center' }}>
-        最多保留最近 500 条记录，30 天前的记录会在启动时自动清理。
       </div>
     </div>
   );

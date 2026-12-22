@@ -1,31 +1,34 @@
 import React, { useState } from 'react';
 import { FileInfo, FileFormat } from '../../types';
-import { FORMAT_ICONS, FORMAT_NAMES, RECOMMENDED_FORMAT, SUPPORTED_FORMATS, availableTargets, formatFileSize } from '../utils/file';
+import { FORMAT_ICONS, FORMAT_NAMES, RECOMMENDED_FORMAT, availableTargets, formatFileSize } from '../utils/file';
+import { useTranslation } from '../../i18n/I18nProvider';
 
 interface FileListProps {
   files: FileInfo[];
   fileSettings: { targetFormat: FileFormat; outputPath?: string }[];
+  outputFormats: FileFormat[];
   onRemove: (index: number) => void;
   onFormatChange: (index: number, format: FileFormat) => void;
   onOutputPathChange: (index: number, path: string) => void;
   onBulkFormatChange: (format: FileFormat) => void;
 }
 
-const FileList: React.FC<FileListProps> = ({ files, fileSettings, onRemove, onFormatChange, onOutputPathChange, onBulkFormatChange }) => {
+const FileList: React.FC<FileListProps> = ({ files, fileSettings, outputFormats, onRemove, onFormatChange, onOutputPathChange, onBulkFormatChange }) => {
+  const { t } = useTranslation();
   const [bulkFormat, setBulkFormat] = useState<FileFormat>('pdf');
 
   return (
     <div className="card">
-      <h3 style={{ marginBottom: '16px' }}>已选择的文件</h3>
+      <h3 style={{ marginBottom: '16px' }}>{t('selectedFiles')}</h3>
 
       <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap' }}>
-        <span style={{ fontSize: '13px', color: '#666' }}>全部转为</span>
+        <span style={{ fontSize: '13px', color: '#666' }}>{t('bulkSetAll')}</span>
         <select
           className="format-select"
-          value={bulkFormat}
+          value={outputFormats.includes(bulkFormat) ? bulkFormat : outputFormats[0]}
           onChange={(e) => setBulkFormat(e.target.value as FileFormat)}
         >
-          {SUPPORTED_FORMATS.map(format => (
+          {outputFormats.map(format => (
             <option key={format} value={format}>{FORMAT_NAMES[format]}</option>
           ))}
         </select>
@@ -34,9 +37,9 @@ const FileList: React.FC<FileListProps> = ({ files, fileSettings, onRemove, onFo
           className="btn btn-secondary btn-sm"
           onClick={() => onBulkFormatChange(bulkFormat)}
         >
-          应用到全部
+          {t('applyToAll')}
         </button>
-        <span style={{ fontSize: '12px', color: '#999' }}>已是该格式的文件会自动跳过</span>
+        <span style={{ fontSize: '12px', color: '#999' }}>{t('bulkSkipHint')}</span>
       </div>
 
       <ul className="file-list">
@@ -64,7 +67,7 @@ const FileList: React.FC<FileListProps> = ({ files, fileSettings, onRemove, onFo
                     className="btn btn-secondary btn-sm"
                     onClick={() => onRemove(index)}
                   >
-                    移除
+                    {t('remove')}
                   </button>
                 </div>
               </div>
@@ -77,7 +80,7 @@ const FileList: React.FC<FileListProps> = ({ files, fileSettings, onRemove, onFo
                 fontSize: '13px'
               }}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
-                  转为
+                  {t('convertTo')}
                   <select
                     value={selectedFormat}
                     onChange={(e) => onFormatChange(index, e.target.value as FileFormat)}
@@ -90,17 +93,17 @@ const FileList: React.FC<FileListProps> = ({ files, fileSettings, onRemove, onFo
                     }}
                   >
                     {availableFormats.map(f => (
-                      <option key={f} value={f}>{FORMAT_NAMES[f]}{f === recommended ? '（推荐）' : ''}</option>
+                      <option key={f} value={f}>{FORMAT_NAMES[f]}{f === recommended ? t('recommended') : ''}</option>
                     ))}
                   </select>
                 </label>
 
                 <label style={{ display: 'flex', alignItems: 'center', gap: '6px', flex: 1 }}>
-                  保存到
+                  {t('saveTo')}
                   <input
                     type="text"
                     value={settings.outputPath || ''}
-                    placeholder="默认路径"
+                    placeholder={t('defaultPath')}
                     onChange={(e) => onOutputPathChange(index, e.target.value)}
                     style={{
                       flex: 1,

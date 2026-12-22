@@ -35,6 +35,7 @@ export async function renderHtmlToPdf(html: string, options?: ConversionOptions)
     const margin = MARGIN_INCHES[options?.margins || 'normal'];
     return await win.webContents.printToPDF({
       pageSize: options?.pageSize === 'Letter' ? 'Letter' : 'A4',
+      landscape: options?.pageOrientation === 'landscape',
       printBackground: true,
       margins: { top: margin, bottom: margin, left: margin, right: margin }
     });

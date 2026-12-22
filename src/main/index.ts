@@ -1,16 +1,66 @@
-import { app, BrowserWindow, ipcMain, dialog, shell, OpenDialogOptions } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, shell, Menu, Tray, nativeImage, safeStorage, Notification, OpenDialogOptions, SaveDialogOptions } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
-import { FileConverter, detectFormat } from '../converter';
-import { AppSettings, ConversionOptions, FolderScanResult, HistoryEntry, PreviewContent, SystemPaths, createFileInfo } from '../types';
+import { FileConverter, SUPPORTED_EXTENSIONS, detectFormat } from '../converter';
+import { AiTask, AppSettings, ConversionOptions, ConversionPreset, FolderScanResult, HistoryEntry, Locale, PreviewContent, SystemPaths, WatchFolderRule, createFileInfo } from '../types';
+import { detectLocale, translate, TranslationKey } from '../i18n';
 import { renderHtmlToPdf } from './pdf-renderer';
 import { loadSettings, saveSettings } from './settings-store';
 import { scanFolder } from './folder-scanner';
 import { addHistory, clearHistory, loadHistory, removeHistory } from './history-store';
 import { readPreviewContent } from './preview-service';
+import {
+  deletePreset, exportPresets, importPresets, listPresets, renamePreset, savePreset,
+  PresetImportResult
+} from './preset-store';
+import {
+  AI_MAX_INPUT_BYTES, AI_TEXT_EXTENSIONS, isAiEnabled, requestAiCompletion, testAiConnection
+} from './ai-service';
+import { WatchManager, isRuleValid } from './watch-folder';
 
 let mainWindow: BrowserWindow | null = null;
+let tray: Tray | null = null;
 const converter = new FileConverter(renderHtmlToPdf);
+const watchManager = new WatchManager();
+
+/** 首次启动按系统语言自动匹配并持久化；已有偏好时永不覆盖用户选择 */
+function initializeLocale(): Locale {
+  const userDataDir = app.getPath('userData');
+  const settings = loadSettings(userDataDir);
+  const raw = fs.existsSync(path.join(userDataDir, 'settings.json'))
+    ? (() => { try { return JSON.parse(fs.readFileSync(path.join(userDataDir, 'settings.json'), 'utf-8')); } catch { return {}; } })()
+    : {};
+  if (raw && typeof raw.locale === 'string') {
+    return settings.locale;
+  }
+  const auto = detectLocale(app.getLocale());
+  saveSettings(userDataDir, { locale: auto });
+  return auto;
+}
+
+let currentLocale: Locale = 'zh-CN';
+const t = (key: TranslationKey, params?: Record<string, string | number>) => translate(currentLocale, key, params);
+
+function refreshTrayMenu(): void {
+  if (!tray || tray.isDestroyed()) return;
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: t('trayShow'), click: () => { mainWindow?.show(); mainWindow?.focus(); } },
+    { type: 'separator' },
+    { label: t('trayQuit'), click: () => app.quit() }
+  ]));
+}
+
+function createTray(): void {
+  if (tray && !tray.isDestroyed()) return;
+  // 内联 16x16 PNG，避免依赖外部图标文件导致托盘不显示
+  const icon = nativeImage.createFromDataURL(
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAK0lEQVR42mNk+M9QzwAEjDAGRhgHIzAORmAYjMA4GIFhMALLwCoMBgB09Q0Bq1fK7wAAAABJRU5ErkJggg=='
+  );
+  tray = new Tray(icon);
+  tray.setToolTip(t('appTitle'));
+  tray.on('double-click', () => { mainWindow?.show(); mainWindow?.focus(); });
+  refreshTrayMenu();
+}
 
 function createWindow() {
   const userDataDir = app.getPath('userData');
@@ -53,10 +103,129 @@ function createWindow() {
   });
 }
 
+/** 从设置中解密 API Key；safeStorage 不可用时返回 undefined */
+function decryptApiKey(): string | undefined {
+  const encrypted = loadSettings(app.getPath('userData')).aiConfig.apiKeyEncrypted;
+  if (!encrypted) return undefined;
+  if (!safeStorage.isEncryptionAvailable()) return undefined;
+  try {
+    return safeStorage.decryptString(Buffer.from(encrypted, 'base64'));
+  } catch (error) {
+    console.error('解密 AI 密钥失败:', error);
+    return undefined;
+  }
+}
+
+/** 系统通知：核心转换流程不依赖其成功 */
+function notify(title: string, body: string): void {
+  try {
+    if (Notification.isSupported()) new Notification({ title, body }).show();
+  } catch (error) {
+    console.error('发送系统通知失败:', error);
+  }
+}
+
+/** 热文件夹命中文件后自动转换（写历史 + 系统通知，不弹窗阻塞） */
+async function handleWatchFile(ruleId: string, filePath: string): Promise<void> {
+  const userDataDir = app.getPath('userData');
+  const settings = loadSettings(userDataDir);
+  const rule = settings.watchFolders.find(item => item.id === ruleId);
+  if (!rule || !rule.enabled) return;
+  const preset = listPresets(userDataDir).find(item => item.id === rule.presetId);
+  const options: ConversionOptions = {
+    ...(preset?.options || {}),
+    targetFormat: preset?.targetFormat || settings.lastTargetFormat,
+    outputDir: rule.outputDir,
+    conflictStrategy: settings.conflictStrategy,
+    pageSize: settings.pageSize,
+    margins: settings.margins,
+    pdfTheme: settings.pdfTheme,
+    pageOrientation: settings.defaultOrientation
+  };
+  const startedAt = Date.now();
+  const fileName = path.basename(filePath);
+  try {
+    const result = await converter.convert(filePath, options);
+    addHistory(userDataDir, {
+      id: `${Date.now()}-watch-${Math.random().toString(36).slice(2, 8)}`,
+      sourcePath: filePath,
+      sourceName: fileName,
+      sourceFormat: detectFormat(filePath),
+      targetFormat: options.targetFormat,
+      outputPath: result.outputPath,
+      status: result.success ? 'success' : 'error',
+      error: result.error,
+      duration: Date.now() - startedAt,
+      createdAt: new Date().toISOString(),
+      schemaVersion: 2
+    });
+    if (result.success) {
+      notify(t('watcherNotifySuccess', { name: fileName }), result.outputPath || '');
+    } else {
+      notify(t('watcherNotifyError', { name: fileName }), result.error || '');
+    }
+    mainWindow?.webContents.send('history-updated');
+  } catch (error) {
+    notify(t('watcherNotifyError', { name: fileName }), error instanceof Error ? error.message : '');
+  }
+}
+
+/** 按规则列表启动/停止热文件夹监听，返回实际生效的规则与错误提示 */
+function syncWatchers(rules: WatchFolderRule[]): { applied: WatchFolderRule[]; errors: string[] } {
+  const applied: WatchFolderRule[] = [];
+  const errors: string[] = [];
+  const activeIds = new Set<string>();
+
+  for (const raw of rules) {
+    const rule: WatchFolderRule = { ...raw };
+    if (!rule.enabled) {
+      applied.push(rule);
+      continue;
+    }
+    const validation = isRuleValid(rule);
+    if (!validation.valid) {
+      errors.push(t('watcherInvalid', { reason: validation.reason || '' }));
+      applied.push({ ...rule, enabled: false });
+      continue;
+    }
+    const result = watchManager.start(rule, event => {
+      void handleWatchFile(event.ruleId, event.filePath);
+    });
+    if (!result.started) {
+      errors.push(t('watcherInvalid', { reason: result.reason || '' }));
+      applied.push({ ...rule, enabled: false });
+      continue;
+    }
+    activeIds.add(rule.id);
+    applied.push(rule);
+  }
+
+  for (const ruleId of watchManager.getActiveRuleIds()) {
+    if (!activeIds.has(ruleId)) watchManager.stop(ruleId);
+  }
+  return { applied, errors };
+}
+
 app.whenReady().then(() => {
+  currentLocale = initializeLocale();
   // 启动时自动清理 30 天前的历史记录
   loadHistory(app.getPath('userData'));
+  // 恢复已启用的热文件夹规则
+  const restoredRules = loadSettings(app.getPath('userData')).watchFolders;
+  if (restoredRules.length > 0) {
+    const synced = syncWatchers(restoredRules);
+    if (synced.errors.length === 0 && synced.applied.length === restoredRules.length) {
+      // 全部有效，无需回写
+    } else {
+      saveSettings(app.getPath('userData'), { watchFolders: synced.applied });
+    }
+  }
   createWindow();
+  createTray();
+});
+
+app.on('before-quit', () => {
+  watchManager.stopAll();
 });
 
 app.on('window-all-closed', () => {
@@ -73,9 +242,10 @@ app.on('activate', () => {
 
 ipcMain.handle('select-files', async () => {
   const options: OpenDialogOptions = {
+    title: t('dialogSelectFiles'),
     properties: ['openFile', 'multiSelections'],
     filters: [
-      { name: '支持的文件', extensions: ['pdf', 'docx', 'md', 'markdown', 'html', 'htm', 'txt'] }
+      { name: t('dialogSelectFiles'), extensions: SUPPORTED_EXTENSIONS.map(ext => ext.slice(1)) }
     ]
   };
   const result = mainWindow
@@ -86,7 +256,7 @@ ipcMain.handle('select-files', async () => {
 });
 
 ipcMain.handle('select-folder', async () => {
-  const options: OpenDialogOptions = { properties: ['openDirectory'] };
+  const options: OpenDialogOptions = { title: t('dialogSelectFolder'), properties: ['openDirectory'] };
   const result = mainWindow
     ? await dialog.showOpenDialog(mainWindow, options)
     : await dialog.showOpenDialog(options);
@@ -99,7 +269,10 @@ ipcMain.handle('scan-folder', async (_event, folderPath: string): Promise<Folder
 });
 
 ipcMain.handle('select-output-dir', async () => {
-  const options: OpenDialogOptions = { properties: ['openDirectory', 'createDirectory'] };
+  const options: OpenDialogOptions = {
+    title: t('dialogSelectOutputDir'),
+    properties: ['openDirectory', 'createDirectory']
+  };
   const result = mainWindow
     ? await dialog.showOpenDialog(mainWindow, options)
     : await dialog.showOpenDialog(options);
@@ -117,12 +290,70 @@ ipcMain.handle('get-system-paths', async (): Promise<SystemPaths> => ({
   userData: app.getPath('userData')
 }));
 
+ipcMain.handle('get-capabilities', async () => ({
+  capabilityTable: converter.getCapabilityTable(),
+  inputFormats: converter.getInputFormats(),
+  outputFormats: converter.getOutputFormats()
+}));
+
 ipcMain.handle('get-settings', async (): Promise<AppSettings> => {
   return loadSettings(app.getPath('userData'));
 });
 
 ipcMain.handle('update-settings', async (_event, patch: Partial<AppSettings>): Promise<AppSettings> => {
-  return saveSettings(app.getPath('userData'), patch);
+  const next = saveSettings(app.getPath('userData'), patch);
+  if (patch.locale && patch.locale !== currentLocale) {
+    currentLocale = patch.locale;
+    refreshTrayMenu();
+    if (tray && !tray.isDestroyed()) tray.setToolTip(t('appTitle'));
+  }
+  return next;
+});
+
+ipcMain.handle('get-locale', async (): Promise<Locale> => currentLocale);
+
+ipcMain.handle('get-presets', async (): Promise<ConversionPreset[]> => {
+  return listPresets(app.getPath('userData'));
+});
+
+ipcMain.handle('save-preset', async (_event, data: unknown): Promise<ConversionPreset[]> => {
+  return savePreset(app.getPath('userData'), data);
+});
+
+ipcMain.handle('rename-preset', async (_event, id: string, name: string): Promise<ConversionPreset[]> => {
+  return renamePreset(app.getPath('userData'), id, name);
+});
+
+ipcMain.handle('delete-preset', async (_event, id: string): Promise<ConversionPreset[]> => {
+  return deletePreset(app.getPath('userData'), id);
+});
+
+ipcMain.handle('export-presets', async (): Promise<string | undefined> => {
+  const options: SaveDialogOptions = {
+    title: t('dialogExportPresets'),
+    defaultPath: 'presets.json',
+    filters: [{ name: 'JSON', extensions: ['json'] }]
+  };
+  const result = mainWindow
+    ? await dialog.showSaveDialog(mainWindow, options)
+    : await dialog.showSaveDialog(options);
+  if (result.canceled || !result.filePath) return undefined;
+  fs.writeFileSync(result.filePath, exportPresets(app.getPath('userData')), 'utf-8');
+  return result.filePath;
+});
+
+ipcMain.handle('import-presets', async (): Promise<PresetImportResult & { presets: ConversionPreset[] } | undefined> => {
+  const options: OpenDialogOptions = {
+    title: t('presetImport'),
+    properties: ['openFile'],
+    filters: [{ name: 'JSON', extensions: ['json'] }]
+  };
+  const result = mainWindow
+    ? await dialog.showOpenDialog(mainWindow, options)
+    : await dialog.showOpenDialog(options);
+  if (result.canceled || !result.filePaths[0]) return undefined;
+  const json = fs.readFileSync(result.filePaths[0], 'utf-8');
+  return importPresets(app.getPath('userData'), json);
 });
 
 ipcMain.handle('convert-file', async (event, inputPath: string, options: ConversionOptions) => {
@@ -172,4 +403,89 @@ ipcMain.handle('remove-history', async (_event, id: string): Promise<HistoryEntr
 
 ipcMain.handle('clear-history', async (): Promise<HistoryEntry[]> => {
   return clearHistory(app.getPath('userData'));
+});
+
+/* ========== v2.0 阶段 3：可选 AI 辅助排版（默认关闭，Diff 确认后才写回） ========== */
+
+ipcMain.handle('ai-set-api-key', async (_event, plainKey: string): Promise<{ saved: boolean; message: string }> => {
+  if (typeof plainKey !== 'string') return { saved: false, message: '无效的密钥' };
+  const key = plainKey.trim();
+  if (!key) {
+    saveSettings(app.getPath('userData'), { aiConfig: { ...loadSettings(app.getPath('userData')).aiConfig, apiKeyEncrypted: undefined } });
+    return { saved: true, message: t('aiApiKeyClear') };
+  }
+  if (!safeStorage.isEncryptionAvailable()) {
+    return { saved: false, message: '当前系统不支持安全加密存储 API 密钥' };
+  }
+  const encrypted = safeStorage.encryptString(key).toString('base64');
+  const current = loadSettings(app.getPath('userData')).aiConfig;
+  saveSettings(app.getPath('userData'), { aiConfig: { ...current, apiKeyEncrypted: encrypted } });
+  return { saved: true, message: t('aiApiKeySaved') };
+});
+
+ipcMain.handle('ai-get-status', async (): Promise<{ hasKey: boolean; encryptionAvailable: boolean }> => ({
+  hasKey: !!loadSettings(app.getPath('userData')).aiConfig.apiKeyEncrypted,
+  encryptionAvailable: safeStorage.isEncryptionAvailable()
+}));
+
+ipcMain.handle('ai-test-connection', async (): Promise<{ ok: boolean; message: string }> => {
+  const config = loadSettings(app.getPath('userData')).aiConfig;
+  return testAiConnection({ config, apiKey: decryptApiKey() });
+});
+
+/** 返回修改前后文本供 AiDiffModal 对比；绝不写文件 */
+ipcMain.handle('ai-run-task', async (_event, outputPath: string, task: AiTask): Promise<{
+  before: string;
+  after: string;
+  outputPath: string;
+} | null> => {
+  const config = loadSettings(app.getPath('userData')).aiConfig;
+  if (!isAiEnabled(config) || !config.tasks.includes(task)) return null;
+  const ext = path.extname(outputPath).toLowerCase();
+  if (!AI_TEXT_EXTENSIONS.includes(ext)) return null;
+  let before: string;
+  try {
+    const stat = fs.statSync(outputPath);
+    if (!stat.isFile() || stat.size > AI_MAX_INPUT_BYTES) return null;
+    before = fs.readFileSync(outputPath, 'utf-8');
+  } catch {
+    return null;
+  }
+  if (!before.trim()) return null;
+  const after = await requestAiCompletion({ config, apiKey: decryptApiKey(), task, content: before });
+  return { before, after, outputPath };
+});
+
+/** 仅在用户点击 AiDiffModal「应用修改」后调用，写回目标文件 */
+ipcMain.handle('ai-apply-result', async (_event, outputPath: string, content: string): Promise<{ success: boolean; error?: string }> => {
+  try {
+    const ext = path.extname(outputPath).toLowerCase();
+    if (!AI_TEXT_EXTENSIONS.includes(ext)) return { success: false, error: '不支持写入该类型的文件' };
+    fs.writeFileSync(outputPath, content, 'utf-8');
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : '写入失败' };
+  }
+});
+
+/* ========== v2.0 阶段 3：热文件夹自动转换 ========== */
+
+ipcMain.handle('watch-get-rules', async (): Promise<WatchFolderRule[]> => {
+  return loadSettings(app.getPath('userData')).watchFolders;
+});
+
+ipcMain.handle('watch-apply-rules', async (_event, rules: WatchFolderRule[]): Promise<{
+  rules: WatchFolderRule[];
+  errors: string[];
+}> => {
+  const synced = syncWatchers(Array.isArray(rules) ? rules : []);
+  saveSettings(app.getPath('userData'), { watchFolders: synced.applied });
+  return { rules: synced.applied, errors: synced.errors };
+});
+
+ipcMain.handle('watch-stop-all', async (): Promise<WatchFolderRule[]> => {
+  watchManager.stopAll();
+  const rules = loadSettings(app.getPath('userData')).watchFolders.map(rule => ({ ...rule, enabled: false }));
+  saveSettings(app.getPath('userData'), { watchFolders: rules });
+  return rules;
 });

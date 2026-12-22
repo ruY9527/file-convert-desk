@@ -1,9 +1,11 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { detectFormat } from '../converter';
+import { SUPPORTED_EXTENSIONS as CONVERTER_EXTENSIONS } from '../converter';
 import { FolderScanResult } from '../types';
 
-export const SUPPORTED_EXTENSIONS = ['.pdf', '.docx', '.md', '.markdown', '.html', '.htm', '.txt'];
+/** 只扫描注册表中真正具备转换能力的输入格式 */
+const CONVERTIBLE_EXTENSIONS = new Set(CONVERTER_EXTENSIONS);
+export const SUPPORTED_EXTENSIONS = CONVERTER_EXTENSIONS;
 export const MAX_SCAN_FILES = 500;
 
 /** 跳过隐藏目录与常见系统/依赖目录，避免扫出大量无关文件 */
@@ -13,13 +15,7 @@ const IGNORED_DIR_NAMES = new Set([
 ]);
 
 function isSupportedFile(filePath: string): boolean {
-  if (!SUPPORTED_EXTENSIONS.includes(path.extname(filePath).toLowerCase())) return false;
-  try {
-    detectFormat(filePath);
-    return true;
-  } catch {
-    return false;
-  }
+  return CONVERTIBLE_EXTENSIONS.has(path.extname(filePath).toLowerCase());
 }
 
 /**

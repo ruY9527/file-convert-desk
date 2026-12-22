@@ -2,6 +2,8 @@ import MarkdownIt from 'markdown-it';
 import TurndownService from 'turndown';
 import { FileFormat } from '../../types';
 import { isSafeUrl, sanitizeHtml } from '../../converter/html-sanitize';
+import { translate } from '../../i18n';
+import type { Locale } from '../../types';
 import { buildTableRow } from '../../converter/markdown-table';
 import { getFileFormat } from './file';
 
@@ -216,8 +218,9 @@ const parseInlineFormatting = (text: string, TextRun: new (options: any) => any)
  * 浏览器端转换。PDF 目标只生成打印用 HTML（扩展名 .html），
  * 再由用户通过浏览器打印另存为 PDF，绝不把 HTML 伪装成 .pdf 下载。
  */
-export async function convertFileInBrowser(file: File, targetFormat: FileFormat): Promise<BrowserConversionResult> {
+export async function convertFileInBrowser(file: File, targetFormat: FileFormat, locale: Locale = 'zh-CN'): Promise<BrowserConversionResult> {
   const sourceFormat = getFileFormat(file.name);
+  const t = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) => translate(locale, key, params);
 
   let text = '';
   let scannedPDFImages: { images: Blob[], widths: number[], heights: number[] } | null = null;
@@ -296,7 +299,7 @@ export async function convertFileInBrowser(file: File, targetFormat: FileFormat)
       return {
         blob: new Blob([html], { type: 'text/html;charset=utf-8' }),
         extension: 'html',
-        notice: '浏览器端无法静默生成 PDF：已保存为 HTML，请用浏览器打开后选择“打印 → 另存为 PDF”。'
+        notice: t('errPdfExport')
       };
     }
     return { blob: new Blob([html], { type: 'text/html;charset=utf-8' }), extension: 'html' };

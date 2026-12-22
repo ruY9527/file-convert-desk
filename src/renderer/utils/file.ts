@@ -1,7 +1,23 @@
 import { FileFormat, FileInfo, createFileInfo } from '../../types';
 
+/** 兜底输出格式（能力表未加载前的浏览器端默认集） */
 export const SUPPORTED_FORMATS: FileFormat[] = ['pdf', 'docx', 'md', 'html', 'txt'];
-export const ACCEPT_EXTENSIONS = '.pdf,.docx,.md,.markdown,.html,.htm,.txt';
+
+/** 由主进程 down 发的能力表，加载后动态驱动前端下拉框 */
+let capabilityTable: Partial<Record<FileFormat, FileFormat[]>> | null = null;
+let outputFormats: FileFormat[] = SUPPORTED_FORMATS;
+
+export function setCapabilityTable(table: Partial<Record<FileFormat, FileFormat[]>>): void {
+  capabilityTable = table;
+  const union = new Set<FileFormat>();
+  Object.values(table).forEach(list => list?.forEach(format => union.add(format)));
+  outputFormats = union.size > 0 ? Array.from(union) : SUPPORTED_FORMATS;
+}
+
+export function getCapabilityOutputFormats(): FileFormat[] {
+  return outputFormats;
+}
+export const ACCEPT_EXTENSIONS = '.pdf,.docx,.md,.markdown,.html,.htm,.txt,.rtf,.png,.jpg,.jpeg,.webp,.xlsx,.csv,.pptx,.epub';
 export const UNSUPPORTED_DOC_MESSAGE = '暂不支持旧版 .doc 二进制格式，请先用 Word/WPS 另存为 .docx 后再转换';
 
 export const FORMAT_ICONS: Record<FileFormat, string> = {
@@ -9,7 +25,15 @@ export const FORMAT_ICONS: Record<FileFormat, string> = {
   docx: '📝',
   md: '📋',
   html: '🌐',
-  txt: '📃'
+  txt: '📃',
+  rtf: '📄',
+  png: '🖼️',
+  jpg: '🖼️',
+  webp: '🖼️',
+  xlsx: '📊',
+  csv: '📊',
+  pptx: '📽️',
+  epub: '📖'
 };
 
 export const FORMAT_NAMES: Record<FileFormat, string> = {
@@ -17,7 +41,15 @@ export const FORMAT_NAMES: Record<FileFormat, string> = {
   docx: 'DOCX',
   md: 'Markdown',
   html: 'HTML',
-  txt: 'TXT'
+  txt: 'TXT',
+  rtf: 'RTF',
+  png: 'PNG',
+  jpg: 'JPG',
+  webp: 'WebP',
+  xlsx: 'Excel',
+  csv: 'CSV',
+  pptx: 'PPTX',
+  epub: 'EPUB'
 };
 
 export function getFileFormat(filename: string): FileFormat {
@@ -29,7 +61,16 @@ export function getFileFormat(filename: string): FileFormat {
     markdown: 'md',
     html: 'html',
     htm: 'html',
-    txt: 'txt'
+    txt: 'txt',
+    rtf: 'rtf',
+    png: 'png',
+    jpg: 'jpg',
+    jpeg: 'jpg',
+    webp: 'webp',
+    xlsx: 'xlsx',
+    csv: 'csv',
+    pptx: 'pptx',
+    epub: 'epub'
   };
   return formatMap[ext] || 'txt';
 }
@@ -99,12 +140,21 @@ export const RECOMMENDED_FORMAT: Record<FileFormat, FileFormat> = {
   docx: 'pdf',
   md: 'pdf',
   html: 'md',
-  txt: 'docx'
+  txt: 'docx',
+  rtf: 'docx',
+  png: 'pdf',
+  jpg: 'pdf',
+  webp: 'pdf',
+  xlsx: 'pdf',
+  csv: 'xlsx',
+  pptx: 'pdf',
+  epub: 'pdf'
 };
 
-/** 可选目标格式：过滤掉源格式自身，避免同格式覆盖 */
+/** 可选目标格式：优先使用主进程能力表，过滤掉源格式自身，避免同格式覆盖 */
 export function availableTargets(source: FileFormat): FileFormat[] {
-  return SUPPORTED_FORMATS.filter(format => format !== source);
+  const list = capabilityTable?.[source] || SUPPORTED_FORMATS;
+  return list.filter(format => format !== source);
 }
 
 /** 默认目标格式：与源格式相同时改用智能推荐 */

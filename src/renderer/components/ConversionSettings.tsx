@@ -1,40 +1,42 @@
 import React from 'react';
-import { AppSettings, SystemPaths } from '../../types';
+import { AppSettings, ConversionPreset, SystemPaths } from '../../types';
+import { useTranslation } from '../../i18n/I18nProvider';
+import { LOCALES } from '../../i18n';
+import PresetSelector from './PresetSelector';
+import AiSettingsPanel from './AiSettingsPanel';
+import WatchFolderPanel from './WatchFolderPanel';
 
 interface ConversionSettingsProps {
   settings: AppSettings;
   systemPaths: SystemPaths;
+  presets: ConversionPreset[];
+  targetFormat: string;
   onSettingsChange: (patch: Partial<AppSettings>) => void;
+  onApplyPreset: (preset: ConversionPreset) => void;
+  onSavePreset: (name: string) => void;
+  onRenamePreset: (id: string, name: string) => void;
+  onDeletePreset: (id: string) => void;
+  onExportPresets: () => void;
+  onImportPresets: () => void;
 }
 
-const OUTPUT_MODES: { value: AppSettings['outputMode']; label: string }[] = [
-  { value: 'same-dir', label: '与原文件放在一起' },
-  { value: 'downloads', label: '下载文件夹' },
-  { value: 'desktop', label: '桌面' },
-  { value: 'custom', label: '自定义文件夹' }
+const OUTPUT_MODE_KEYS: { value: AppSettings['outputMode']; key: 'outputSameDir' | 'outputDownloads' | 'outputDesktop' | 'outputCustom' }[] = [
+  { value: 'same-dir', key: 'outputSameDir' },
+  { value: 'downloads', key: 'outputDownloads' },
+  { value: 'desktop', key: 'outputDesktop' },
+  { value: 'custom', key: 'outputCustom' }
 ];
 
-const CONFLICT_STRATEGIES: { value: AppSettings['conflictStrategy']; label: string }[] = [
-  { value: 'auto-number', label: '自动换个名字（推荐）' },
-  { value: 'suffix-converted', label: '在名字后加上 _converted' },
-  { value: 'overwrite-confirm', label: '覆盖前先问我' }
+const CONFLICT_KEYS: { value: AppSettings['conflictStrategy']; key: 'conflictAutoNumber' | 'conflictSuffix' | 'conflictConfirm' }[] = [
+  { value: 'auto-number', key: 'conflictAutoNumber' },
+  { value: 'suffix-converted', key: 'conflictSuffix' },
+  { value: 'overwrite-confirm', key: 'conflictConfirm' }
 ];
 
-const PAGE_SIZES: { value: AppSettings['pageSize']; label: string }[] = [
-  { value: 'A4', label: 'A4' },
-  { value: 'Letter', label: 'Letter' }
-];
-
-const MARGINS: { value: AppSettings['margins']; label: string }[] = [
-  { value: 'narrow', label: '窄' },
-  { value: 'normal', label: '标准' },
-  { value: 'wide', label: '宽' }
-];
-
-const THEMES: { value: AppSettings['pdfTheme']; label: string }[] = [
-  { value: 'clean', label: '简洁文档' },
-  { value: 'academic', label: '学术论文' },
-  { value: 'dark-code', label: '深色代码' }
+const THEME_KEYS: { value: AppSettings['pdfTheme']; key: 'themeClean' | 'themeAcademic' | 'themeDarkCode' }[] = [
+  { value: 'clean', key: 'themeClean' },
+  { value: 'academic', key: 'themeAcademic' },
+  { value: 'dark-code', key: 'themeDarkCode' }
 ];
 
 const optionButton = (active: boolean): React.CSSProperties => ({
@@ -57,23 +59,32 @@ const hintStyle: React.CSSProperties = {
 const ConversionSettings: React.FC<ConversionSettingsProps> = ({
   settings,
   systemPaths,
-  onSettingsChange
+  presets,
+  targetFormat,
+  onSettingsChange,
+  onApplyPreset,
+  onSavePreset,
+  onRenamePreset,
+  onDeletePreset,
+  onExportPresets,
+  onImportPresets
 }) => {
+  const { t } = useTranslation();
   const isElectron = !!window.electronAPI;
 
   const outputHint = (() => {
-    if (!isElectron) return '在浏览器中文件会下载到浏览器默认下载位置，这里的设置仅作记录。';
+    if (!isElectron) return t('noticeBrowserDownload');
     switch (settings.outputMode) {
-      case 'same-dir': return '转换后的文件会和原文件放在同一个文件夹。';
-      case 'desktop': return systemPaths.desktop ? `保存到：${systemPaths.desktop}` : '正在获取桌面位置…';
-      case 'custom': return settings.customOutputDir ? `保存到：${settings.customOutputDir}` : '请选择您想保存到的文件夹。';
-      default: return systemPaths.downloads ? `保存到：${systemPaths.downloads}` : '正在获取下载文件夹位置…';
+      case 'same-dir': return t('outputSameDir');
+      case 'desktop': return systemPaths.desktop ? `${t('saveLocation')}：${systemPaths.desktop}` : '…';
+      case 'custom': return settings.customOutputDir ? `${t('saveLocation')}：${settings.customOutputDir}` : t('outputCustom');
+      default: return systemPaths.downloads ? `${t('saveLocation')}：${systemPaths.downloads}` : '…';
     }
   })();
 
   const chooseCustomDir = async () => {
     if (!window.electronAPI) {
-      alert('浏览器端无法选择文件夹，文件会下载到浏览器默认下载位置。');
+      alert(t('noticeBrowserDownload'));
       return;
     }
     const dir = await window.electronAPI.selectOutputDir();
@@ -82,19 +93,45 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
 
   return (
     <div className="card">
-      <h3 style={{ marginBottom: '16px' }}>转换设置</h3>
+      <h3 style={{ marginBottom: '16px' }}>{t('settingsTitle')}</h3>
+
+      <PresetSelector
+        presets={presets}
+        settings={settings}
+        targetFormat={targetFormat}
+        onApplyPreset={onApplyPreset}
+        onSavePreset={onSavePreset}
+        onRenamePreset={onRenamePreset}
+        onDeletePreset={onDeletePreset}
+        onExportPresets={onExportPresets}
+        onImportPresets={onImportPresets}
+      />
 
       <div className="settings-section">
-        <div className="settings-title">保存到哪里</div>
+        <div className="settings-title">{t('languageTitle')}</div>
         <div className="settings-group">
-          {OUTPUT_MODES.map(mode => (
+          {LOCALES.map(item => (
+            <button
+              key={item.value}
+              type="button"
+              style={optionButton(settings.locale === item.value)}
+              onClick={() => onSettingsChange({ locale: item.value })}
+            >{item.label}</button>
+          ))}
+        </div>
+      </div>
+
+      <div className="settings-section">
+        <div className="settings-title">{t('saveLocation')}</div>
+        <div className="settings-group">
+          {OUTPUT_MODE_KEYS.map(mode => (
             <button
               key={mode.value}
               type="button"
               style={optionButton(settings.outputMode === mode.value)}
               onClick={() => onSettingsChange({ outputMode: mode.value })}
             >
-              {mode.label}
+              {t(mode.key)}
             </button>
           ))}
         </div>
@@ -104,11 +141,11 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
               type="text"
               value={settings.customOutputDir}
               onChange={(e) => onSettingsChange({ customOutputDir: e.target.value })}
-              placeholder="点击右侧按钮选择文件夹"
+              placeholder={t('chooseFolder')}
               style={{ flex: 1, padding: '6px 10px', borderRadius: '6px', border: '1px solid #d9d9d9', fontSize: '13px', minWidth: 0 }}
             />
             <button type="button" className="btn btn-secondary btn-sm" onClick={chooseCustomDir}>
-              选择文件夹
+              {t('chooseFolder')}
             </button>
           </div>
         )}
@@ -116,70 +153,94 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
       </div>
 
       <div className="settings-section">
-        <div className="settings-title">如果文件名已经存在</div>
+        <div className="settings-title">{t('conflictTitle')}</div>
         <select
           className="format-select"
           value={settings.conflictStrategy}
           onChange={(e) => onSettingsChange({ conflictStrategy: e.target.value as AppSettings['conflictStrategy'] })}
           style={{ width: '100%' }}
         >
-          {CONFLICT_STRATEGIES.map(item => (
-            <option key={item.value} value={item.value}>{item.label}</option>
+          {CONFLICT_KEYS.map(item => (
+            <option key={item.value} value={item.value}>{t(item.key)}</option>
           ))}
         </select>
-        <div style={hintStyle}>无论选择哪种方式，原文件都不会被覆盖。</div>
+        <div style={hintStyle}>{t('conflictHint')}</div>
       </div>
 
       <details>
         <summary style={{ cursor: 'pointer', fontSize: '13px', color: '#666' }}>
-          更多设置：页面大小、页边距、PDF 排版（如需调整可展开）
+          {t('advancedSettings')}
         </summary>
 
         <div style={{ paddingTop: '16px' }}>
           <div className="settings-section">
-            <div className="settings-title">页面大小（转成 PDF 时生效）</div>
+            <div className="settings-title">{t('pageSizeTitle')}</div>
             <div className="settings-group">
-              {PAGE_SIZES.map(item => (
+              {(['A4', 'Letter'] as const).map(size => (
                 <button
-                  key={item.value}
+                  key={size}
                   type="button"
-                  style={optionButton(settings.pageSize === item.value)}
-                  onClick={() => onSettingsChange({ pageSize: item.value })}
-                >{item.label}</button>
+                  style={optionButton(settings.pageSize === size)}
+                  onClick={() => onSettingsChange({ pageSize: size })}
+                >{size}</button>
               ))}
             </div>
           </div>
 
           <div className="settings-section">
-            <div className="settings-title">页边距（转成 PDF 时生效）</div>
+            <div className="settings-title">{t('orientationTitle')}</div>
             <div className="settings-group">
-              {MARGINS.map(item => (
+              {(['portrait', 'landscape'] as const).map(orientation => (
                 <button
-                  key={item.value}
+                  key={orientation}
                   type="button"
-                  style={optionButton(settings.margins === item.value)}
-                  onClick={() => onSettingsChange({ margins: item.value })}
-                >{item.label}</button>
+                  style={optionButton(settings.defaultOrientation === orientation)}
+                  onClick={() => onSettingsChange({ defaultOrientation: orientation })}
+                >{t(orientation === 'portrait' ? 'orientationPortrait' : 'orientationLandscape')}</button>
+              ))}
+            </div>
+            <div style={hintStyle}>{t('orientationHint')}</div>
+          </div>
+
+          <div className="settings-section">
+            <div className="settings-title">{t('marginsTitle')}</div>
+            <div className="settings-group">
+              {(['narrow', 'normal', 'wide'] as const).map(m => (
+                <button
+                  key={m}
+                  type="button"
+                  style={optionButton(settings.margins === m)}
+                  onClick={() => onSettingsChange({ margins: m })}
+                >{t(m === 'narrow' ? 'marginNarrow' : m === 'normal' ? 'marginNormal' : 'marginWide')}</button>
               ))}
             </div>
           </div>
 
           <div className="settings-section">
-            <div className="settings-title">PDF 排版样式</div>
+            <div className="settings-title">{t('themeTitle')}</div>
             <div className="settings-group">
-              {THEMES.map(item => (
+              {THEME_KEYS.map(item => (
                 <button
                   key={item.value}
                   type="button"
                   style={optionButton(settings.pdfTheme === item.value)}
                   onClick={() => onSettingsChange({ pdfTheme: item.value })}
-                >{item.label}</button>
+                >{t(item.key)}</button>
               ))}
             </div>
-            <div style={hintStyle}>深色代码样式适合带代码块的文档，打印时保留深色背景。</div>
+            <div style={hintStyle}>{t('themeHint')}</div>
           </div>
         </div>
       </details>
+
+      {isElectron && <AiSettingsPanel settings={settings} onSettingsChange={onSettingsChange} />}
+      {isElectron && (
+        <WatchFolderPanel
+          settings={settings}
+          presets={presets}
+          onSettingsChange={onSettingsChange}
+        />
+      )}
     </div>
   );
 };

@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { FileFormat } from '../../types';
+import { useTranslation } from '../../i18n/I18nProvider';
+import type { TranslationKey } from '../../i18n';
 
 export type QueueStatus = 'pending' | 'converting' | 'success' | 'error' | 'cancelled';
 
@@ -20,7 +22,7 @@ interface BatchResultListProps {
   isElectron?: boolean;
   onOpenFolder?: (outputPath: string) => void;
   onOpenFile?: (outputPath: string) => void;
-  onPreview?: (outputPath: string) => void;
+  onPreview?: (outputPath: string, sourcePath?: string) => void;
   onRetryFailed?: () => void;
   onReset: () => void;
   /** 转换进行中：隐藏完成态操作按钮 */
@@ -35,12 +37,12 @@ const STATUS_ICON: Record<QueueStatus, string> = {
   cancelled: '⏹️'
 };
 
-const STATUS_TEXT: Record<QueueStatus, string> = {
-  pending: '等待中',
-  converting: '转换中',
-  success: '成功',
-  error: '失败',
-  cancelled: '已取消'
+const STATUS_KEY: Record<QueueStatus, TranslationKey> = {
+  pending: 'statusPending',
+  converting: 'statusConverting',
+  success: 'statusSuccess',
+  error: 'statusError',
+  cancelled: 'statusCancelled'
 };
 
 const statusOf = (item: BatchResultItem): QueueStatus => item.status || (item.success ? 'success' : 'error');
@@ -55,6 +57,7 @@ const BatchResultList: React.FC<BatchResultListProps> = ({
   onReset,
   inProgress = false
 }) => {
+  const { t } = useTranslation();
   const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
 
   const successCount = results.filter(item => statusOf(item) === 'success').length;
@@ -74,7 +77,7 @@ const BatchResultList: React.FC<BatchResultListProps> = ({
     <div className="result-card">
       <div className="result-icon">{failCount === 0 ? '✅' : '⚠️'}</div>
       <div className="result-text">
-        {inProgress ? '正在转换' : (cancelledCount > 0 ? '批量转换已停止' : '批量转换完成')}
+        {inProgress ? t('statusConverting') : (cancelledCount > 0 ? t('batchStopped') : t('batchDone'))}
       </div>
 
       <div style={{
@@ -86,17 +89,17 @@ const BatchResultList: React.FC<BatchResultListProps> = ({
       }}>
         {successCount > 0 && (
           <span style={{ background: '#f6ffed', border: '1px solid #b7eb8f', borderRadius: '16px', padding: '4px 12px', fontSize: '13px', color: '#52c41a' }}>
-            {successCount} 个成功
+            {successCount} {t('statusSuccess')}
           </span>
         )}
         {failCount > 0 && (
           <span style={{ background: '#fff2f0', border: '1px solid #ffccc7', borderRadius: '16px', padding: '4px 12px', fontSize: '13px', color: '#ff4d4f' }}>
-            {failCount} 个失败
+            {failCount} {t('statusError')}
           </span>
         )}
         {cancelledCount > 0 && (
           <span style={{ background: '#f5f5f5', border: '1px solid #d9d9d9', borderRadius: '16px', padding: '4px 12px', fontSize: '13px', color: '#999' }}>
-            {cancelledCount} 个已取消
+            {cancelledCount} {t('statusCancelled')}
           </span>
         )}
       </div>
@@ -140,7 +143,7 @@ const BatchResultList: React.FC<BatchResultListProps> = ({
                   {item.fileName}
                 </span>
                 <span style={{ fontSize: '12px', color: status === 'error' ? '#ff4d4f' : '#999' }}>
-                  {STATUS_TEXT[status]}
+                  {t(STATUS_KEY[status])}
                 </span>
 
                 {status === 'success' && isElectron && item.outputPath && (
@@ -150,9 +153,9 @@ const BatchResultList: React.FC<BatchResultListProps> = ({
                         type="button"
                         className="btn btn-secondary btn-sm"
                         style={{ whiteSpace: 'nowrap' }}
-                        onClick={(event) => { event.stopPropagation(); onPreview(item.outputPath!); }}
+                        onClick={(event) => { event.stopPropagation(); onPreview(item.outputPath!, item.sourcePath); }}
                       >
-                        预览
+                        {t('preview')}
                       </button>
                     )}
                     {onOpenFile && (
@@ -162,7 +165,7 @@ const BatchResultList: React.FC<BatchResultListProps> = ({
                         style={{ whiteSpace: 'nowrap' }}
                         onClick={(event) => { event.stopPropagation(); onOpenFile(item.outputPath!); }}
                       >
-                        打开文件
+                        {t('openFile')}
                       </button>
                     )}
                     {onOpenFolder && (
@@ -172,7 +175,7 @@ const BatchResultList: React.FC<BatchResultListProps> = ({
                         style={{ whiteSpace: 'nowrap' }}
                         onClick={(event) => { event.stopPropagation(); onOpenFolder(item.outputPath!); }}
                       >
-                        打开所在文件夹
+                        {t('openFolder')}
                       </button>
                     )}
                   </>
@@ -180,7 +183,7 @@ const BatchResultList: React.FC<BatchResultListProps> = ({
 
                 {status === 'error' && (
                   <span style={{ fontSize: '12px', color: '#999' }}>
-                    {expandedIndex === index ? '收起' : '详情'}
+                    {expandedIndex === index ? '−' : '+'}
                   </span>
                 )}
               </div>
@@ -206,9 +209,9 @@ const BatchResultList: React.FC<BatchResultListProps> = ({
       {!inProgress && (
         <div className="result-actions">
           {failCount > 0 && onRetryFailed && (
-            <button className="btn btn-primary" onClick={onRetryFailed}>重试失败项</button>
+            <button className="btn btn-primary" onClick={onRetryFailed}>{t('retryFailed')}</button>
           )}
-          <button className="btn btn-secondary" onClick={onReset}>继续转换</button>
+          <button className="btn btn-secondary" onClick={onReset}>{t('continueConvert')}</button>
         </div>
       )}
     </div>

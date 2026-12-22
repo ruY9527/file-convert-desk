@@ -66,10 +66,11 @@ const THEME_CSS: Record<PdfTheme, string> = {
 };
 
 /** 生成统一的打印 HTML 文档；body 内容强制清洗后再注入 */
-export function buildPdfHtml(bodyContent: string, options?: ConversionOptions): string {
+export function buildPdfHtml(bodyContent: string, options?: ConversionOptions, extraCss?: string): string {
   const theme: PdfTheme = options?.pdfTheme || 'clean';
   const pageSize = options?.pageSize === 'Letter' ? 'Letter' : 'A4';
   const margin = MARGIN_INCHES[options?.margins || 'normal'];
+  const orientation = options?.pageOrientation === 'landscape' ? ' landscape' : '';
 
   // 移除文档自带 style，避免覆盖内置主题（主题是用户明确选择的排版）
   const cleanBody = sanitizeHtml(bodyContent).replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '');
@@ -79,8 +80,9 @@ export function buildPdfHtml(bodyContent: string, options?: ConversionOptions): 
 <head>
 <meta charset="UTF-8">
 <style>
-@page { size: ${pageSize}; margin: ${margin}; }
+@page { size: ${pageSize}${orientation}; margin: ${margin}; }
 ${THEME_CSS[theme]}
+${extraCss || ''}
 </style>
 </head>
 <body>

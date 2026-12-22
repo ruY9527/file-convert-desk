@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTranslation } from '../../i18n/I18nProvider';
 
 interface ConversionResultProps {
   success: boolean;
@@ -21,6 +22,7 @@ const ConversionResult: React.FC<ConversionResultProps> = ({
   onPreview,
   onReset
 }) => {
+  const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
 
   const handleCopyPath = async () => {
@@ -29,8 +31,7 @@ const ConversionResult: React.FC<ConversionResultProps> = ({
         await navigator.clipboard.writeText(outputPath);
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
-      } catch (err) {
-        // 降级方案
+      } catch {
         const textArea = document.createElement('textarea');
         textArea.value = outputPath;
         document.body.appendChild(textArea);
@@ -48,7 +49,7 @@ const ConversionResult: React.FC<ConversionResultProps> = ({
       <div className="result-card">
         <div className="result-icon">✅</div>
         <div className="result-text">
-          转换完成！
+          {t('successDone')}
         </div>
         <div style={{
           marginBottom: '16px',
@@ -59,7 +60,7 @@ const ConversionResult: React.FC<ConversionResultProps> = ({
           fontSize: '14px',
           color: '#1890ff'
         }}>
-          {isElectron ? '文件已保存到下方所示位置' : '文件已由浏览器下载，请在下载记录中查看'}
+          {isElectron ? t('openFolder') : t('browserDownloadHint')}
         </div>
         {outputPath && (
           <div style={{
@@ -76,7 +77,7 @@ const ConversionResult: React.FC<ConversionResultProps> = ({
               marginBottom: '8px',
               fontWeight: 500
             }}>
-              保存位置：
+              {t('saveLocation')}：
             </div>
             <div style={{
               display: 'flex',
@@ -101,7 +102,7 @@ const ConversionResult: React.FC<ConversionResultProps> = ({
                 onClick={handleCopyPath}
                 style={{ whiteSpace: 'nowrap' }}
               >
-                {copied ? '已复制 ✓' : '复制路径'}
+                {copied ? '✓' : t('presetExport')}
               </button>
             </div>
           </div>
@@ -109,21 +110,21 @@ const ConversionResult: React.FC<ConversionResultProps> = ({
         <div className="result-actions">
           {onPreview && isElectron && (
             <button className="btn btn-secondary" onClick={onPreview}>
-              预览结果
+              {t('preview')}
             </button>
           )}
           {onOpenFile && (
             <button className="btn btn-primary" onClick={onOpenFile}>
-              打开文件
+              {t('openFile')}
             </button>
           )}
           {onOpenFolder && (
             <button className="btn btn-secondary" onClick={onOpenFolder}>
-              打开所在文件夹
+              {t('openFolder')}
             </button>
           )}
           <button className="btn btn-secondary" onClick={onReset}>
-            继续转换
+            {t('continueConvert')}
           </button>
         </div>
       </div>
@@ -134,11 +135,11 @@ const ConversionResult: React.FC<ConversionResultProps> = ({
     <div className="error-card">
       <div className="error-icon">❌</div>
       <div className="error-text">
-        {error || '转换过程中出现问题'}
+        {error || t('errGeneric')}
       </div>
       <div style={{ marginTop: '16px' }}>
         <button className="btn btn-primary" onClick={onReset}>
-          重新尝试
+          {t('retryFailed')}
         </button>
       </div>
     </div>

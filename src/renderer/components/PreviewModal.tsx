@@ -2,32 +2,38 @@ import React, { useEffect, useMemo, useState } from 'react';
 import MarkdownIt from 'markdown-it';
 import { PreviewContent } from '../../types';
 import { isSafeUrl } from '../../converter/html-sanitize';
+import { useTranslation } from '../../i18n/I18nProvider';
+import ComparePreviewModal from './ComparePreviewModal';
 
 interface PreviewModalProps {
   filePath: string;
   fileName: string;
+  /** 转换前源文件路径；提供后可切换左右分屏前后对比 */
+  comparePath?: string;
   onClose: () => void;
 }
 
 const markdownIt = new MarkdownIt({ html: false, linkify: true, typographer: true });
 markdownIt.validateLink = isSafeUrl;
 
-const PreviewModal: React.FC<PreviewModalProps> = ({ filePath, fileName, onClose }) => {
+const PreviewModal: React.FC<PreviewModalProps> = ({ filePath, fileName, comparePath, onClose }) => {
+  const { t } = useTranslation();
   const [content, setContent] = useState<PreviewContent | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showSource, setShowSource] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
+  const [compareMode, setCompareMode] = useState(false);
 
   useEffect(() => {
     let mounted = true;
     if (!window.electronAPI) {
-      setError('浏览器中无法读取本地文件预览，请在桌面应用中使用。');
+      setError(t('errBrowserPreview'));
       return;
     }
     window.electronAPI.readPreviewContent(filePath)
       .then(result => { if (mounted) setContent(result); })
       .catch((err: unknown) => {
-        if (mounted) setError(err instanceof Error ? err.message : '无法打开预览');
+        if (mounted) setError(err instanceof Error ? err.message : t('previewLoading'));
       });
     return () => { mounted = false; };
   }, [filePath]);
@@ -46,6 +52,10 @@ const PreviewModal: React.FC<PreviewModalProps> = ({ filePath, fileName, onClose
     return markdownIt.render(content.content);
   }, [content]);
 
+  if (compareMode && comparePath) {
+    return <ComparePreviewModal beforePath={comparePath} afterPath={filePath} onClose={onClose} />;
+  }
+
   return (
     <div
       role="presentation"
@@ -63,7 +73,7 @@ const PreviewModal: React.FC<PreviewModalProps> = ({ filePath, fileName, onClose
       >
         <div style={{ display: 'flex', alignItems: 'center', marginBottom: '12px', gap: '12px' }}>
           <h3 style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            预览：{fileName}
+            {t('previewTitle', { name: fileName })}
           </h3>
           {content?.kind === 'markdown' && (
             <button
@@ -71,10 +81,19 @@ const PreviewModal: React.FC<PreviewModalProps> = ({ filePath, fileName, onClose
               className="btn btn-secondary btn-sm"
               onClick={() => setShowSource(prev => !prev)}
             >
-              {showSource ? '渲染效果' : '查看原文'}
+              {showSource ? t('previewRendered') : t('previewSource')}
             </button>
           )}
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>关闭</button>
+          {comparePath && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setCompareMode(true)}
+            >
+              {t('compareMode')}
+            </button>
+          )}
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>{t('previewClose')}</button>
         </div>
 
         {content?.notice && (
@@ -91,7 +110,7 @@ const PreviewModal: React.FC<PreviewModalProps> = ({ filePath, fileName, onClose
             <div style={{ padding: '24px', color: '#ff4d4f', textAlign: 'center' }}>{error}</div>
           )}
 
-          {!error && !content && <div style={{ padding: '24px', textAlign: 'center', color: '#999' }}>正在加载预览…</div>}
+          {!error && !content && <div style={{ padding: '24px', textAlign: 'center', color: '#999' }}>{t('previewLoading')}</div>}
 
           {content?.kind === 'text' && (
             <pre style={{ margin: 0, padding: '16px', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: '13px' }}>
@@ -127,17 +146,17 @@ const PreviewModal: React.FC<PreviewModalProps> = ({ filePath, fileName, onClose
                   className="btn btn-secondary btn-sm"
                   disabled={pageIndex === 0}
                   onClick={() => setPageIndex(prev => Math.max(0, prev - 1))}
-                >上一页</button>
+                >{t('previewPrev')}</button>
                 <span style={{ fontSize: '13px', color: '#666' }}>
                   {pageIndex + 1} / {pages.length}
-                  {content.pageCount && content.pageCount > pages.length ? `（共 ${content.pageCount} 页）` : ''}
+                  {content.pageCount && content.pageCount > pages.length ? ` (${content.pageCount})` : ''}
                 </span>
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
                   disabled={pageIndex >= pages.length - 1}
                   onClick={() => setPageIndex(prev => Math.min(pages.length - 1, prev + 1))}
-                >下一页</button>
+                >{t('previewNext')}</button>
               </div>
             </div>
           )}

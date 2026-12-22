@@ -1,10 +1,12 @@
 import React from 'react';
+import { useTranslation } from '../../i18n/I18nProvider';
 
 const Header: React.FC = () => {
+  const { t } = useTranslation();
   return (
     <div className="header">
-      <h1>文件转换助手</h1>
-      <p>轻松转换 PDF、Word、Markdown、HTML、TXT 文件</p>
+      <h1>{t('appTitle')}</h1>
+      <p>{t('appSubtitle')}</p>
     </div>
   );
 };

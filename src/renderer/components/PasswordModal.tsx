@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useTranslation } from '../../i18n/I18nProvider';
 
 interface PasswordModalProps {
   fileName: string;
@@ -9,6 +10,7 @@ interface PasswordModalProps {
 
 /** 加密 PDF 密码输入。密码只存在于本次组件状态，不写入设置、历史或任何本地文件。 */
 const PasswordModal: React.FC<PasswordModalProps> = ({ fileName, error, onSubmit, onCancel }) => {
+  const { t } = useTranslation();
   const [password, setPassword] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -32,7 +34,7 @@ const PasswordModal: React.FC<PasswordModalProps> = ({ fileName, error, onSubmit
       }}
     >
       <div className="card" style={{ width: '420px', maxWidth: '90vw', margin: 0 }}>
-        <h3 style={{ marginBottom: '12px' }}>这个文件需要密码</h3>
+        <h3 style={{ marginBottom: '12px' }}>{t('passwordTitle')}</h3>
         <p style={{ fontSize: '13px', color: '#666', marginBottom: '16px', wordBreak: 'break-all' }}>
           {fileName}
         </p>
@@ -52,18 +54,18 @@ const PasswordModal: React.FC<PasswordModalProps> = ({ fileName, error, onSubmit
           onKeyDown={(event) => {
             if (event.key === 'Enter') submit();
           }}
-          placeholder="请输入文件密码"
+          placeholder={t('passwordPlaceholder')}
           style={{
             width: '100%', padding: '10px 12px', borderRadius: '6px',
             border: '1px solid #d9d9d9', fontSize: '14px', marginBottom: '16px'
           }}
         />
         <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end' }}>
-          <button className="btn btn-secondary" onClick={onCancel}>取消</button>
-          <button className="btn btn-primary" onClick={submit} disabled={!password.trim()}>确定</button>
+          <button className="btn btn-secondary" onClick={onCancel}>{t('passwordCancel')}</button>
+          <button className="btn btn-primary" onClick={submit} disabled={!password.trim()}>{t('passwordSubmit')}</button>
         </div>
         <p style={{ fontSize: '12px', color: '#999', marginTop: '12px' }}>
-          密码只在本次转换中使用，不会被保存。
+          {t('cancelPassword')}
         </p>
       </div>
     </div>

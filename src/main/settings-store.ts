@@ -1,23 +1,64 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import {
+  AiConfig,
+  AiTask,
   AppSettings,
   ConflictStrategy,
+  DEFAULT_AI_CONFIG,
   DEFAULT_SETTINGS,
   FileFormat,
+  ImageExportMode,
+  Locale,
   OutputMode,
-  PdfTheme
+  PageOrientation,
+  PdfTheme,
+  WatchFolderRule
 } from '../types';
+
+export const CURRENT_SCHEMA_VERSION = 2;
 
 const OUTPUT_MODES: OutputMode[] = ['same-dir', 'downloads', 'desktop', 'custom'];
 const CONFLICT_STRATEGIES: ConflictStrategy[] = ['auto-number', 'suffix-converted', 'overwrite-confirm'];
 const PDF_THEMES: PdfTheme[] = ['clean', 'academic', 'dark-code'];
 const PAGE_SIZES = ['A4', 'Letter'] as const;
 const MARGINS = ['narrow', 'normal', 'wide'] as const;
+const ORIENTATIONS: PageOrientation[] = ['portrait', 'landscape'];
+const IMAGE_MODES: ImageExportMode[] = ['inline', 'folder'];
+const LOCALES: Locale[] = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'];
+const AI_TASKS: AiTask[] = ['fix-ocr', 'structure-md', 'repair-table', 'summarize'];
 const FORMATS: FileFormat[] = ['pdf', 'docx', 'md', 'html', 'txt'];
 
 function pick<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
   return typeof value === 'string' && (allowed as readonly string[]).includes(value) ? value as T : fallback;
+}
+
+function normalizeAiConfig(raw: unknown): AiConfig {
+  const source = (raw && typeof raw === 'object' ? raw : {}) as Partial<AiConfig>;
+  return {
+    enabled: source.enabled === true,
+    baseUrl: typeof source.baseUrl === 'string' && source.baseUrl.trim() ? source.baseUrl : DEFAULT_AI_CONFIG.baseUrl,
+    model: typeof source.model === 'string' ? source.model : '',
+    apiKeyEncrypted: typeof source.apiKeyEncrypted === 'string' ? source.apiKeyEncrypted : undefined,
+    tasks: Array.isArray(source.tasks)
+      ? Array.from(new Set(source.tasks.filter((task): task is AiTask => AI_TASKS.includes(task))))
+      : []
+  };
+}
+
+function normalizeWatchFolders(raw: unknown): WatchFolderRule[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((rule): rule is WatchFolderRule => !!rule && typeof rule === 'object')
+    .map(rule => ({
+      id: typeof rule.id === 'string' ? rule.id : `wf-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      enabled: rule.enabled === true,
+      inputDir: typeof rule.inputDir === 'string' ? rule.inputDir : '',
+      outputDir: typeof rule.outputDir === 'string' ? rule.outputDir : '',
+      presetId: typeof rule.presetId === 'string' ? rule.presetId : '',
+      moveProcessedTo: typeof rule.moveProcessedTo === 'string' ? rule.moveProcessedTo : undefined
+    }))
+    .filter(rule => rule.inputDir && rule.outputDir);
 }
 
 /** 容错归一化：损坏字段一律回退默认值，避免坏 JSON 让应用无法启动 */
@@ -30,26 +71,67 @@ export function normalizeSettings(raw: unknown): AppSettings {
     : undefined;
 
   return {
+    schemaVersion: CURRENT_SCHEMA_VERSION,
     outputMode: pick(source.outputMode, OUTPUT_MODES, DEFAULT_SETTINGS.outputMode),
     customOutputDir: typeof source.customOutputDir === 'string' ? source.customOutputDir : '',
     conflictStrategy: pick(source.conflictStrategy, CONFLICT_STRATEGIES, DEFAULT_SETTINGS.conflictStrategy),
     pdfTheme: pick(source.pdfTheme, PDF_THEMES, DEFAULT_SETTINGS.pdfTheme),
     pageSize: pick(source.pageSize, PAGE_SIZES, DEFAULT_SETTINGS.pageSize),
+    defaultOrientation: pick(source.defaultOrientation, ORIENTATIONS, DEFAULT_SETTINGS.defaultOrientation),
     margins: pick(source.margins, MARGINS, DEFAULT_SETTINGS.margins),
+    imageExportMode: pick(source.imageExportMode, IMAGE_MODES, DEFAULT_SETTINGS.imageExportMode),
     lastTargetFormat: pick(source.lastTargetFormat, FORMATS, DEFAULT_SETTINGS.lastTargetFormat),
+    locale: pick(source.locale, LOCALES, DEFAULT_SETTINGS.locale),
+    aiConfig: normalizeAiConfig(source.aiConfig),
+    watchFolders: normalizeWatchFolders(source.watchFolders),
     windowBounds: validBounds
   };
+}
+
+/** 纯函数：判断原始配置是否为需要从 v1.x 迁移的旧版本 */
+export function needsMigration(raw: unknown): boolean {
+  if (!raw || typeof raw !== 'object') return false;
+  const version = (raw as { schemaVersion?: unknown }).schemaVersion;
+  return typeof version !== 'number' || version < CURRENT_SCHEMA_VERSION;
+}
+
+/** 迁移前备份旧文件为 *.v1.bak.json（已存在则不覆盖） */
+export function backupLegacyFile(filePath: string, backupPath: string): boolean {
+  if (!fs.existsSync(filePath) || fs.existsSync(backupPath)) return false;
+  try {
+    fs.copyFileSync(filePath, backupPath);
+    return true;
+  } catch (error) {
+    console.error('备份旧配置失败:', error);
+    return false;
+  }
+}
+
+/** 将 v1.x 原始配置平滑迁移为 v2 结构，不覆盖用户已有字段 */
+export function migrateSettings(raw: unknown): AppSettings {
+  return normalizeSettings(raw);
 }
 
 export function getSettingsPath(userDataDir: string): string {
   return path.join(userDataDir, 'settings.json');
 }
 
+export function getSettingsBackupPath(userDataDir: string): string {
+  return path.join(userDataDir, 'settings.v1.bak.json');
+}
+
 export function loadSettings(userDataDir: string): AppSettings {
   try {
     const file = getSettingsPath(userDataDir);
     if (!fs.existsSync(file)) return { ...DEFAULT_SETTINGS };
-    return normalizeSettings(JSON.parse(fs.readFileSync(file, 'utf-8')));
+    const raw = JSON.parse(fs.readFileSync(file, 'utf-8'));
+    if (needsMigration(raw)) {
+      backupLegacyFile(file, getSettingsBackupPath(userDataDir));
+      const migrated = migrateSettings(raw);
+      fs.writeFileSync(file, JSON.stringify(migrated, null, 2), 'utf-8');
+      return migrated;
+    }
+    return normalizeSettings(raw);
   } catch (error) {
     console.error('读取偏好设置失败，已使用默认设置:', error);
     return { ...DEFAULT_SETTINGS };

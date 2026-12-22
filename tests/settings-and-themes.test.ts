@@ -127,8 +127,13 @@ describe('偏好设置持久化', () => {
 
 describe('智能格式推荐', () => {
   test('每种源格式都给出推荐目标格式', () => {
-    expect(RECOMMENDED_FORMAT).toEqual({
-      pdf: 'docx', docx: 'pdf', md: 'pdf', html: 'md', txt: 'docx'
+    expect(RECOMMENDED_FORMAT.pdf).toBe('docx');
+    expect(RECOMMENDED_FORMAT.docx).toBe('pdf');
+    expect(RECOMMENDED_FORMAT.md).toBe('pdf');
+    expect(RECOMMENDED_FORMAT.html).toBe('md');
+    expect(RECOMMENDED_FORMAT.txt).toBe('docx');
+    Object.entries(RECOMMENDED_FORMAT).forEach(([source, target]) => {
+      expect(target).not.toBe(source);
     });
   });
 

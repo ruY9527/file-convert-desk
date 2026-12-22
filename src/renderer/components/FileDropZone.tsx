@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useRef } from 'react';
 import { FileInfo } from '../../types';
+import { useTranslation } from '../../i18n/I18nProvider';
 import {
   ACCEPT_EXTENSIONS,
   UNSUPPORTED_DOC_MESSAGE,
@@ -14,6 +15,7 @@ interface FileDropZoneProps {
 }
 
 const FileDropZone: React.FC<FileDropZoneProps> = ({ onFilesSelected }) => {
+  const { t } = useTranslation();
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -50,18 +52,18 @@ const FileDropZone: React.FC<FileDropZoneProps> = ({ onFilesSelected }) => {
 
     const { infos, skipped } = await pathsToFileInfos(collected);
     if (infos.length > 0) onFilesSelected(infos);
-    if (skipped.length > 0) alert(UNSUPPORTED_DOC_MESSAGE);
+    if (skipped.length > 0) alert(t('errUnsupportedDoc'));
 
     const notices: string[] = [];
-    if (ignored > 0) notices.push(`已跳过 ${ignored} 个不支持的文件。`);
-    if (truncated) notices.push('文件较多，最多只添加了 500 个。');
+    if (ignored > 0) notices.push(t('noticeSkipped', { count: ignored }));
+    if (truncated) notices.push(t('noticeTruncated'));
     if (notices.length > 0) alert(notices.join('\n'));
   }, [onFilesSelected]);
 
   const acceptBrowserFiles = useCallback(async (files: File[]) => {
     const supported = files.filter(file => {
       const ok = !isUnsupportedDoc(file.name);
-      if (!ok) alert(UNSUPPORTED_DOC_MESSAGE);
+      if (!ok) alert(t('errUnsupportedDoc'));
       return ok;
     });
     if (supported.length === 0) return;
@@ -78,7 +80,7 @@ const FileDropZone: React.FC<FileDropZoneProps> = ({ onFilesSelected }) => {
       .filter((value): value is string => !!value);
     if (paths.length > 0) await acceptElectronPaths(paths);
     else await acceptBrowserFiles(files);
-  }, [acceptBrowserFiles, acceptElectronPaths]);
+  }, [acceptBrowserFiles, acceptElectronPaths, t]);
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -162,15 +164,15 @@ const FileDropZone: React.FC<FileDropZoneProps> = ({ onFilesSelected }) => {
         onChange={handleFolderInputChange}
       />
       <div className="drop-zone-icon">{isDragging ? '📂' : '📁'}</div>
-      <div className="drop-zone-text">{isDragging ? '松开鼠标添加文件' : '把文件或文件夹拖到这里'}</div>
-      <div className="drop-zone-hint">点击选择文件 · 一次最多添加 500 个</div>
+      <div className="drop-zone-text">{isDragging ? t('dropDragging') : t('dropHint')}</div>
+      <div className="drop-zone-hint">{t('dropSubHint')}</div>
       <button
         type="button"
         className="btn btn-secondary btn-sm"
         style={{ marginTop: '16px' }}
         onClick={(e) => { e.stopPropagation(); void handleSelectFolder(); }}
       >
-        选择整个文件夹
+        {t('selectFolder')}
       </button>
     </div>
   );

@@ -1,4 +1,19 @@
-export type FileFormat = 'pdf' | 'docx' | 'md' | 'html' | 'txt';
+export type FileFormat =
+  | 'pdf' | 'docx' | 'md' | 'html' | 'txt' | 'rtf'
+  | 'png' | 'jpg' | 'webp'
+  | 'xlsx' | 'csv' | 'pptx' | 'epub';
+
+/** PDF 页面方向 */
+export type PageOrientation = 'portrait' | 'landscape';
+
+/** 图片资源导出策略：内联 Base64 或导出到同级 *_assets 目录 */
+export type ImageExportMode = 'inline' | 'folder';
+
+/** 界面语言（zh-CN 为类型基准） */
+export type Locale = 'zh-CN' | 'zh-TW' | 'en-US' | 'ja-JP';
+
+/** 可选 AI 后处理任务 */
+export type AiTask = 'fix-ocr' | 'structure-md' | 'repair-table' | 'summarize';
 
 export interface FileInfo {
   /** 稳定唯一标识，用于 React 列表 key */
@@ -28,6 +43,12 @@ export type ConflictStrategy = 'auto-number' | 'suffix-converted' | 'overwrite-c
 /** 内置 PDF 排版主题（零新增依赖，纯 CSS 模板） */
 export type PdfTheme = 'clean' | 'academic' | 'dark-code';
 
+export interface EpubMeta {
+  title?: string;
+  author?: string;
+  language?: string;
+}
+
 export interface ConversionOptions {
   targetFormat: FileFormat;
   /** 目标目录（完整路径会自动由 outputPath 指定） */
@@ -48,28 +69,83 @@ export interface ConversionOptions {
   margins?: 'narrow' | 'normal' | 'wide';
   pdfTheme?: PdfTheme;
   pdfQuality?: 'standard' | 'high';
+  /** PDF 页面方向；宽表格等场景可指定 landscape */
+  pageOrientation?: PageOrientation;
+  /** 生成 EPUB 时的可选元数据 */
+  epubMeta?: EpubMeta;
+  /** 图片资源导出策略（v1.2 前置字段，默认 inline） */
+  imageExportMode?: ImageExportMode;
+  /** 是否启用 OCR（v1.2 前置字段；默认关闭，本版本不内置 OCR 引擎） */
+  ocrEnabled?: boolean;
+  /** OCR 语言（v1.2 前置字段） */
+  ocrLang?: string;
+  /** PDF 指定页码范围，如 1-3, 5, 8-10（v1.2 前置字段） */
+  pageRanges?: string;
+  /** 本次转换可勾选的 AI 后处理任务（默认空，不触发任何 AI 请求） */
+  aiTasks?: AiTask[];
+}
+
+/** 可选 AI 辅助排版配置（默认关闭，关闭时零网络请求） */
+export interface AiConfig {
+  enabled: boolean;
+  /** OpenAI Chat Completions 兼容地址，如 http://localhost:11434/v1 */
+  baseUrl: string;
+  model: string;
+  /** 经 safeStorage 加密后的 Base64 密钥；本地模型可留空 */
+  apiKeyEncrypted?: string;
+  /** 允许执行的 AI 任务集合 */
+  tasks: AiTask[];
+}
+
+/** 热文件夹自动转换规则 */
+export interface WatchFolderRule {
+  id: string;
+  enabled: boolean;
+  inputDir: string;
+  outputDir: string;
+  presetId: string;
+  moveProcessedTo?: string;
 }
 
 /** 本地偏好与窗口状态（userData/settings.json） */
 export interface AppSettings {
+  schemaVersion: 2;
   outputMode: OutputMode;
   customOutputDir: string;
   conflictStrategy: ConflictStrategy;
   pdfTheme: PdfTheme;
   pageSize: 'A4' | 'Letter';
+  defaultOrientation: PageOrientation;
   margins: 'narrow' | 'normal' | 'wide';
+  imageExportMode: ImageExportMode;
   lastTargetFormat: FileFormat;
+  locale: Locale;
+  aiConfig: AiConfig;
+  watchFolders: WatchFolderRule[];
   windowBounds?: { x: number; y: number; width: number; height: number };
 }
 
+export const DEFAULT_AI_CONFIG: AiConfig = {
+  enabled: false,
+  baseUrl: 'http://localhost:11434/v1',
+  model: '',
+  tasks: []
+};
+
 export const DEFAULT_SETTINGS: AppSettings = {
+  schemaVersion: 2,
   outputMode: 'downloads',
   customOutputDir: '',
   conflictStrategy: 'auto-number',
   pdfTheme: 'clean',
   pageSize: 'A4',
+  defaultOrientation: 'portrait',
   margins: 'normal',
-  lastTargetFormat: 'docx'
+  imageExportMode: 'inline',
+  lastTargetFormat: 'docx',
+  locale: 'zh-CN',
+  aiConfig: DEFAULT_AI_CONFIG,
+  watchFolders: []
 };
 
 /** 系统真实路径，由主进程通过 app.getPath 获取 */
@@ -88,7 +164,7 @@ export interface FolderScanResult {
 
 /** 只读预览内容 */
 export interface PreviewContent {
-  kind: 'text' | 'markdown' | 'html' | 'pdf-pages';
+  kind: 'text' | 'markdown' | 'html' | 'pdf-pages' | 'table';
   content: string;
   truncated: boolean;
   notice?: string;
@@ -107,6 +183,40 @@ export interface HistoryEntry {
   error?: string;
   duration?: number;
   createdAt: string;
+  /** 历史记录结构版本，v2 起为 2 */
+  schemaVersion?: number;
+}
+
+/** 转换预设 */
+export interface ConversionPreset {
+  id: string;
+  name: string;
+  description?: string;
+  builtin?: boolean;
+  targetFormat: FileFormat;
+  options: Partial<ConversionOptions>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 由转换器产出、需交由主进程 printToPDF 渲染的中间 HTML */
+export interface PdfHtmlOutput {
+  kind: 'pdf-html';
+  html: string;
+  options: ConversionOptions;
+}
+
+/** 转换器能力声明：由策略注册表动态生成前端下拉框 */
+export interface ConverterAdapter {
+  format: FileFormat;
+  supportedTargets: FileFormat[];
+  /** 读取源文件并写出目标字节；PDF 目标可返回 PdfHtmlOutput 交由注册表统一渲染 */
+  convert: (
+    inputPath: string,
+    targetFormat: FileFormat,
+    options: ConversionOptions,
+    htmlToPdf?: HtmlToPdfRenderer
+  ) => Promise<Buffer | PdfHtmlOutput>;
 }
 
 /** Electron 主进程注入的 HTML → PDF 渲染器（返回真实 PDF Buffer） */

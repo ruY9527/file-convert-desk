@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect, useRef, ChangeEvent } from 'react';
 import {
   AppSettings,
   ConversionOptions,
+  ConversionPreset,
   ConversionProgress as Progress,
   DEFAULT_SETTINGS,
   FileFormat,
@@ -9,9 +10,10 @@ import {
   HistoryEntry,
   SystemPaths
 } from '../../types';
+import { translate } from '../../i18n';
 import { BatchResultItem, QueueStatus } from '../components/BatchResultList';
 import PasswordModal from '../components/PasswordModal';
-import { FORMAT_NAMES } from '../utils/file';
+import { FORMAT_NAMES, getCapabilityOutputFormats, setCapabilityTable } from '../utils/file';
 import { convertFileInBrowser } from '../utils/browser-converter';
 import {
   UNSUPPORTED_DOC_MESSAGE,
@@ -38,6 +40,15 @@ interface PasswordRequest {
   resolve: (password: string | null) => void;
 }
 
+interface AiDiffRequest {
+  before: string;
+  after: string;
+  outputPath: string;
+  resolve: (accepted: boolean) => void;
+}
+
+const AI_TEXT_EXTENSIONS = ['.md', '.markdown', '.txt', '.html', '.htm', '.csv'];
+
 const STATUS_LABEL: Record<QueueStatus, string> = {
   pending: '等待中',
   converting: '转换中',
@@ -45,6 +56,7 @@ const STATUS_LABEL: Record<QueueStatus, string> = {
   error: '失败',
   cancelled: '已取消'
 };
+void STATUS_LABEL;
 
 export function useConversion() {
   const [state, setState] = useState<AppState>('idle');
@@ -57,17 +69,27 @@ export function useConversion() {
   const [queue, setQueue] = useState<BatchResultItem[]>([]);
   const [batchResults, setBatchResults] = useState<BatchResultItem[]>([]);
   const [passwordRequest, setPasswordRequest] = useState<PasswordRequest | null>(null);
+  const [aiDiffRequest, setAiDiffRequest] = useState<AiDiffRequest | null>(null);
   const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([]);
   const [fileSettings, setFileSettings] = useState<{ targetFormat: FileFormat; outputPath?: string }[]>([]);
+  const [outputFormats, setOutputFormats] = useState<FileFormat[]>(getCapabilityOutputFormats());
+  const [presets, setPresets] = useState<ConversionPreset[]>([]);
 
   const hiddenInputRef = useRef<HTMLInputElement>(null);
   const cancelRef = useRef(false);
   const passwordRequestRef = useRef<PasswordRequest | null>(null);
+  const aiDiffRequestRef = useRef<AiDiffRequest | null>(null);
 
   const targetFormat = settings.lastTargetFormat;
 
   useEffect(() => {
     if (!window.electronAPI) return;
+    window.electronAPI.getCapabilities()
+      .then(caps => {
+        setCapabilityTable(caps.capabilityTable || {});
+        setOutputFormats(getCapabilityOutputFormats());
+      })
+      .catch(err => console.error('获取转换能力表失败:', err));
     window.electronAPI.getSystemPaths()
       .then(paths => { if (paths) setSystemPaths(paths); })
       .catch(err => console.error('获取系统路径失败:', err));
@@ -77,7 +99,21 @@ export function useConversion() {
     window.electronAPI.getHistory()
       .then(entries => setHistoryEntries(entries || []))
       .catch(err => console.error('读取历史记录失败:', err));
+    window.electronAPI.getPresets()
+      .then(list => setPresets(list || []))
+      .catch(err => console.error('读取预设失败:', err));
+    window.electronAPI.onHistoryUpdated(() => {
+      window.electronAPI?.getHistory()
+        .then(entries => setHistoryEntries(entries || []))
+        .catch(() => {});
+    });
+    return () => {
+      window.electronAPI?.removeHistoryUpdatedListener();
+    };
   }, []);
+
+  const t = useCallback((key: Parameters<typeof translate>[1], params?: Record<string, string | number>) =>
+    translate(settings.locale, key, params), [settings.locale]);
 
   const refreshHistory = useCallback(async () => {
     if (!window.electronAPI) return;
@@ -197,17 +233,17 @@ export function useConversion() {
       files[index]?.format === format ? setting : { ...setting, targetFormat: format }
     ));
     const notices: string[] = [];
-    if (changed > 0) notices.push(`已把 ${changed} 个文件设为 ${FORMAT_NAMES[format]}`);
-    if (skipped > 0) notices.push(`${skipped} 个文件本身就是 ${FORMAT_NAMES[format]}，已跳过`);
-    alert(notices.join('\n') || '没有需要修改的文件');
-  }, [files]);
+    if (changed > 0) notices.push(t('noticeBulkChanged', { count: changed, format: FORMAT_NAMES[format] }));
+    if (skipped > 0) notices.push(t('noticeBulkSkipped', { count: skipped, format: FORMAT_NAMES[format] }));
+    alert(notices.join('\n') || t('bulkSkipHint'));
+  }, [files, t]);
 
   const finish = useCallback((results: BatchResultItem[]) => {
     const hasCancelled = results.some(item => item.status === 'cancelled');
     setProgress({
       status: 'completed',
       progress: 100,
-      message: hasCancelled ? '已取消部分转换' : '转换完成'
+      message: hasCancelled ? t('batchStopped') : t('successDone')
     });
     setBatchResults(results);
     const allSuccess = results.every(item => item.success);
@@ -217,19 +253,19 @@ export function useConversion() {
     } else {
       setState('batch-completed');
     }
-  }, []);
+  }, [t]);
 
   /** 同名冲突时询问用户，确认后用 allowOverwrite 重试 */
   const convertWithConfirm = useCallback(async (filePath: string, fileOptions: ConversionOptions) => {
     let converted = await window.electronAPI!.convertFile(filePath, fileOptions);
     if (converted.code === 'OVERWRITE_CONFIRM_REQUIRED') {
-      const confirmed = window.confirm(`已存在同名文件，是否覆盖？\n\n${converted.candidatePath || ''}`);
+      const confirmed = window.confirm(`${t('dialogConfirmOverwrite')}\n\n${converted.candidatePath || ''}`);
       if (confirmed) {
         converted = await window.electronAPI!.convertFile(filePath, { ...fileOptions, allowOverwrite: true });
       }
     }
     return converted;
-  }, []);
+  }, [t]);
 
   /** 向用户询问密码；密码仅通过 Promise 在内存中传递 */
   const requestPassword = useCallback((fileName: string, error?: string) => new Promise<string | null>((resolve) => {
@@ -253,6 +289,47 @@ export function useConversion() {
     setPasswordRequest(null);
     request?.resolve(null);
   }, []);
+
+  /** 请求用户对比 AI 结果；只有点击「应用修改」才写回文件 */
+  const requestAiDiff = useCallback((before: string, after: string, outputPath: string) =>
+    new Promise<boolean>((resolve) => {
+      const previous = aiDiffRequestRef.current;
+      if (previous) previous.resolve(false);
+      const request: AiDiffRequest = { before, after, outputPath, resolve };
+      aiDiffRequestRef.current = request;
+      setAiDiffRequest(request);
+    }), []);
+
+  const handleAiDiffApply = useCallback(() => {
+    const request = aiDiffRequestRef.current;
+    aiDiffRequestRef.current = null;
+    setAiDiffRequest(null);
+    request?.resolve(true);
+  }, []);
+
+  const handleAiDiffKeep = useCallback(() => {
+    const request = aiDiffRequestRef.current;
+    aiDiffRequestRef.current = null;
+    setAiDiffRequest(null);
+    request?.resolve(false);
+  }, []);
+
+  /** 可选 AI 后处理：默认关闭零请求；结果必须经 Diff 确认后才写回 */
+  const runAiPostProcess = useCallback(async (outputPath: string) => {
+    if (!window.electronAPI || !settings.aiConfig.enabled || settings.aiConfig.tasks.length === 0) return;
+    const ext = outputPath.slice(outputPath.lastIndexOf('.')).toLowerCase();
+    if (!AI_TEXT_EXTENSIONS.includes(ext)) return;
+    try {
+      const diff = await window.electronAPI.aiRunTask(outputPath, settings.aiConfig.tasks[0]);
+      if (!diff || diff.after === diff.before) return;
+      const accepted = await requestAiDiff(diff.before, diff.after, diff.outputPath);
+      if (accepted) {
+        await window.electronAPI.aiApplyResult(diff.outputPath, diff.after);
+      }
+    } catch (error) {
+      console.error('AI 后处理失败:', error);
+    }
+  }, [settings.aiConfig, requestAiDiff]);
 
   /** 并发执行队列（默认 2），逐项更新状态；取消后未开始项标记为已取消 */
   const runQueue = useCallback(async (
@@ -285,7 +362,7 @@ export function useConversion() {
         setProgress({
           status: 'converting',
           progress: Math.round((completedCount / results.length) * 100),
-          message: `正在转换 ${index + 1}/${results.length}: ${context.file.name}`
+          message: `${t('statusConverting')} ${index + 1}/${results.length}: ${context.file.name}`
         });
 
         const startedAt = Date.now();
@@ -299,7 +376,8 @@ export function useConversion() {
               conflictStrategy: settings.conflictStrategy,
               pageSize: settings.pageSize,
               margins: settings.margins,
-              pdfTheme: settings.pdfTheme
+              pdfTheme: settings.pdfTheme,
+              pageOrientation: settings.defaultOrientation
             };
             converted = await convertWithConfirm(context.file.path, options);
 
@@ -321,15 +399,15 @@ export function useConversion() {
                   ...results[index],
                   status: 'cancelled',
                   success: false,
-                  error: '已取消输入密码'
+                  error: t('cancelPassword')
                 };
               }
             }
           } else {
             if (!context.raw) {
-              throw new Error('浏览器端无法读取此文件，请在桌面应用中重试');
+              throw new Error(t('errBrowserPreview'));
             }
-            const output = await convertFileInBrowser(context.raw, context.targetFormat);
+            const output = await convertFileInBrowser(context.raw, context.targetFormat, settings.locale);
             const fileName = `${context.file.name.replace(/\.[^/.]+$/, '')}.${output.extension}`;
             const downloadUrl = URL.createObjectURL(output.blob);
             const link = document.createElement('a');
@@ -352,13 +430,16 @@ export function useConversion() {
               error: converted.error,
               duration: Date.now() - startedAt
             };
+            if (converted.success && converted.outputPath) {
+              await runAiPostProcess(converted.outputPath);
+            }
           }
         } catch (error) {
           results[index] = {
             ...results[index],
             status: 'error',
             success: false,
-            error: error instanceof Error ? error.message : '转换失败',
+            error: error instanceof Error ? error.message : t('statusError'),
             duration: Date.now() - startedAt
           };
         }
@@ -367,7 +448,7 @@ export function useConversion() {
         setProgress({
           status: 'converting',
           progress: Math.round((completedCount / results.length) * 100),
-          message: `已完成 ${completedCount}/${results.length}`
+          message: `${t('successDone')} ${completedCount}/${results.length}`
         });
         publish();
       }
@@ -410,7 +491,7 @@ export function useConversion() {
     }
 
     finish(finalResults);
-  }, [resolveOutputDir, settings, convertWithConfirm, requestPassword, refreshHistory, finish]);
+  }, [resolveOutputDir, settings, convertWithConfirm, requestPassword, runAiPostProcess, refreshHistory, finish, t]);
 
   const handleConvert = useCallback(async () => {
     if (files.length === 0) return;
@@ -435,7 +516,7 @@ export function useConversion() {
     setResult(null);
     setBatchResults([]);
     setQueue(items);
-    setProgress({ status: 'reading', progress: 0, message: '准备开始...' });
+    setProgress({ status: 'reading', progress: 0, message: t('statusPending') });
     await runQueue(items, contexts);
   }, [files, rawFiles, fileSettings, targetFormat, runQueue, updateSettings]);
 
@@ -443,7 +524,7 @@ export function useConversion() {
     if (!cancelRef.current) {
       cancelRef.current = true;
       handlePasswordCancel();
-      setProgress({ status: 'error', progress: 0, message: '正在停止，请稍候…' });
+      setProgress({ status: 'error', progress: 0, message: t('statusCancelled') });
     }
   }, [handlePasswordCancel]);
 
@@ -472,14 +553,14 @@ export function useConversion() {
 
     setState('converting');
     setQueue(prev => prev.map(item => item.status === 'error' ? { ...item, status: 'pending' } : item));
-    setProgress({ status: 'reading', progress: 0, message: '准备重试...' });
+    setProgress({ status: 'reading', progress: 0, message: t('retryFailed') });
     await runQueue(retryItems, retryContexts, queue);
   }, [queue, files, rawFiles, fileSettings, runQueue]);
 
   const handleOpenFile = useCallback((outputPath?: string) => {
     const target = outputPath || result?.outputPath;
     if (!target) {
-      alert('文件已由浏览器下载，请在下载记录中查看。');
+      alert(t('browserDownloadHint'));
       return;
     }
     if (window.electronAPI) window.electronAPI.openFile(target);
@@ -488,7 +569,7 @@ export function useConversion() {
   const handleOpenFolder = useCallback((outputPath?: string) => {
     const target = outputPath || result?.outputPath;
     if (!target) {
-      alert('文件已由浏览器下载，请在下载记录中查看。');
+      alert(t('browserDownloadHint'));
       return;
     }
     if (window.electronAPI) window.electronAPI.showItemInFolder(target);
@@ -526,10 +607,10 @@ export function useConversion() {
       setState('converting');
       setResult(null);
       setQueue([item]);
-      setProgress({ status: 'reading', progress: 0, message: '准备重新转换...' });
+      setProgress({ status: 'reading', progress: 0, message: t('historyRetransform') });
       await runQueue([item], [context]);
     } catch (err) {
-      alert(err instanceof Error ? err.message : '找不到原文件，无法重新转换');
+      alert(err instanceof Error ? err.message : t('errNotFound'));
     }
   }, [runQueue]);
 
@@ -544,6 +625,82 @@ export function useConversion() {
     setFileSettings([]);
   }, []);
 
+  const refreshPresets = useCallback(async () => {
+    if (!window.electronAPI) return;
+    try {
+      setPresets(await window.electronAPI.getPresets());
+    } catch (err) {
+      console.error('刷新预设失败:', err);
+    }
+  }, []);
+
+  const handleApplyPreset = useCallback((preset: ConversionPreset) => {
+    updateSettings({
+      lastTargetFormat: preset.targetFormat,
+      ...Object.fromEntries(
+        Object.entries(preset.options).filter(([key]) => key in DEFAULT_SETTINGS)
+      )
+    });
+    setFileSettings(prev => prev.map(setting => ({ ...setting, targetFormat: preset.targetFormat })));
+  }, [updateSettings]);
+
+  const handleSavePreset = useCallback(async (name: string) => {
+    if (!window.electronAPI) return;
+    try {
+      await window.electronAPI.savePreset({
+        name,
+        targetFormat: targetFormat,
+        options: {
+          pageSize: settings.pageSize,
+          pageOrientation: settings.defaultOrientation,
+          margins: settings.margins,
+          pdfTheme: settings.pdfTheme,
+          conflictStrategy: settings.conflictStrategy,
+          imageExportMode: settings.imageExportMode
+        }
+      });
+      await refreshPresets();
+      alert(t('presetSaved'));
+    } catch (err) {
+      alert(err instanceof Error ? err.message : t('statusError'));
+    }
+  }, [targetFormat, settings, refreshPresets, t]);
+
+  const handleRenamePreset = useCallback(async (id: string, name: string) => {
+    if (!window.electronAPI) return;
+    try {
+      await window.electronAPI.renamePreset(id, name);
+      await refreshPresets();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : t('statusError'));
+    }
+  }, [refreshPresets, t]);
+
+  const handleDeletePreset = useCallback(async (id: string) => {
+    if (!window.electronAPI) return;
+    try {
+      await window.electronAPI.deletePreset(id);
+      await refreshPresets();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : t('statusError'));
+    }
+  }, [refreshPresets, t]);
+
+  const handleExportPresets = useCallback(async () => {
+    if (!window.electronAPI) return;
+    await window.electronAPI.exportPresets();
+  }, []);
+
+  const handleImportPresets = useCallback(async () => {
+    if (!window.electronAPI) return;
+    const imported = await window.electronAPI.importPresets();
+    if (!imported) return;
+    await refreshPresets();
+    const notices = [t('presetImported', { count: imported.imported.length })];
+    if (imported.invalid > 0) notices.push(t('presetInvalid', { count: imported.invalid }));
+    alert(notices.join('\n'));
+  }, [refreshPresets, t]);
+
   return {
     state,
     files,
@@ -556,7 +713,12 @@ export function useConversion() {
     queue,
     batchResults,
     passwordRequest,
+    aiDiffRequest,
+    handleAiDiffApply,
+    handleAiDiffKeep,
     historyEntries,
+    outputFormats,
+    presets,
     hiddenInputRef,
     handleFilesSelected,
     handleAddMore,
@@ -576,6 +738,12 @@ export function useConversion() {
     handleOpenFile,
     handleOpenFolder,
     handleReset,
+    handleApplyPreset,
+    handleSavePreset,
+    handleRenamePreset,
+    handleDeletePreset,
+    handleExportPresets,
+    handleImportPresets,
     STATUS_LABEL
   };
 }

@@ -1,24 +1,31 @@
 # 文件转换助手
 
-一款跨平台桌面应用，支持 PDF、DOCX、Markdown、HTML、TXT 等常见文档格式之间的相互转换。完全离线运行，无需网络。旧版二进制 `.doc` 暂不支持，请先另存为 `.docx`。
+一款跨平台桌面应用，支持 PDF、DOCX、Markdown、HTML、TXT、Excel（.xlsx/.csv）、PPT（.pptx）、EPUB 等常见文档格式之间的相互转换。核心转换 100% 离线运行、无外部系统依赖；可选 AI 辅助排版默认关闭，关闭时零网络请求。旧版二进制 `.doc` 暂不支持，请先另存为 `.docx`。
 
 ## 功能特性
 
-- **格式互转**：PDF / DOCX / Markdown / HTML / TXT 任意格式之间相互转换
-- **批量转换**：支持同时选择多个文件进行批量转换，单个文件失败不影响其他文件
-- **逐文件配置**：每个文件可独立选择目标格式和保存路径
-- **扫描件 PDF 支持**：自动识别扫描件 PDF，以图片方式嵌入目标文档
-- **乱码自动修复**：检测 PDF 字体编码问题，自动回退为图片模式
-- **拖拽导入**：支持拖拽文件到窗口快速添加
-- **文件夹选择**：支持自定义默认保存路径，也可为每个文件单独指定
-- **完全离线**：所有转换引擎内嵌，无需网络连接
+- **格式互转**：基于策略注册表与动态能力表，源格式自动过滤自身并标注推荐目标格式
+- **批量转换**：支持同时选择多个文件，默认并发 2，逐项显示实时状态，支持中途取消与失败项一键重试
+- **逐文件配置**：每个文件可独立选择目标格式和保存路径，一键统一目标格式
+- **拖拽与文件夹扫描**：拖入文件或整个文件夹，递归扫描受支持格式（过滤不支持文件、上限 500）
+- **扫描件 PDF 支持**：自动识别扫描件 PDF，以图片方式嵌入目标文档；加密 PDF 支持密码弹窗重试（密码不持久化）
+- **乱码自动修复**：`chardet` + `iconv-lite` 自动检测 GBK/GB18030，修复中文文本与 CSV 乱码
+- **排版与主题**：页面大小、方向（宽表格推荐横向）、页边距、三套内置 PDF 主题（简洁文档 / 学术论文 / 深色代码）
+- **预览与对比**：单页只读预览（PDF 前 5 页 / HTML 沙箱 / DOCX / MD / TXT / 表格），以及左右分屏拖拽「前后对比」
+- **预设与多语言**：4 套内置预设 + 自定义预设 JSON 导入导出；简体中文 / 繁體中文 / English / 日本語，首次启动按系统语言自动匹配
+- **配置迁移**：`schemaVersion: 2` 平滑迁移 v1.x，迁移前自动备份 `settings.v1.bak.json` / `history.v1.bak.json`
+- **可选 AI 辅助排版**：默认关闭、零请求；兼容 OpenAI Chat Completions（含本地 Ollama / LM Studio），API Key 经 `safeStorage` 加密，支持 `fix-ocr` / `structure-md` / `repair-table` / `summarize`，输出必须经 Diff 对比点击「应用修改」后才写入，绝不静默改写
+- **热文件夹自动转换**：规则启停、禁止输入/输出目录相同或互相嵌套、忽略临时/隐藏文件、800ms 两次 `stat` 稳定检测、指纹去重、系统通知与历史记录
+- **快捷键**：`Ctrl/Cmd + O` 添加文件，`Ctrl/Cmd + Enter` 开始转换，`Esc` 关闭弹窗
+- **完全离线**：核心转换引擎内嵌，无需网络连接
 - **跨平台**：支持 macOS 和 Windows
 
 ## 安装
 
 ```bash
-# 安装依赖
 npm install
+# 若 Electron 二进制下载缓慢，可使用镜像：
+# ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ npm install
 ```
 
 ## 开发
@@ -26,43 +33,64 @@ npm install
 ```bash
 # 启动开发服务器（同时启动 Electron 主进程和前端热更新）
 npm run dev
+
+# 类型检查 / 构建 / 测试
+npm run typecheck
+npm run build
+npm test -- --runInBand
 ```
 
 ## 构建
 
 ```bash
-# 构建 macOS 安装包（dmg + zip）
-npm run electron:build:mac
-
-# 构建 Windows 安装包（nsis + zip）
-npm run electron:build:win
-
-# 构建所有平台
-npm run electron:build
+npm run electron:build:mac   # macOS 安装包（dmg + zip）
+npm run electron:build:win   # Windows 安装包（nsis + zip）
+npm run electron:build       # 所有平台
 ```
 
 构建产物输出到 `release/` 目录。
 
 ## 支持的转换
 
-| 源格式 | 目标格式 | 说明 |
-|--------|----------|------|
-| PDF | DOCX/MD/HTML/TXT | 文本提取；扫描件自动渲染为图片嵌入 |
-| DOCX | PDF/MD/HTML/TXT | 通过 mammoth.js 解析，保留格式结构 |
-| Markdown | PDF/DOCX/HTML/TXT | 使用 markdown-it 解析，支持标题/列表/代码块/粗体/斜体 |
-| HTML | PDF/DOCX/MD/TXT | 使用 turndown 转 Markdown，docx 包生成 Word |
-| TXT | PDF/DOCX/MD/HTML | 智能识别段落结构 |
+真实能力由主进程策略注册表动态生成（`get-capabilities` IPC），前端下拉框据此过滤源格式自身。
+
+| 源格式 | 可输出目标格式 | 说明 |
+|--------|----------------|------|
+| PDF | DOCX / MD / HTML / TXT / CSV / XLSX / EPUB | 文本版面恢复；扫描件自动渲染为图片嵌入；支持密码与页码范围 |
+| DOCX | PDF / MD / HTML / TXT / CSV / XLSX / EPUB | 按目标格式按需读取，保留标题/列表/表格结构 |
+| Markdown | PDF / DOCX / HTML / TXT / CSV / XLSX / EPUB | `markdown-it` 解析，支持表格提取，安全清洗 |
+| HTML | PDF / DOCX / MD / TXT / CSV / XLSX / EPUB | `turndown` 转 Markdown，移除危险脚本与协议 |
+| TXT | PDF / DOCX / MD / HTML / CSV / XLSX / EPUB | 编码自动检测，智能识别段落结构 |
+| XLSX | PDF / DOCX / MD / HTML / TXT / CSV | 多 Sheet 分节，DOCX 原生表格，宽表格推荐横向 PDF |
+| CSV | PDF / DOCX / MD / HTML / TXT / XLSX | 编码检测防 GBK 乱码，自动识别分隔符 |
+| PPTX | PDF / DOCX / MD / HTML / TXT | 按 `presentation.xml` + `.rels` 顺序提取标题、正文、表格与演讲者备注 |
+| EPUB | PDF / DOCX / MD / HTML / TXT | 按 `spine` 顺序读取并清洗章节，内联相对图片 |
+
+> 说明：
+> - 生成 EPUB 时严格遵循 EPUB3 最小合法结构：`mimetype` 为首条目且无压缩 `STORE`，含 `container.xml`、`content.opf`、`nav.xhtml` 与分章 XHTML。
+> - PPTX / Excel 转换只提取文字、表格、备注与结构，不还原复杂动画、精确图形排版或公式计算（Out of Scope）。
+
+## 使用说明
+
+1. **添加文件**：拖入文件或文件夹，或点击「选择文件」，一次最多 500 个。
+2. **设置转换**：每个文件可单独选目标格式；也可用「全部转为」一键统一。展开「转换设置」可配置保存位置、冲突策略、页面大小/方向/页边距、PDF 主题、界面语言与转换预设。
+3. **开始转换**：点击「开始转换」或按 `Ctrl/Cmd + Enter`。
+4. **预览与对比**：结果页或历史记录中点「预览」，可提供源文件时点击「前后对比」左右分屏拖拽查看。
+5. **可选 AI**：默认完全关闭。启用后填入 OpenAI 兼容服务地址与模型（本地 Ollama 可留空 API Key），勾选允许的任务，点击「测试连接」验证；转换后 AI 结果仅在 Diff 弹窗点击「应用修改」时写回。
+6. **热文件夹**：添加规则选择监听与输出目录、绑定预设，点击「应用规则」启动；输入/输出目录不可相同或互相嵌套。退出应用时自动释放全部监听。
 
 ## 技术栈
 
-- **Electron** - 桌面应用框架
+- **Electron 28** - 桌面应用框架（隐藏 `BrowserWindow` + `printToPDF` 输出真 PDF；`safeStorage` 加密密钥）
 - **React 18** + **TypeScript** - 前端
-- **Vite** - 构建工具
+- **Vite 5** - 构建工具
 - **pdfjs-dist** - PDF 解析
-- **mammoth.js** - DOCX 解析
-- **markdown-it** - Markdown 解析
-- **turndown** - HTML 转 Markdown
+- **mammoth** - DOCX 解析
+- **markdown-it** / **turndown** - Markdown 解析与 HTML 转 Markdown
 - **docx** - DOCX 生成
+- **xlsx** (SheetJS) - `.xlsx` / `.csv` 读写
+- **jszip** + **fast-xml-parser** - `.pptx` / `.epub` 解包与轻量 XML 解析
+- **chardet** + **iconv-lite** - 编码检测与 GBK/GB18030 解码
 - **@napi-rs/canvas** - Node.js 端 PDF 页面渲染（扫描件处理）
 
 ## 项目结构
@@ -70,15 +98,38 @@ npm run electron:build
 ```
 file-convert-desk/
 ├── src/
-│   ├── main/              # Electron 主进程
+│   ├── main/              # Electron 主进程（IPC、PDF 渲染、设置/历史/预设、AI、热文件夹）
 │   ├── renderer/          # React 前端
 │   │   ├── components/    # UI 组件
-│   │   └── public/        # 静态资源（pdf.worker.min.js）
-│   ├── converter/         # 文件转换引擎（Electron 端）
-│   └── types/             # TypeScript 类型定义
+│   │   ├── hooks/         # 转换队列与状态管理
+│   │   └── utils/         # 浏览器端转换与格式工具
+│   ├── converter/         # 转换引擎（策略注册表 + 各格式适配器 + 安全清洗）
+│   ├── i18n/              # 四语言包与 I18nProvider
+│   ├── types/             # TypeScript 类型定义
+│   └── renderer/public/   # 静态资源（pdf.worker.min.js）
+├── tests/                 # Jest 单元测试
 ├── release/               # 构建产物
 └── package.json
 ```
+
+## 打包体积审计
+
+核心依赖磁盘占用（`node_modules`，Electron 28 与 pdfjs-dist 为大头；新格式依赖按需动态 `import()`）：
+
+| 依赖 | 版本 | 磁盘体积 | 用途 |
+|------|------|----------|------|
+| electron | ^28.1.0 | ~254 MB | 运行时（开发依赖，不打入 asar 业务代码） |
+| pdfjs-dist | ^4.0.379 | ~71.8 MB | PDF 解析（含 worker 与 cMaps） |
+| xlsx | ^0.18.5 | ~7.15 MB | XLSX/CSV 读写（v2.0 新增，按需加载） |
+| react-dom | ^18.2.0 | ~4.30 MB | 前端 |
+| docx | ^8.2.3 | ~2.91 MB | DOCX 生成 |
+| mammoth | ^1.6.0 | ~1.87 MB | DOCX 解析 |
+| markdown-it | ^14.0.0 | ~1.64 MB | Markdown 解析 |
+| jszip | ^3.10.2 | ~0.79 MB | PPTX/EPUB 解包（v2.0 复用） |
+| iconv-lite | ^0.6.3 | ~0.33 MB | GBK/GB18030 解码 |
+| fast-xml-parser | ^4.5.7 | ~0.19 MB | PPTX/EPUB XML 解析（v2.0 复用） |
+
+前端产物（Vite 构建）：5 个 chunk，JS 合计约 1.64 MB（gzip 约 519 KB），CSS 约 4.55 KB。v2.0 新增的 `xlsx`、`jszip`、`fast-xml-parser` 均为纯 JS 离线依赖，其中 `xlsx` 仅在处理表格格式时动态加载；未引入 `tesseract.js`、`sqlite`、`electron-updater` 等范围外依赖。
 
 ## 许可证
 

@@ -1,22 +1,25 @@
 import React from 'react';
 import { ConversionProgress as Progress } from '../../types';
+import { useTranslation } from '../../i18n/I18nProvider';
+import type { TranslationKey } from '../../i18n';
 
 interface ConversionProgressProps {
   progress: Progress;
 }
 
-const statusMessages: Record<string, string> = {
-  reading: '正在读取文件...',
-  converting: '正在转换...',
-  writing: '正在保存文件...',
-  completed: '转换完成',
-  error: '转换失败'
+const statusKeys: Record<string, TranslationKey> = {
+  reading: 'statusPending',
+  converting: 'statusConverting',
+  writing: 'statusConverting',
+  completed: 'successDone',
+  error: 'statusError'
 };
 
 const ConversionProgress: React.FC<ConversionProgressProps> = ({ progress }) => {
+  const { t } = useTranslation();
   return (
     <div className="card">
-      <h3 style={{ marginBottom: '20px' }}>正在转换</h3>
+      <h3 style={{ marginBottom: '20px' }}>{t('statusConverting')}</h3>
 
       <div className="progress-container">
         <div className="progress-bar">
@@ -26,7 +29,7 @@ const ConversionProgress: React.FC<ConversionProgressProps> = ({ progress }) => 
           />
         </div>
         <div className="progress-text">
-          {progress.message || statusMessages[progress.status] || '处理中...'}
+          {progress.message || (statusKeys[progress.status] ? t(statusKeys[progress.status]) : t('statusConverting'))}
         </div>
       </div>
 

@@ -5,5 +5,5 @@
     "outDir": "./dist",
     "rootDir": "./src"
   },
-  "include": ["src/main/**/*", "src/converter/**/*", "src/types/**/*"]
+  "include": ["src/main/**/*", "src/converter/**/*", "src/types/**/*", "src/i18n/index.ts", "src/i18n/zh-CN.ts", "src/i18n/zh-TW.ts", "src/i18n/en-US.ts", "src/i18n/ja-JP.ts"]
 }
