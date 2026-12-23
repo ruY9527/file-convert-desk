@@ -31,7 +31,8 @@ describe('v2.6 阶段 1：减法清理与真实 Bug 修复', () => {
 
   test('版本号来自 package.json（主进程 IPC + Vite 构建常量），无硬编码 v2.4.0', () => {
     const pkg = JSON.parse(read('package.json'));
-    expect(pkg.version).toBe('2.6.0');
+    expect(pkg.version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(Number(pkg.version.split('.')[1])).toBeGreaterThanOrEqual(6);
     expect(read('vite.config.ts')).toContain('__APP_VERSION__');
     expect(read('src/main/index.ts')).toContain("ipcMain.handle('get-app-version'");
     expect(read('src/main/preload.ts')).toContain('getAppVersion');

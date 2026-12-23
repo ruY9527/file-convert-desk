@@ -43,6 +43,17 @@ interface ElectronAPI {
   editRead(filePath: string): Promise<{ content: string; truncated: boolean }>;
   editSave(filePath: string, content: string): Promise<void>;
   editExport(sourcePath: string, content: string, targetFormat: 'pdf' | 'docx' | 'html', outputPath: string): Promise<ConversionResult>;
+  docStatsAnalyze(filePaths: string[]): Promise<import('../converter/doc-stats').DocStatsSummary>;
+  docStatsExport(filePaths: string[], format: 'csv' | 'md', outputPath: string): Promise<string>;
+  docSplit(filePath: string, outputDir: string, mode: import('../converter/doc-split-merge').DocSplitMode): Promise<string[]>;
+  docMerge(filePaths: string[], outputPath: string, options: import('../converter/doc-split-merge').MergeOptions): Promise<string>;
+  docExtractText(filePath: string): Promise<import('../converter/doc-text').ExtractedDocText>;
+  docDiff(leftPath: string, rightPath: string, options: import('../converter/doc-diff').DiffOptions): Promise<import('../converter/doc-diff').DocDiffResult>;
+  docDiffExport(result: import('../converter/doc-diff').DocDiffResult, leftName: string, rightName: string, format: 'html' | 'pdf', outputPath: string): Promise<string>;
+  ocrLanguagesList(): Promise<{ code: string; size: number }[]>;
+  ocrLanguageImport(): Promise<string | undefined>;
+  ocrLanguageDelete(code: string): Promise<void>;
+  ocrRun(imagePath: string, options?: import('../converter/ocr-service').OcrRunOptions): Promise<{ result: import('../converter/ocr-service').OcrResult; outputPath: string }>;
   pdfAnnotate(inputPath: string, outputPath: string, annotations: PdfAnnotation[]): Promise<string>;
   pdfPageCount(inputPath: string): Promise<number>;
   signatureList(): Promise<SignatureItem[]>;

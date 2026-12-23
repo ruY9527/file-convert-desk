@@ -1,11 +1,11 @@
 import React from 'react';
 import { useTranslation } from '../../i18n/I18nProvider';
 import {
-  Convert, Toolbox, History, Zap, Settings, Sun, Moon, Help, PanelLeft
+  Convert, Toolbox, DocTools, History, Zap, Settings, Sun, Moon, Help, PanelLeft
 } from './Icons';
 
-export type NavKey = 'convert' | 'pdf-toolbox' | 'history' | 'automation' | 'settings';
-export const NAV_ORDER: NavKey[] = ['convert', 'pdf-toolbox', 'history', 'automation', 'settings'];
+export type NavKey = 'convert' | 'pdf-toolbox' | 'doc-tools' | 'history' | 'automation' | 'settings';
+export const NAV_ORDER: NavKey[] = ['convert', 'pdf-toolbox', 'doc-tools', 'history', 'automation', 'settings'];
 
 interface SidebarProps {
   activeNav: NavKey;
@@ -22,11 +22,12 @@ interface SidebarProps {
 
 const NAV_ITEMS: {
   key: NavKey;
-  labelKey: 'tabConvert' | 'tabPdfToolbox' | 'tabHistory' | 'navAutomation' | 'navSettings';
+  labelKey: 'tabConvert' | 'tabPdfToolbox' | 'navDocTools' | 'tabHistory' | 'navAutomation' | 'navSettings';
   Icon: React.FC<{ size?: number }>;
 }[] = [
   { key: 'convert', labelKey: 'tabConvert', Icon: Convert },
   { key: 'pdf-toolbox', labelKey: 'tabPdfToolbox', Icon: Toolbox },
+  { key: 'doc-tools', labelKey: 'navDocTools', Icon: DocTools },
   { key: 'history', labelKey: 'tabHistory', Icon: History },
   { key: 'automation', labelKey: 'navAutomation', Icon: Zap },
   { key: 'settings', labelKey: 'navSettings', Icon: Settings }

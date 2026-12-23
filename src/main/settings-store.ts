@@ -133,6 +133,7 @@ export function normalizeSettings(raw: unknown): AppSettings {
     watchFolders: normalizeWatchFolders(source.watchFolders),
     homeQuickPanelCollapsed: source.homeQuickPanelCollapsed === true,
     sidebarCollapsed: source.sidebarCollapsed === true,
+    lastSeenVersion: typeof source.lastSeenVersion === 'string' ? source.lastSeenVersion.slice(0, 40) : undefined,
     postProcessHook: normalizeHookConfig(source.postProcessHook),
     windowBounds: validBounds
   };

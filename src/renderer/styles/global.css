@@ -1528,3 +1528,357 @@ textarea {
     gap: 8px;
   }
 }
+
+/* ========== v2.7 文档工具：字数统计 / 长文拆合 / 文档对比 ========== */
+.doc-tools-card {
+  padding: 20px 24px;
+}
+.doc-tools-head {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.doc-tools-intro {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.doc-tools-actions,
+.doc-tools-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.doc-tools-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.doc-tools-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.doc-tools-label,
+.doc-tools-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.doc-tools-path {
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 640px;
+}
+.segment-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.doc-tools-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 140px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.doc-stats-banner {
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--color-primary-bg);
+  color: var(--color-primary);
+  font-size: 13px;
+  font-weight: 500;
+  margin: 14px 0;
+}
+.doc-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+}
+.doc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.doc-table th,
+.doc-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+  white-space: nowrap;
+}
+.doc-table th {
+  background: var(--bg-muted);
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.doc-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.doc-table tfoot td {
+  font-weight: 600;
+  background: var(--bg-muted);
+  border-bottom: none;
+}
+.doc-table-file {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.doc-table-note {
+  color: var(--color-warning);
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.doc-order-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+.doc-order-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.doc-order-list li:last-child {
+  border-bottom: none;
+}
+.doc-order-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--color-primary-bg);
+  color: var(--color-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.doc-order-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doc-checks {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+.doc-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+/* ========== v2.7 阶段 2：文档差异对比视图 ========== */
+.doc-diff-slots {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.doc-diff-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--bg-muted);
+}
+.doc-diff-options {
+  margin: 12px 0;
+}
+.doc-diff-warning {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 8px;
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+  font-size: 13px;
+}
+.doc-diff-viewport {
+  margin-top: 14px;
+  max-height: 520px;
+  overflow: auto;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  scrollbar-gutter: stable;
+}
+.doc-diff-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-family: Menlo, Monaco, 'Courier New', monospace;
+}
+.doc-diff-table th,
+.doc-diff-table td {
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+  vertical-align: top;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+.doc-diff-table th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-muted);
+  color: var(--text-secondary);
+  z-index: 1;
+}
+.doc-diff-table td.ln,
+.doc-diff-table th.ln {
+  width: 42px;
+  text-align: right;
+  color: var(--text-muted);
+  background: var(--bg-muted);
+  user-select: none;
+}
+.doc-diff-table td.mark,
+.doc-diff-table th.mark {
+  width: 18px;
+  text-align: center;
+  user-select: none;
+}
+.doc-diff-table .diff-row-added,
+.doc-diff-table .diff-row-added td:not(.ln) {
+  background: var(--diff-add-bg, rgba(34, 197, 94, 0.14));
+}
+.doc-diff-table .diff-row-removed,
+.doc-diff-table .diff-row-removed td:not(.ln) {
+  background: var(--diff-del-bg, rgba(239, 68, 68, 0.14));
+}
+.doc-diff-table .diff-row-modified,
+.doc-diff-table .diff-row-modified td:not(.ln) {
+  background: var(--diff-mod-bg, rgba(245, 158, 11, 0.14));
+}
+.doc-diff-table .diff-row-current,
+.doc-diff-table .diff-row-current td:not(.ln) {
+  outline: 1px solid var(--color-primary);
+  outline-offset: -1px;
+}
+.diff-word-add {
+  background: rgba(34, 197, 94, 0.38);
+  border-radius: 2px;
+}
+.diff-word-del {
+  background: rgba(239, 68, 68, 0.38);
+  text-decoration: line-through;
+  border-radius: 2px;
+}
+@media (max-width: 760px) {
+  .doc-diff-slots {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ========== v2.7 阶段 3：OCR 低置信度校对 ========== */
+.ocr-proofread-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  background: var(--color-warning-bg);
+  border: 1px solid var(--color-warning-border);
+  color: var(--color-warning);
+  font-size: 12px;
+}
+.ocr-proofread-banner span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ocr-lang-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--color-primary-bg);
+  color: var(--color-primary);
+  font-size: 12px;
+}
+.ocr-result-text {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  font-family: Menlo, Monaco, 'Courier New', monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 360px;
+  overflow: auto;
+}
+:root {
+  --ocr-low-bg: rgba(245, 158, 11, 0.28);
+}
+
+/* ========== v2.7 阶段 4：What's New 与帮助弹窗更新日志入口 ========== */
+.whats-new-modal {
+  width: 640px;
+  maxWidth: 94vw;
+}
+.whats-new-modal .modal-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.whats-new-section + .whats-new-section {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+.whats-new-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+.whats-new-list {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-primary);
+  line-height: 1.6;
+}
+.help-whats-new {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}

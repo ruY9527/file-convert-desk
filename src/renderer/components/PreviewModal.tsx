@@ -13,6 +13,8 @@ interface PreviewModalProps {
   fileName: string;
   /** 转换前源文件路径；提供后可切换左右分屏前后对比 */
   comparePath?: string;
+  /** v2.7 OCR 低置信度行号（1-based），进入编辑态后高亮并提供「下一处待校对」 */
+  proofreadLowConfidenceLines?: number[];
   onClose: () => void;
 }
 
@@ -41,7 +43,7 @@ function formatSnippet(action: FormatAction, selected: string): { text: string; 
   }
 }
 
-const PreviewModal: React.FC<PreviewModalProps> = ({ filePath, fileName, comparePath, onClose }) => {
+const PreviewModal: React.FC<PreviewModalProps> = ({ filePath, fileName, comparePath, proofreadLowConfidenceLines, onClose }) => {
   const { t } = useTranslation();
   const { toast } = useToast();
   const { confirm } = useDialogs();
@@ -55,6 +57,8 @@ const PreviewModal: React.FC<PreviewModalProps> = ({ filePath, fileName, compare
   const [savedDraft, setSavedDraft] = useState('');
   const [editLoading, setEditLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [proofreadIndex, setProofreadIndex] = useState(0);
+  const lowLines = useMemo(() => (proofreadLowConfidenceLines || []).filter(n => n > 0), [proofreadLowConfidenceLines]);
   const dialogRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   useModalA11y(dialogRef, onClose);
@@ -96,6 +100,19 @@ const PreviewModal: React.FC<PreviewModalProps> = ({ filePath, fileName, compare
   const dirty = draft !== savedDraft;
   const isHtml = content?.kind === 'html';
 
+  /** 用多条线性渐变在编辑区逐行高亮 OCR 低置信度行，随文本框内容一起滚动 */
+  const proofreadHighlightStyle = useMemo<React.CSSProperties | undefined>(() => {
+    if (lowLines.length === 0) return undefined;
+    const lineHeight = 20.8; // 13px * 1.6
+    const unique = Array.from(new Set(lowLines)).sort((a, b) => a - b);
+    return {
+      backgroundImage: unique.map(() => 'linear-gradient(to bottom, var(--ocr-low-bg) 0px, var(--ocr-low-bg) 20.8px, transparent 20.8px)').join(', '),
+      backgroundPosition: unique.map(n => `0 ${(n - 1) * lineHeight}px`).join(', '),
+      backgroundRepeat: 'no-repeat',
+      backgroundAttachment: 'local'
+    };
+  }, [lowLines]);
+
   const enterEdit = async () => {
     if (!window.electronAPI) return;
     setEditLoading(true);
@@ -117,6 +134,25 @@ const PreviewModal: React.FC<PreviewModalProps> = ({ filePath, fileName, compare
       if (!ok) return;
     }
     setEditMode(false);
+  };
+
+  /** 定位到下一处低置信度行并选中该行，供人工校对 */
+  const jumpToNextLowConfidenceLine = () => {
+    const area = textareaRef.current;
+    if (!area || lowLines.length === 0) return;
+    const lineNo = lowLines[proofreadIndex % lowLines.length];
+    setProofreadIndex(prev => (prev + 1) % lowLines.length);
+    const text = area.value;
+    const lineStarts = [0];
+    for (let i = 0; i < text.length; i += 1) {
+      if (text[i] === '\n') lineStarts.push(i + 1);
+    }
+    const start = lineStarts[lineNo - 1] ?? 0;
+    const lineEnd = lineStarts[lineNo] !== undefined ? lineStarts[lineNo] - 1 : text.length;
+    area.focus();
+    area.setSelectionRange(start, Math.max(start, lineEnd));
+    const lineHeight = parseFloat(getComputedStyle(area).lineHeight) || 20;
+    area.scrollTop = Math.max(0, (lineNo - 4) * lineHeight);
   };
 
   /** 在光标处插入或包裹格式片段，并恢复选区 */
@@ -290,12 +326,21 @@ const PreviewModal: React.FC<PreviewModalProps> = ({ filePath, fileName, compare
               ))}
               {dirty && <span style={{ marginLeft: 'auto', fontSize: '12px', color: 'var(--color-warning)' }}>{t('editUnsavedHint')}</span>}
             </div>
+            {lowLines.length > 0 && (
+              <div className="ocr-proofread-banner">
+                <span>{t('ocrProofreadHint', { count: lowLines.length })}</span>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={jumpToNextLowConfidenceLine}>
+                  {t('ocrNextLowConf')}
+                </button>
+              </div>
+            )}
             <div className="editor-split">
               <textarea
                 ref={textareaRef}
                 className="textarea editor-textarea"
                 aria-label={t('editEditor')}
                 value={draft}
+                style={proofreadHighlightStyle}
                 spellCheck={false}
                 onChange={e => setDraft(e.target.value)}
                 onKeyDown={handleEditorKeyDown}

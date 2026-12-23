@@ -226,3 +226,65 @@ export const ArrowRight: React.FC<IconProps> = props => (
     <path d="M4 12h16M14 6l6 6-6 6" />
   </Svg>
 );
+
+/* ========== v2.7 文档工具 / 差异对比 / 拆合 / 校对图标 ========== */
+
+export const DocTools: React.FC<IconProps> = props => (
+  <Svg {...props}>
+    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Z" />
+    <path d="M14 2v6h6M8 13h8M8 17h5" />
+  </Svg>
+);
+
+export const Diff: React.FC<IconProps> = props => (
+  <Svg {...props}>
+    <path d="M12 3v18" />
+    <path d="M5 7h4M7 5v4M5 17h4" />
+    <path d="M15 7h4M15 15h4M15 19h4" />
+  </Svg>
+);
+
+export const Split: React.FC<IconProps> = props => (
+  <Svg {...props}>
+    <path d="M4 12h5M15 5h5v4M15 19h5v-4" />
+    <path d="M9 12 15 7M9 12l6 5" />
+  </Svg>
+);
+
+export const Hash: React.FC<IconProps> = props => (
+  <Svg {...props}>
+    <path d="M5 9h14M5 15h14M10 3 8 21M16 3l-2 18" />
+  </Svg>
+);
+
+export const Sparkles: React.FC<IconProps> = props => (
+  <Svg {...props}>
+    <path d="m12 3 1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3Z" />
+    <path d="M19 16l.7 1.6L21.5 18l-1.8.7L19 20.5l-.7-1.8-1.8-.7 1.8-.7L19 16Z" />
+  </Svg>
+);
+
+export const ChevronUp: React.FC<IconProps> = props => (
+  <Svg {...props}>
+    <path d="m6 15 6-6 6 6" />
+  </Svg>
+);
+
+export const ArrowUp: React.FC<IconProps> = props => (
+  <Svg {...props}>
+    <path d="M12 20V4M6 10l6-6 6 6" />
+  </Svg>
+);
+
+export const ArrowDown: React.FC<IconProps> = props => (
+  <Svg {...props}>
+    <path d="M12 4v16M6 14l6 6 6-6" />
+  </Svg>
+);
+
+export const Copy: React.FC<IconProps> = props => (
+  <Svg {...props}>
+    <rect x="9" y="9" width="12" height="12" rx="2" />
+    <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
+  </Svg>
+);

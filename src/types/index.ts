@@ -211,6 +211,8 @@ export interface AppSettings {
   sidebarCollapsed?: boolean;
   /** 可选后处理脚本钩子（默认关闭） */
   postProcessHook?: HookConfig;
+  /** 最近一次已展示 What's New 的版本号（v2.7 阶段 4） */
+  lastSeenVersion?: string;
   windowBounds?: { x: number; y: number; width: number; height: number };
 }
 

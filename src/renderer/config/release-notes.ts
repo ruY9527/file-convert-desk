@@ -1,0 +1,33 @@
+/** 用户视角的版本亮点摘要（静态离线配置，无网络请求） */
+export interface ReleaseNote {
+  version: string;
+  date: string;
+  highlights: string[];
+}
+
+export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: '2.7.0',
+    date: '2026-12-23',
+    highlights: [
+      '文档对比：任意两份 PDF / DOCX / MD / TXT / HTML 跨格式差异对比，行级 + 词级高亮，并排/统一视图与差异跳转，可导出 HTML / PDF 报告',
+      '长文拆合：按 H1/H2 标题、字数或段落数安全拆分（不破坏代码块），多文档按序合并并自动生成目录',
+      '批量字数统计：中英混排准确计数、预计阅读时长，支持导出带 BOM 的 CSV / Markdown 清单',
+      'OCR 低置信度校对：透传行级置信度，高亮低置信度行并支持「下一处待校对」快速跳转',
+      '文档工具统一收口至侧边栏单个入口，保持界面清爽'
+    ]
+  },
+  {
+    version: '2.6.0',
+    date: '2026-12-23',
+    highlights: [
+      '顶栏精简为 52px，控件高度阶梯统一，替换 Emoji 为线性矢量图标',
+      '全局拖拽、侧边栏折叠与队列角标，补齐 Ctrl/Cmd + 1~5 / , / B 快捷键',
+      '历史记录搜索筛选与设置页左右对齐行'
+    ]
+  }
+];
+
+export function getReleaseNote(version: string): ReleaseNote | undefined {
+  return RELEASE_NOTES.find(note => note.version === version);
+}

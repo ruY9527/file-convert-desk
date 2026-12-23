@@ -7,18 +7,19 @@ import { X } from './Icons';
 
 interface HelpModalProps {
   outputFormats: FileFormat[];
+  onOpenWhatsNew?: () => void;
   onClose: () => void;
 }
 
 /** v2.6 帮助弹窗：接入 useModalA11y 焦点陷阱，双列结构化快捷键表格 */
-const HelpModal: React.FC<HelpModalProps> = ({ outputFormats, onClose }) => {
+const HelpModal: React.FC<HelpModalProps> = ({ outputFormats, onOpenWhatsNew, onClose }) => {
   const { t } = useTranslation();
   const dialogRef = useRef<HTMLDivElement>(null);
   const handleClose = useCallback(() => onClose(), [onClose]);
   useModalA11y(dialogRef, handleClose);
 
   const rows: { keys: string; label: string }[] = [
-    { keys: 'Ctrl / ⌘ + 1 ~ 5', label: t('shortcutSwitchNav') },
+    { keys: 'Ctrl / ⌘ + 1 ~ 6', label: t('shortcutSwitchNav') },
     { keys: 'Ctrl / ⌘ + ,', label: t('shortcutSettings') },
     { keys: 'Ctrl / ⌘ + B', label: t('shortcutToggleSidebar') },
     { keys: 'Ctrl / ⌘ + O', label: t('shortcutAddFiles') },
@@ -57,6 +58,13 @@ const HelpModal: React.FC<HelpModalProps> = ({ outputFormats, onClose }) => {
           <div className="help-formats">
             <strong>{t('formatSupport')}</strong>：{outputFormats.map(f => FORMAT_NAMES[f]).join('、')}
           </div>
+          {onOpenWhatsNew && (
+            <div className="help-whats-new">
+              <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenWhatsNew}>
+                {t('whatsNewViewLog')}
+              </button>
+            </div>
+          )}
           <div className="help-footer">{t('appSubtitle')}</div>
         </div>
         <div className="modal-actions">

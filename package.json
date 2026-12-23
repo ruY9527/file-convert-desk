@@ -1,6 +1,6 @@
 {
   "name": "file-convert-desk",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "description": "文件转换助手 - 支持PDF/DOCX/Markdown/HTML/TXT格式互转",
   "main": "dist/main/index.js",
   "bin": {
@@ -34,6 +34,7 @@
   "dependencies": {
     "@napi-rs/canvas": "^1.0.0",
     "chardet": "^1.6.0",
+    "diff": "^7.0.0",
     "docx": "^8.2.3",
     "fast-xml-parser": "^4.5.7",
     "highlight.js": "^11.13.0",
@@ -48,10 +49,12 @@
     "pdfjs-dist": "^4.0.379",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
+    "tesseract.js": "^5.1.1",
     "turndown": "^7.1.2",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
+    "@types/diff": "^7.0.2",
     "@types/jest": "^29.5.11",
     "@types/markdown-it": "^13.0.7",
     "@types/node": "^20.10.0",

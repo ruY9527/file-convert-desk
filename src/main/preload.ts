@@ -67,6 +67,29 @@ contextBridge.exposeInMainWorld('electronAPI', {
     sourcePath: string, content: string, targetFormat: 'pdf' | 'docx' | 'html', outputPath: string
   ): Promise<ConversionResult> => ipcRenderer.invoke('edit-export', sourcePath, content, targetFormat, outputPath),
 
+  docStatsAnalyze: (filePaths: string[]): Promise<import('../converter/doc-stats').DocStatsSummary> =>
+    ipcRenderer.invoke('doc-stats-analyze', filePaths),
+  docStatsExport: (filePaths: string[], format: 'csv' | 'md', outputPath: string): Promise<string> =>
+    ipcRenderer.invoke('doc-stats-export', filePaths, format, outputPath),
+  docSplit: (filePath: string, outputDir: string, mode: import('../converter/doc-split-merge').DocSplitMode): Promise<string[]> =>
+    ipcRenderer.invoke('doc-split', filePath, outputDir, mode),
+  docMerge: (filePaths: string[], outputPath: string, options: import('../converter/doc-split-merge').MergeOptions): Promise<string> =>
+    ipcRenderer.invoke('doc-merge', filePaths, outputPath, options),
+  docExtractText: (filePath: string): Promise<import('../converter/doc-text').ExtractedDocText> =>
+    ipcRenderer.invoke('doc-extract-text', filePath),
+  docDiff: (leftPath: string, rightPath: string, options: import('../converter/doc-diff').DiffOptions): Promise<import('../converter/doc-diff').DocDiffResult> =>
+    ipcRenderer.invoke('doc-diff', leftPath, rightPath, options),
+  docDiffExport: (result: import('../converter/doc-diff').DocDiffResult, leftName: string, rightName: string, format: 'html' | 'pdf', outputPath: string): Promise<string> =>
+    ipcRenderer.invoke('doc-diff-export', result, leftName, rightName, format, outputPath),
+  ocrLanguagesList: (): Promise<{ code: string; size: number }[]> =>
+    ipcRenderer.invoke('ocr-languages-list'),
+  ocrLanguageImport: (): Promise<string | undefined> =>
+    ipcRenderer.invoke('ocr-language-import'),
+  ocrLanguageDelete: (code: string): Promise<void> =>
+    ipcRenderer.invoke('ocr-language-delete', code),
+  ocrRun: (imagePath: string, options?: import('../converter/ocr-service').OcrRunOptions): Promise<{ result: import('../converter/ocr-service').OcrResult; outputPath: string }> =>
+    ipcRenderer.invoke('ocr-run', imagePath, options),
+
   pdfAnnotate: (inputPath: string, outputPath: string, annotations: PdfAnnotation[]): Promise<string> =>
     ipcRenderer.invoke('pdf-annotate', inputPath, outputPath, annotations),
   pdfPageCount: (inputPath: string): Promise<number> => ipcRenderer.invoke('pdf-page-count', inputPath),

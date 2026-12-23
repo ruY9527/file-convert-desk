@@ -34,6 +34,14 @@ import { annotatePdf, PdfAnnotation } from '../converter/pdf-annotate';
 import { deleteSignature, importSignature, listSignatures, renameSignature, saveSignature } from './signature-store';
 import { runPostProcessHook } from './hook-runner';
 import { LocalStats, readLocalStats } from './local-stats';
+import { analyzeDocuments, exportStatsCsv, exportStatsMarkdown } from '../converter/doc-stats';
+import { splitDocumentFile, mergeDocumentFiles, findAvailableOutputPath, DocSplitMode, MergeOptions } from '../converter/doc-split-merge';
+import { extractDocText } from '../converter/doc-text';
+import { diffDocuments, renderDiffReportHtml, DocDiffResult, DiffOptions } from '../converter/doc-diff';
+import {
+  DEFAULT_OCR_THRESHOLD, DEFAULT_OCR_LANGUAGE, deleteOcrLanguage, importOcrLanguage,
+  listOcrLanguages, OcrResult, OcrRunOptions, runOcr
+} from '../converter/ocr-service';
 
 // 注入隐藏 Chromium 的 Mermaid → SVG 渲染器（不经过 IPC 序列化）
 setMermaidRenderer(renderMermaidSvg);
@@ -580,6 +588,91 @@ ipcMain.handle('edit-export', async (
   { sourcePath, content, targetFormat, outputPath },
   (inputPath, options) => converter.convert(inputPath, options)
 ));
+
+/* ========== v2.7 阶段 1：批量字数统计 + 长文档拆合 ========== */
+
+ipcMain.handle('doc-stats-analyze', async (_event, filePaths: string[]) => {
+  return analyzeDocuments(filePaths);
+});
+
+ipcMain.handle('doc-stats-export', async (
+  _event, filePaths: string[], format: 'csv' | 'md', outputPath: string
+): Promise<string> => {
+  const summary = await analyzeDocuments(filePaths);
+  const content = format === 'csv' ? exportStatsCsv(summary) : exportStatsMarkdown(summary);
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  fs.writeFileSync(outputPath, content, 'utf-8');
+  return outputPath;
+});
+
+ipcMain.handle('doc-split', async (
+  _event, filePath: string, outputDir: string, mode: DocSplitMode
+): Promise<string[]> => splitDocumentFile(filePath, outputDir, mode));
+
+ipcMain.handle('doc-merge', async (
+  _event, filePaths: string[], outputPath: string, options: MergeOptions
+): Promise<string> => mergeDocumentFiles(filePaths, outputPath, options));
+
+/** 跨格式纯文本提取，供文档 Diff 与共享读取使用 */
+ipcMain.handle('doc-extract-text', async (_event, filePath: string) => extractDocText(filePath));
+
+/* ========== v2.7 阶段 2：两份文档差异对比 ========== */
+
+ipcMain.handle('doc-diff', async (
+  _event, leftPath: string, rightPath: string, options: DiffOptions
+): Promise<DocDiffResult> => diffDocuments(leftPath, rightPath, options));
+
+ipcMain.handle('doc-diff-export', async (
+  _event, result: DocDiffResult, leftName: string, rightName: string,
+  format: 'html' | 'pdf', outputPath: string
+): Promise<string> => {
+  const html = renderDiffReportHtml(result, leftName, rightName);
+  if (format === 'html') {
+    fs.writeFileSync(outputPath, html, 'utf-8');
+    return outputPath;
+  }
+  const pdf = await renderHtmlToPdf(html, { targetFormat: 'pdf', margins: 'narrow', pageOrientation: 'landscape' });
+  fs.writeFileSync(outputPath, pdf);
+  return outputPath;
+});
+
+/* ========== v2.7 阶段 3：OCR 低置信度校对 ========== */
+
+const getOcrCacheDir = () => path.join(app.getPath('userData'), 'ocr-languages');
+
+ipcMain.handle('ocr-languages-list', async () => listOcrLanguages(getOcrCacheDir()));
+
+ipcMain.handle('ocr-language-import', async () => {
+  const options: OpenDialogOptions = {
+    title: '导入 OCR 语言包 (.traineddata)',
+    properties: ['openFile'],
+    filters: [{ name: 'Tesseract 语言包', extensions: ['traineddata'] }]
+  };
+  const picked = mainWindow
+    ? await dialog.showOpenDialog(mainWindow, options)
+    : await dialog.showOpenDialog(options);
+  if (picked.canceled || picked.filePaths.length === 0) return undefined;
+  return importOcrLanguage(getOcrCacheDir(), picked.filePaths[0]);
+});
+
+ipcMain.handle('ocr-language-delete', async (_event, code: string) => {
+  deleteOcrLanguage(getOcrCacheDir(), code);
+});
+
+ipcMain.handle('ocr-run', async (
+  _event, imagePath: string, options: OcrRunOptions = {}
+): Promise<{ result: OcrResult; outputPath: string }> => {
+  const result = await runOcr(imagePath, {
+    ...options,
+    cachePath: getOcrCacheDir(),
+    language: options.language || DEFAULT_OCR_LANGUAGE,
+    threshold: options.threshold ?? DEFAULT_OCR_THRESHOLD
+  });
+  const base = path.basename(imagePath, path.extname(imagePath));
+  const target = findAvailableOutputPath(path.join(path.dirname(imagePath), `${base}-ocr.txt`));
+  fs.writeFileSync(target, result.text, 'utf-8');
+  return { result, outputPath: target };
+});
 
 /* ========== v2.5 阶段 3：PDF 签名、印章、真实打码与文字标注 ========== */
 

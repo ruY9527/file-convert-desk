@@ -13,6 +13,8 @@ import RedactModal from './components/RedactModal';
 import HomeQuickPanel from './components/HomeQuickPanel';
 import HookSettingsPanel from './components/HookSettingsPanel';
 import HelpModal from './components/HelpModal';
+import WhatsNewModal from './components/WhatsNewModal';
+import DocToolsView from './components/DocToolsView';
 import GlobalDropOverlay from './components/GlobalDropOverlay';
 import { useToast, ToastProvider } from './components/ToastProvider';
 import { useDialogs, DialogProvider } from './components/DialogProvider';
@@ -49,10 +51,11 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>('light');
   const [appVersion, setAppVersion] = useState<string>(__APP_VERSION__);
-  const [previewRequest, setPreviewRequest] = useState<{ filePath: string; fileName: string; comparePath?: string } | null>(null);
+  const [previewRequest, setPreviewRequest] = useState<{ filePath: string; fileName: string; comparePath?: string; proofreadLines?: number[] } | null>(null);
   const [redactOpen, setRedactOpen] = useState(false);
   const [redactInitialPath, setRedactInitialPath] = useState<string | undefined>(undefined);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const isElectron = !!window.electronAPI;
   const sidebarCollapsed = settings.sidebarCollapsed === true;
   const pendingCount = (state === 'files-selected' || state === 'converting') ? files.length : 0;
@@ -72,8 +75,20 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
     return () => window.electronAPI?.removeThemeChangedListener();
   }, [settings.themeMode]);
 
+  const whatsNewCheckedRef = React.useRef(false);
   useEffect(() => {
     window.electronAPI?.getAppVersion().then(setAppVersion).catch(() => { /* 保留构建常量版本 */ });
+    // v2.7 阶段 4：升级后仅首次启动弹出一次 What's New，随即写入 lastSeenVersion
+    if (!window.electronAPI || whatsNewCheckedRef.current) return;
+    whatsNewCheckedRef.current = true;
+    void Promise.all([window.electronAPI.getSettings(), window.electronAPI.getAppVersion()])
+      .then(([saved, version]) => {
+        if (saved.lastSeenVersion !== version) {
+          setWhatsNewOpen(true);
+          void window.electronAPI?.updateSettings({ lastSeenVersion: version });
+        }
+      })
+      .catch(() => { /* 忽略设置读取异常，不阻塞启动 */ });
   }, []);
 
   useEffect(() => {
@@ -96,10 +111,10 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const modifier = event.ctrlKey || event.metaKey;
-      const modalOpen = helpOpen || previewRequest !== null || redactOpen || !!passwordRequest;
+      const modalOpen = helpOpen || whatsNewOpen || previewRequest !== null || redactOpen || !!passwordRequest;
       if (modifier && !event.altKey && !modalOpen) {
         const key = event.key.toLowerCase();
-        if (/^[1-5]$/.test(key)) {
+        if (/^[1-6]$/.test(key)) {
           event.preventDefault();
           setActiveNav(NAV_ORDER[Number(key) - 1]);
           return;
@@ -129,17 +144,19 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
       if (event.key === 'Escape') {
         setPreviewRequest(null);
         setHelpOpen(false);
+        setWhatsNewOpen(false);
         handlePasswordCancel();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [state, activeNav, handleAddMore, handleConvert, handlePasswordCancel, toggleSidebar,
-    helpOpen, previewRequest, redactOpen, passwordRequest]);
+    helpOpen, whatsNewOpen, previewRequest, redactOpen, passwordRequest]);
 
-  const titleKey: Record<NavKey, 'tabConvert' | 'tabPdfToolbox' | 'tabHistory' | 'navAutomation' | 'navSettings'> = {
+  const titleKey: Record<NavKey, 'tabConvert' | 'tabPdfToolbox' | 'navDocTools' | 'tabHistory' | 'navAutomation' | 'navSettings'> = {
     convert: 'tabConvert',
     'pdf-toolbox': 'tabPdfToolbox',
+    'doc-tools': 'navDocTools',
     history: 'tabHistory',
     automation: 'navAutomation',
     settings: 'navSettings'
@@ -426,6 +443,14 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
         <main className="app-content">
           {activeNav === 'convert' && renderConvertPage()}
           {activeNav === 'pdf-toolbox' && <div className="container"><PdfToolboxView /></div>}
+          {activeNav === 'doc-tools' && (
+            <div className="container">
+              <DocToolsView
+                onOpenProofread={(filePath, fileName, proofreadLines) =>
+                  setPreviewRequest({ filePath, fileName, proofreadLines })}
+              />
+            </div>
+          )}
           {activeNav === 'history' && (
             <div className="container">
               <HistoryView
@@ -507,6 +532,7 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
           filePath={previewRequest.filePath}
           fileName={previewRequest.fileName}
           comparePath={previewRequest.comparePath}
+          proofreadLowConfidenceLines={previewRequest.proofreadLines}
           onClose={() => setPreviewRequest(null)}
         />
       )}
@@ -530,7 +556,14 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
         />
       )}
 
-      {helpOpen && <HelpModal outputFormats={outputFormats} onClose={closeHelp} />}
+      {helpOpen && (
+        <HelpModal
+          outputFormats={outputFormats}
+          onOpenWhatsNew={() => { setHelpOpen(false); setWhatsNewOpen(true); }}
+          onClose={closeHelp}
+        />
+      )}
+      {whatsNewOpen && <WhatsNewModal version={appVersion} onClose={() => setWhatsNewOpen(false)} />}
     </div>
   );
 };
