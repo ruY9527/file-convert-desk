@@ -1,5 +1,6 @@
 import { BrowserWindow } from 'electron';
 import { ConversionOptions } from '../types';
+import { buildPrintHeaderFooter } from '../converter/print-header-footer';
 
 const MARGIN_INCHES: Record<NonNullable<ConversionOptions['margins']>, number> = {
   narrow: 0.5,
@@ -33,11 +34,23 @@ export async function renderHtmlToPdf(html: string, options?: ConversionOptions)
     });
 
     const margin = MARGIN_INCHES[options?.margins || 'normal'];
+    const hf = buildPrintHeaderFooter(options?.pdfHeaderFooter, {
+      margins: options?.margins,
+      title: options?.filename
+    });
     return await win.webContents.printToPDF({
       pageSize: options?.pageSize === 'Letter' ? 'Letter' : 'A4',
       landscape: options?.pageOrientation === 'landscape',
       printBackground: true,
-      margins: { top: margin, bottom: margin, left: margin, right: margin }
+      displayHeaderFooter: hf.displayHeaderFooter,
+      headerTemplate: hf.headerTemplate,
+      footerTemplate: hf.footerTemplate,
+      margins: {
+        top: hf.topMargin,
+        bottom: hf.bottomMargin,
+        left: margin,
+        right: margin
+      }
     });
   } finally {
     win.destroy();

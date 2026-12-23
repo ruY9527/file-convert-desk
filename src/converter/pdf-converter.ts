@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { ConversionOptions } from '../types';
 import { PdfTextBlock, blocksToText, buildPdfBlocks, textToBlocks, toTextItems } from './pdf-layout';
 import { PdfPasswordError, classifyPdfPasswordError } from './pdf-password';
 
@@ -170,8 +171,13 @@ ${this.imageHtml(prepared.images)}
     return Buffer.from(html, 'utf-8');
   }
 
-  async toDOCX(input: string | PDFPrepared, filePath?: string): Promise<Buffer> {
+  async toDOCX(input: string | PDFPrepared, filePath?: string, options?: ConversionOptions): Promise<Buffer> {
     const { Document, Packer, Paragraph, TextRun, ImageRun, PageBreak, HeadingLevel } = await import('docx');
+    const { docxBodyParagraphStyle, docxNonBodyParagraphStyle, docxRunStyle } = await import('./docx-style');
+    const style = options?.docxStyle;
+    const runDefaults = docxRunStyle(style);
+    const bodyPara = docxBodyParagraphStyle(style);
+    const nonBodyPara = docxNonBodyParagraphStyle(style);
     const prepared = await this.resolvePrepared(input, filePath);
 
     if (prepared.images) {
@@ -207,10 +213,12 @@ ${this.imageHtml(prepared.images)}
       .filter(block => block.text)
       .map(block => new Paragraph({
         heading: headingLevels[block.level],
+        ...(block.level > 0 ? nonBodyPara : bodyPara),
         children: [new TextRun({
+          ...runDefaults,
           text: block.text,
           bold: block.level > 0,
-          size: block.level > 0 ? 32 - block.level * 2 : 24
+          size: block.level > 0 ? 32 - block.level * 2 : (style?.fontSize ? runDefaults.size : 24)
         })]
       }));
 

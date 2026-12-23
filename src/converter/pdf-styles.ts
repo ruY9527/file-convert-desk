@@ -65,6 +65,20 @@ const THEME_CSS: Record<PdfTheme, string> = {
   `
 };
 
+/**
+ * 清洗自定义 CSS：移除外部网络 @import / url() 与 </style> 闭合注入，保证离线安全。
+ */
+export function sanitizeCustomCss(css: string): string {
+  if (!css || typeof css !== 'string') return '';
+  return css
+    .replace(/<\/style/gi, '')
+    .replace(/@import[^;]*;/gi, '')
+    .replace(/@import\s+url\([^)]*\)[^;]*;?/gi, '')
+    .replace(/url\(\s*['"]?\s*(?:https?:)?\/\/[^)]*\)/gi, 'none')
+    .replace(/expression\s*\([^)]*\)/gi, '')
+    .slice(0, 20000);
+}
+
 /** 生成统一的打印 HTML 文档；body 内容强制清洗后再注入 */
 export function buildPdfHtml(bodyContent: string, options?: ConversionOptions, extraCss?: string): string {
   const theme: PdfTheme = options?.pdfTheme || 'clean';
@@ -74,6 +88,8 @@ export function buildPdfHtml(bodyContent: string, options?: ConversionOptions, e
 
   // 移除文档自带 style，避免覆盖内置主题（主题是用户明确选择的排版）
   const cleanBody = sanitizeHtml(bodyContent).replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '');
+  const custom = sanitizeCustomCss(options?.customCss || '');
+  const injected = [extraCss || '', custom].filter(Boolean).join('\n');
 
   return `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -82,7 +98,7 @@ export function buildPdfHtml(bodyContent: string, options?: ConversionOptions, e
 <style>
 @page { size: ${pageSize}${orientation}; margin: ${margin}; }
 ${THEME_CSS[theme]}
-${extraCss || ''}
+${injected}
 </style>
 </head>
 <body>

@@ -22,6 +22,20 @@ const SystemIntegrationPanel: React.FC<SystemIntegrationPanelProps> = ({ setting
     onSettingsChange({ miniWindowShortcut: value.trim() || undefined });
   };
 
+  const handleExportDiagnostics = async () => {
+    const out = await window.electronAPI?.exportDiagnostics();
+    if (out) setStatus(`${t('diagnosticsExported')}：${out}`);
+  };
+  const handleExportBackup = async () => {
+    const out = await window.electronAPI?.exportBackup();
+    if (out) setStatus(`${t('backupExported')}：${out}`);
+  };
+  const handleImportBackup = async () => {
+    const res = await window.electronAPI?.importBackup();
+    if (!res) return;
+    setStatus(res.ok ? `${t('backupImported')}（${res.backedUpFiles.length}）` : `${t('backupImportFailed')}：${res.error || ''}`);
+  };
+
   return (
     <details className="settings-section">
       <summary style={{ cursor: 'pointer', fontSize: '13px', color: 'var(--text-secondary)' }}>{t('systemIntegrationTitle')}</summary>
@@ -49,7 +63,14 @@ const SystemIntegrationPanel: React.FC<SystemIntegrationPanelProps> = ({ setting
           {t('contextMenuEnable')}
         </label>
         <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '6px' }}>{t('contextMenuHint')}</div>
-        {status && <div style={{ fontSize: '12px', color: 'var(--color-warning)', marginTop: '8px' }}>{status}</div>}
+        <div className="settings-title" style={{ marginTop: '16px' }}>{t('diagnosticsBackupTitle')}</div>
+        <div className="settings-group" style={{ flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={handleExportDiagnostics}>{t('exportDiagnostics')}</button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={handleExportBackup}>{t('exportBackup')}</button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={handleImportBackup}>{t('importBackup')}</button>
+        </div>
+        <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '6px' }}>{t('diagnosticsBackupHint')}</div>
+        {status && <div style={{ fontSize: '12px', color: 'var(--color-warning)', marginTop: '8px', wordBreak: 'break-all' }}>{status}</div>}
       </div>
     </details>
   );

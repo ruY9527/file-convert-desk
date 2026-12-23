@@ -23,7 +23,7 @@ function isSupportedFile(filePath: string): boolean {
  * 上限 500 个文件，超出后停止并标记 truncated。
  */
 export function scanFolder(inputPath: string, maxFiles: number = MAX_SCAN_FILES): FolderScanResult {
-  const result: FolderScanResult = { files: [], ignoredCount: 0, truncated: false };
+  const result: FolderScanResult = { files: [], relativeDirs: [], ignoredCount: 0, truncated: false };
   let stats: fs.Stats;
   try {
     stats = fs.statSync(inputPath);
@@ -33,8 +33,10 @@ export function scanFolder(inputPath: string, maxFiles: number = MAX_SCAN_FILES)
   }
 
   if (stats.isFile()) {
-    if (isSupportedFile(inputPath)) result.files.push(inputPath);
-    else result.ignoredCount = 1;
+    if (isSupportedFile(inputPath)) {
+      result.files.push(inputPath);
+      result.relativeDirs.push('');
+    } else result.ignoredCount = 1;
     return result;
   }
 
@@ -43,6 +45,7 @@ export function scanFolder(inputPath: string, maxFiles: number = MAX_SCAN_FILES)
     return result;
   }
 
+  const root = path.resolve(inputPath);
   const stack: string[] = [inputPath];
   while (stack.length > 0) {
     if (result.files.length >= maxFiles) {
@@ -67,8 +70,13 @@ export function scanFolder(inputPath: string, maxFiles: number = MAX_SCAN_FILES)
         if (entry.name.startsWith('.') || IGNORED_DIR_NAMES.has(lowerName)) continue;
         stack.push(fullPath);
       } else if (entry.isFile()) {
-        if (isSupportedFile(fullPath)) result.files.push(fullPath);
-        else result.ignoredCount += 1;
+        if (isSupportedFile(fullPath)) {
+          result.files.push(fullPath);
+          // 统一使用 / 分隔，跨平台一致，且天然不含前导 ..
+          const relDir = path.dirname(path.relative(root, path.resolve(fullPath)))
+            .split(path.sep).join('/');
+          result.relativeDirs.push(relDir === '.' ? '' : relDir);
+        } else result.ignoredCount += 1;
 
         if (result.files.length >= maxFiles) {
           result.truncated = true;
@@ -80,3 +88,5 @@ export function scanFolder(inputPath: string, maxFiles: number = MAX_SCAN_FILES)
 
   return result;
 }
+
+export { resolvePreservedOutputDir } from '../converter/path-safety';

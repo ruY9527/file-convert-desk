@@ -69,8 +69,13 @@ export class HTMLConverter {
     return this.toPDFHtml(html, options);
   }
 
-  async toDOCX(html: string): Promise<Buffer> {
+  async toDOCX(html: string, options?: ConversionOptions): Promise<Buffer> {
     const { Document, Packer, Paragraph, TextRun, HeadingLevel } = await import('docx');
+    const { docxBodyParagraphStyle, docxNonBodyParagraphStyle, docxRunStyle } = await import('./docx-style');
+    const style = options?.docxStyle;
+    const runDefaults = docxRunStyle(style);
+    const bodyPara = docxBodyParagraphStyle(style);
+    const nonBodyPara = docxNonBodyParagraphStyle(style);
 
     // 从 HTML 中提取文本内容，保留基本结构
     const children: any[] = [];
@@ -105,7 +110,8 @@ export class HTMLConverter {
         ];
         children.push(new Paragraph({
           heading: headingLevels[level - 1],
-          children: [new TextRun({ text })]
+          ...nonBodyPara,
+          children: [new TextRun({ ...runDefaults, text })]
         }));
         continue;
       }
@@ -116,7 +122,8 @@ export class HTMLConverter {
         const text = this.stripTags(liMatch[1]).trim();
         if (text) {
           children.push(new Paragraph({
-            children: [new TextRun({ text: `• ${text}` })]
+            ...nonBodyPara,
+            children: [new TextRun({ ...runDefaults, text: `• ${text}` })]
           }));
         }
         continue;
@@ -128,6 +135,7 @@ export class HTMLConverter {
         const text = this.stripTags(preMatch[1]).trim();
         if (text) {
           children.push(new Paragraph({
+            ...nonBodyPara,
             children: [new TextRun({ text, font: 'Courier New', size: 20 })]
           }));
         }
@@ -137,9 +145,9 @@ export class HTMLConverter {
       // 段落 / div
       const pMatch = trimmed.match(/^<(?:p|div)[^>]*>([\s\S]*?)<\/(?:p|div)>/i);
       if (pMatch) {
-        const runs = this.parseInlineRuns(pMatch[1], TextRun);
+        const runs = this.parseInlineRuns(pMatch[1], TextRun, runDefaults);
         if (runs.length > 0) {
-          children.push(new Paragraph({ children: runs }));
+          children.push(new Paragraph({ ...bodyPara, children: runs }));
         }
         continue;
       }
@@ -147,7 +155,7 @@ export class HTMLConverter {
       // 其他内容（纯文本行）
       const text = this.stripTags(trimmed).trim();
       if (text) {
-        children.push(new Paragraph({ children: [new TextRun({ text })] }));
+        children.push(new Paragraph({ ...bodyPara, children: [new TextRun({ ...runDefaults, text })] }));
       }
     }
 
@@ -158,7 +166,7 @@ export class HTMLConverter {
         for (const line of text.split('\n')) {
           const t = line.trim();
           if (t) {
-            children.push(new Paragraph({ children: [new TextRun({ text: t })] }));
+            children.push(new Paragraph({ ...bodyPara, children: [new TextRun({ ...runDefaults, text: t })] }));
           }
         }
       }
@@ -204,8 +212,9 @@ export class HTMLConverter {
       .replace(/&#039;/g, "'");
   }
 
-  private parseInlineRuns(html: string, TextRun: new (options: any) => any): any[] {
+  private parseInlineRuns(html: string, TextRun: new (options: any) => any, runDefaults?: object): any[] {
     const runs: any[] = [];
+    const defaults = runDefaults || {};
 
     // 简单的内联解析：bold, italic, code
     const parts = html.split(/(<(?:strong|b|em|i|code)[^>]*>[\s\S]*?<\/(?:strong|b|em|i|code)>)/gi);
@@ -216,27 +225,27 @@ export class HTMLConverter {
       const boldMatch = part.match(/^<(?:strong|b)[^>]*>([\s\S]*?)<\/(?:strong|b)>/i);
       if (boldMatch) {
         const text = this.stripTags(boldMatch[1]).trim();
-        if (text) runs.push(new TextRun({ text, bold: true }));
+        if (text) runs.push(new TextRun({ ...defaults, text, bold: true }));
         continue;
       }
 
       const italicMatch = part.match(/^<(?:em|i)[^>]*>([\s\S]*?)<\/(?:em|i)>/i);
       if (italicMatch) {
         const text = this.stripTags(italicMatch[1]).trim();
-        if (text) runs.push(new TextRun({ text, italics: true }));
+        if (text) runs.push(new TextRun({ ...defaults, text, italics: true }));
         continue;
       }
 
       const codeMatch = part.match(/^<code[^>]*>([\s\S]*?)<\/code>/i);
       if (codeMatch) {
         const text = this.stripTags(codeMatch[1]).trim();
-        if (text) runs.push(new TextRun({ text, font: 'Courier New' }));
+        if (text) runs.push(new TextRun({ ...defaults, text, font: 'Courier New' }));
         continue;
       }
 
       // 普通文本
       const text = this.stripTags(part).trim();
-      if (text) runs.push(new TextRun({ text }));
+      if (text) runs.push(new TextRun({ ...defaults, text }));
     }
 
     return runs;

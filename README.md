@@ -17,6 +17,11 @@
 - **可选 AI 辅助排版**：默认关闭、零请求；兼容 OpenAI Chat Completions（含本地 Ollama / LM Studio），API Key 经 `safeStorage` 加密，支持 `fix-ocr` / `structure-md` / `repair-table` / `summarize`，输出必须经 Diff 对比点击「应用修改」后才写入，绝不静默改写
 - **热文件夹自动转换**：规则启停、禁止输入/输出目录相同或互相嵌套、忽略临时/隐藏文件、800ms 两次 `stat` 稳定检测、指纹去重、系统通知与历史记录
 - **PDF 工具箱**：合并、拆分/按页码提取、中文水印、元数据读取/编辑/隐私清空、按一级书签拆分（无书签时友好引导）；主转换链路保留基本元信息
+- **PDF 转图片（v2.2）**：`PDF → PNG / JPG`，页码范围、1.5x/2x/3x 分辨率、JPG 质量，支持散装目录 / ZIP 打包 / 纵向长图拼接（超 16000px 安全拦截）
+- **页面可视化整理与加密（v2.2）**：低分辨率懒加载缩略图网格、拖拽重排/旋转/删除/反选；设置打开密码与已知密码移除密码（纯 JS `pdf-lib-with-encrypt`，密码不落盘）
+- **命名模板与目录保持（v2.2）**：`{name}`/`{target}`/`{date}`/`{datetime}`/`{index:03d}` 占位符与实时预览、非法字符清洗；批量扫文件夹可保留相对目录层级（防路径穿越）
+- **打印级排版与串联流水线（v2.2）**：PDF 页眉/页脚/页码、自定义 CSS（剔除外部网络引用）、DOCX 字体/字号/行距/中文首行缩进 2 字符（仅正文）；主转换后合并 PDF / 打包 ZIP / 打开目录，工具箱「合并→水印→加密」一键串联
+- **诊断日志与配置备份（v2.2）**：滚动写入脱敏日志、导出脱敏诊断包；配置一键 `.zip` 备份/恢复（强制剔除密钥字段，恢复前自动备份原文件）
 - **深色模式**：跟随系统 / 浅色 / 深色三态切换，语义化设计令牌收敛，防启动白屏闪烁；UI 主题与 PDF 打印主题解耦（默认导出仍为白底可打印样式）
 - **进程隔离与统一队列**：`utilityProcess.fork()` 后台 Worker 池接管手动批量、热文件夹与悬浮窗任务，可配置并发 1/2/4、单任务超时与心跳续期、取消任务、Worker 异常退出自动重启
 - **命令行与系统集成**：零重型框架的 `fcd` CLI（`convert` / `batch` / `presets list`、`--json`、退出码 0/1/2）；可选迷你悬浮窗全局快捷键与 Windows 用户级右键菜单（均默认关闭，无需管理员权限）；完整无障碍支持（键盘触发、`aria-live`、模态框焦点陷阱与恢复）
@@ -82,8 +87,8 @@ npm run electron:build       # 所有平台
 4. **预览与对比**：结果页或历史记录中点「预览」，可提供源文件时点击「前后对比」左右分屏拖拽查看。
 5. **可选 AI**：默认完全关闭。启用后填入 OpenAI 兼容服务地址与模型（本地 Ollama 可留空 API Key），勾选允许的任务，点击「测试连接」验证；转换后 AI 结果仅在 Diff 弹窗点击「应用修改」时写回。
 6. **热文件夹**：添加规则选择监听与输出目录、绑定预设，点击「应用规则」启动；输入/输出目录不可相同或互相嵌套。退出应用时自动释放全部监听。
-7. **PDF 工具箱**：在标签页中切换「PDF 工具箱」，使用合并、拆分/提取、水印、元数据编辑、按书签拆分等子功能。
-8. **系统集成（可选）**：在「转换设置 → 系统集成」中设置迷你悬浮窗全局快捷键（留空关闭）或启用 Windows 用户级右键菜单，均默认关闭。
+7. **PDF 工具箱**：在标签页中切换「PDF 工具箱」，使用合并、拆分/提取、水印、元数据编辑、按书签拆分、PDF 转图片、页面整理、加密/去密码、串联流水线等子功能。
+8. **系统集成（可选）**：在「转换设置 → 系统集成」中设置迷你悬浮窗全局快捷键（留空关闭）或启用 Windows 用户级右键菜单，均默认关闭；同处可导出脱敏诊断包与配置备份/恢复。
 
 ## 命令行（CLI）
 
@@ -103,7 +108,8 @@ fcd presets list [--json]
 - **React 18** + **TypeScript** - 前端
 - **Vite 5** - 构建工具
 - **pdfjs-dist** - PDF 解析与书签大纲（`getOutline()`）
-- **pdf-lib** - PDF 合并/拆分/水印/元数据读写（v2.1 新增）
+- **pdf-lib** - PDF 合并/拆分/水印/元数据读写/页面整理（v2.1 新增）
+- **pdf-lib-with-encrypt** - 纯 JS 零原生编译的 PDF 加密/解密（v2.2 新增，按需加载）
 - **mammoth** - DOCX 解析
 - **markdown-it** / **turndown** - Markdown 解析与 HTML 转 Markdown
 - **docx** - DOCX 生成
@@ -149,9 +155,12 @@ file-convert-desk/
 | jszip | ^3.10.2 | ~0.79 MB | PPTX/EPUB 解包（v2.0 复用） |
 | iconv-lite | ^0.6.3 | ~0.33 MB | GBK/GB18030 解码 |
 | fast-xml-parser | ^4.5.7 | ~0.19 MB | PPTX/EPUB XML 解析（v2.0 复用） |
-| pdf-lib | ^1.17.1 | ~2.4 MB | PDF 合并/拆分/水印/元数据（v2.1 新增，按需加载） |
+| pdf-lib | ^1.17.1 | ~2.4 MB | PDF 合并/拆分/水印/元数据/整理（v2.1 新增，按需加载） |
+| pdf-lib-with-encrypt | ^1.2.1 | ~20 MB | PDF 加密/解密（v2.2 新增，纯 JS 零原生编译，按需加载） |
 
-前端产物（Vite 构建）：5 个 chunk，JS 合计约 1.66 MB（gzip 约 526 KB），CSS 约 6.55 KB（gzip 约 1.79 KB）。v2.0/v2.1 新增的 `xlsx`、`jszip`、`fast-xml-parser`、`pdf-lib` 均为纯 JS 离线依赖，其中 `xlsx` 仅在处理表格格式时动态加载；CLI 基于 Node 内置 `util.parseArgs`，零额外框架；未引入 `tesseract.js`、`sqlite`、`electron-updater` 等范围外依赖。
+前端产物（Vite 构建）：5 个 chunk，JS 合计约 1.69 MB（gzip 约 537 KB），CSS 约 6.55 KB（gzip 约 1.79 KB）。v2.0~v2.2 新增的 `xlsx`、`jszip`、`fast-xml-parser`、`pdf-lib`、`pdf-lib-with-encrypt` 均为纯 JS 离线依赖，其中 `xlsx` 与 `pdf-lib-with-encrypt` 仅在对应操作时按需加载；CLI 基于 Node 内置 `util.parseArgs`，零额外框架；未引入 `tesseract.js`、`sqlite`、`electron-updater` 等范围外依赖。
+
+> PDF 加密库选型：原生 `pdf-lib` 无法写入加密字典，对比 `@cantoo/pdf-lib`（26.3 MB + 额外依赖）与 `pdf-lib-with-encrypt`（20 MB、纯 JS、与 pdf-lib 1.x API 兼容、加密产物可被 `pdfjs-dist` 正常读取），最终选用后者并隔离验证后按需动态 `import()`。
 
 ## 许可证
 

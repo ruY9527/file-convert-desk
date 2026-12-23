@@ -110,10 +110,10 @@ function createCoreAdapter(source: FileFormat, deps: CoreDeps): ConverterAdapter
       }
 
       if (targetFormat === 'docx') {
-        if (source === 'pdf') return deps.pdf.toDOCX(pdfPrepared || content as string);
-        if (source === 'md') return deps.markdown.toDOCX(content as string);
-        if (source === 'html') return deps.html.toDOCX(content as string);
-        return deps.text.toDOCX(content as string);
+        if (source === 'pdf') return deps.pdf.toDOCX(pdfPrepared || content as string, undefined, options);
+        if (source === 'md') return deps.markdown.toDOCX(content as string, options);
+        if (source === 'html') return deps.html.toDOCX(content as string, options);
+        return deps.text.toDOCX(content as string, options);
       }
 
       if (targetFormat === 'md') {

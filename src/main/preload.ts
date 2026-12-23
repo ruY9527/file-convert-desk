@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { AiTask, AppSettings, ConversionOptions, ConversionPreset, ConversionProgress, FileFormat, FileInfo, FolderScanResult, HistoryEntry, Locale, PdfMetadata, PdfSplitMode, PdfWatermarkOptions, PreviewContent, SystemPaths, WatchFolderRule } from '../types';
+import { AiTask, AppSettings, ConversionOptions, ConversionPreset, ConversionProgress, EncryptPdfOptions, FileFormat, FileInfo, FolderScanResult, HistoryEntry, Locale, PageSpec, PdfMetadata, PdfSplitMode, PdfToImageOptions, PdfToImageResult, PdfWatermarkOptions, PreviewContent, SystemPaths, WatchFolderRule } from '../types';
 
 export interface PresetImportResult {
   imported: ConversionPreset[];
@@ -77,6 +77,26 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('pdf-strip-metadata', inputPath, outputPath),
   pdfSplitOutline: (inputPath: string, outputDir: string): Promise<string[]> =>
     ipcRenderer.invoke('pdf-split-outline', inputPath, outputDir),
+  pdfToImages: (options: PdfToImageOptions): Promise<PdfToImageResult> =>
+    ipcRenderer.invoke('pdf-to-images', options),
+  pdfOrganize: (inputPath: string, outputPath: string, pages: PageSpec[]): Promise<string> =>
+    ipcRenderer.invoke('pdf-organize', inputPath, outputPath, pages),
+  pdfEncrypt: (inputPath: string, outputPath: string, userPassword: string, options?: EncryptPdfOptions): Promise<string> =>
+    ipcRenderer.invoke('pdf-encrypt', inputPath, outputPath, userPassword, options),
+  pdfDecrypt: (inputPath: string, outputPath: string, password: string): Promise<{ success: boolean; outputPath?: string; code?: string; error?: string }> =>
+    ipcRenderer.invoke('pdf-decrypt', inputPath, outputPath, password),
+  pdfThumbnails: (filePath: string, pageIndices: number[], scale?: number): Promise<{ sourceIndex: number; data: string; width: number; height: number }[]> =>
+    ipcRenderer.invoke('pdf-thumbnails', filePath, pageIndices, scale),
+  postprocessMergePdfs: (outputPaths: string[]): Promise<string> =>
+    ipcRenderer.invoke('postprocess-merge-pdfs', outputPaths),
+  postprocessZip: (outputPaths: string[], zipPath: string): Promise<string> =>
+    ipcRenderer.invoke('postprocess-zip', outputPaths, zipPath),
+  pdfPipeline: (options: { inputPaths: string[]; outputPath: string; watermark?: PdfWatermarkOptions; encryptPassword?: string }) =>
+    ipcRenderer.invoke('pdf-pipeline', options),
+  exportDiagnostics: (): Promise<string | undefined> => ipcRenderer.invoke('export-diagnostics'),
+  exportBackup: (): Promise<string | undefined> => ipcRenderer.invoke('export-backup'),
+  importBackup: (): Promise<{ ok: boolean; error?: string; backedUpFiles: string[] } | undefined> =>
+    ipcRenderer.invoke('import-backup'),
   getHistory: (): Promise<HistoryEntry[]> => ipcRenderer.invoke('get-history'),
   addHistory: (entry: HistoryEntry): Promise<HistoryEntry[]> => ipcRenderer.invoke('add-history', entry),
   removeHistory: (id: string): Promise<HistoryEntry[]> => ipcRenderer.invoke('remove-history', id),

@@ -1,8 +1,9 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
-import { PdfMetadata, PdfSplitMode, PdfWatermarkOptions } from '../types';
+import { EncryptPdfOptions, PageSpec, PdfMetadata, PdfSplitMode, PdfWatermarkOptions } from '../types';
 import { UserFacingError } from './errors';
+import { PdfPasswordError } from './pdf-password';
 
 /**
  * 解析页码范围（1-based），如 "1-3, 5, 8-10"。
@@ -331,4 +332,120 @@ export async function splitPdfByOutline(
     outputs.push(out);
   }
   return outputs;
+}
+
+/* ========== v2.2 阶段 2：页面可视化整理与加密/去密码 ========== */
+
+/**
+ * PDF 页面整理：按 pages 顺序重排、叠加旋转、删除页。
+ * - 过滤 deleted === true；全删时友好报错
+ * - 校验 sourceIndex 越界
+ * - 叠加旋转：page.setRotation(degrees((origAngle + spec.rotation) % 360))
+ */
+export async function organizePdf(
+  inputPath: string,
+  outputPath: string,
+  pages: PageSpec[],
+  password?: string
+): Promise<string> {
+  const source = await loadPdf(inputPath, password);
+  const total = source.getPageCount();
+  if (!Array.isArray(pages) || pages.length === 0) {
+    throw new UserFacingError('没有可导出的页面，请至少保留一页');
+  }
+  const kept = pages.filter(spec => !spec.deleted);
+  if (kept.length === 0) {
+    throw new UserFacingError('不能删除全部页面，请至少保留一页');
+  }
+  for (const spec of kept) {
+    if (!Number.isInteger(spec.sourceIndex) || spec.sourceIndex < 0 || spec.sourceIndex >= total) {
+      throw new UserFacingError(`页码 ${spec.sourceIndex + 1} 超出 1-${total}`);
+    }
+    if (![0, 90, 180, 270].includes(spec.rotation)) {
+      throw new UserFacingError('旋转角度仅支持 0 / 90 / 180 / 270');
+    }
+  }
+
+  const target = await PDFDocument.create();
+  const indices = kept.map(spec => spec.sourceIndex);
+  const copied = await target.copyPages(source, indices);
+  copied.forEach((page, i) => {
+    const origAngle = source.getPage(indices[i]).getRotation().angle;
+    const rotation = (origAngle + kept[i].rotation) % 360;
+    page.setRotation(degrees(rotation));
+    target.addPage(page);
+  });
+  fs.writeFileSync(outputPath, await target.save());
+  return outputPath;
+}
+
+/** 密码错误分类：兼容 pdf-lib-with-encrypt 的异常文案 */
+function classifyEncryptPasswordError(error: unknown): 'PASSWORD_INCORRECT' | 'PASSWORD_REQUIRED' | null {
+  const message = error instanceof Error ? error.message : String(error || '');
+  if (/password incorrect|incorrect password|invalid password|密码不正确/i.test(message)) {
+    return 'PASSWORD_INCORRECT';
+  }
+  if (/is encrypted|password required|需要密码|有密码保护/i.test(message)) {
+    return 'PASSWORD_REQUIRED';
+  }
+  return null;
+}
+
+/**
+ * 设置打开密码导出加密 PDF（纯 JS、零原生编译的 pdf-lib-with-encrypt）。
+ * 密码仅在本函数内存中传递，绝不写入日志、历史记录或配置文件。
+ */
+export async function encryptPdf(
+  inputPath: string,
+  outputPath: string,
+  userPassword: string,
+  options?: EncryptPdfOptions
+): Promise<string> {
+  const password = (userPassword || '').trim();
+  if (!password) throw new UserFacingError('请设置打开密码');
+  if (!fs.existsSync(inputPath)) throw new UserFacingError(`找不到文件：${inputPath}`);
+  const { PDFDocument: SecuredPDFDocument } = await import('pdf-lib-with-encrypt');
+  const bytes = fs.readFileSync(inputPath);
+  let doc: any;
+  try {
+    doc = await SecuredPDFDocument.load(bytes);
+  } catch (error) {
+    if (classifyEncryptPasswordError(error)) {
+      throw new UserFacingError('源文件已加密，请先移除原密码再重新设置');
+    }
+    throw new UserFacingError('文件打不开，可能不是有效的 PDF 或已损坏');
+  }
+  await doc.encrypt({
+    userPassword: password,
+    ownerPassword: options?.ownerPassword || password
+  });
+  fs.writeFileSync(outputPath, await doc.save());
+  return outputPath;
+}
+
+/**
+ * 校验当前密码并另存为无密码 PDF；密码错误返回结构化错误 PASSWORD_INCORRECT。
+ * 密码仅在本函数内存中传递，绝不写入日志、历史记录或配置文件。
+ */
+export async function decryptPdf(
+  inputPath: string,
+  outputPath: string,
+  password: string
+): Promise<string> {
+  const pwd = (password || '').trim();
+  if (!pwd) throw new PdfPasswordError('PASSWORD_REQUIRED');
+  if (!fs.existsSync(inputPath)) throw new UserFacingError(`找不到文件：${inputPath}`);
+  const { PDFDocument: SecuredPDFDocument } = await import('pdf-lib-with-encrypt');
+  const bytes = fs.readFileSync(inputPath);
+  let doc: any;
+  try {
+    doc = await SecuredPDFDocument.load(bytes, { password: pwd });
+  } catch (error) {
+    const code = classifyEncryptPasswordError(error);
+    if (code) throw new PdfPasswordError(code);
+    throw new UserFacingError('文件打不开，可能不是有效的 PDF 或已损坏');
+  }
+  // 不调用 encrypt，save 即为无密码版本
+  fs.writeFileSync(outputPath, await doc.save());
+  return outputPath;
 }

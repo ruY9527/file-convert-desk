@@ -40,17 +40,23 @@ const FileDropZone: React.FC<FileDropZoneProps> = ({ onFilesSelected }) => {
   /** Electron：按路径扫描（支持文件夹递归）；浏览器：直接用 File 列表 */
   const acceptElectronPaths = useCallback(async (paths: string[]) => {
     const collected: string[] = [];
+    const relativeDirs: string[] = [];
     let ignored = 0;
     let truncated = false;
 
     for (const target of paths) {
       const scan = await window.electronAPI!.scanFolder(target);
       collected.push(...scan.files);
+      relativeDirs.push(...(scan.relativeDirs || scan.files.map(() => '')));
       ignored += scan.ignoredCount;
       truncated = truncated || scan.truncated;
     }
 
     const { infos, skipped } = await pathsToFileInfos(collected);
+    // 按路径回填相对目录（跳过无法读取的文件）
+    const relMap = new Map<string, string>();
+    collected.forEach((p, i) => relMap.set(p, relativeDirs[i] || ''));
+    infos.forEach(info => { info.relativeDir = relMap.get(info.path) || ''; });
     if (infos.length > 0) onFilesSelected(infos);
     if (skipped.length > 0) alert(t('errUnsupportedDoc'));
 

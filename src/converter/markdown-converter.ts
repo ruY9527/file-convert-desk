@@ -65,47 +65,69 @@ ${htmlContent}
     return this.toPDFHtml(markdown, options);
   }
 
-  async toDOCX(markdown: string): Promise<Buffer> {
+  async toDOCX(markdown: string, options?: ConversionOptions): Promise<Buffer> {
     const { Document, Packer, Paragraph, TextRun, HeadingLevel } = await import('docx');
+    const { docxBodyParagraphStyle, docxNonBodyParagraphStyle, docxRunStyle } = await import('./docx-style');
+    const style = options?.docxStyle;
+    const runDefaults = docxRunStyle(style);
+    const bodyPara = docxBodyParagraphStyle(style);
+    const nonBodyPara = docxNonBodyParagraphStyle(style);
 
     const lines = markdown.split('\n');
     const paragraphs: any[] = [];
+    let inCodeBlock = false;
 
     for (const line of lines) {
       const trimmedLine = line.trim();
 
+      if (/^```/.test(trimmedLine)) {
+        inCodeBlock = !inCodeBlock;
+        continue;
+      }
       if (!trimmedLine) {
         continue;
       }
 
       let headingLevel: typeof HeadingLevel[keyof typeof HeadingLevel] | undefined;
       let text = trimmedLine;
+      let isNonBody = inCodeBlock;
 
-      if (trimmedLine.startsWith('# ')) {
+      if (inCodeBlock) {
+        // 代码块内所有行均不应用首行缩进
+      } else if (trimmedLine.startsWith('# ')) {
         headingLevel = HeadingLevel.HEADING_1;
         text = trimmedLine.substring(2);
+        isNonBody = true;
       } else if (trimmedLine.startsWith('## ')) {
         headingLevel = HeadingLevel.HEADING_2;
         text = trimmedLine.substring(3);
+        isNonBody = true;
       } else if (trimmedLine.startsWith('### ')) {
         headingLevel = HeadingLevel.HEADING_3;
         text = trimmedLine.substring(4);
+        isNonBody = true;
       } else if (trimmedLine.startsWith('#### ')) {
         headingLevel = HeadingLevel.HEADING_4;
         text = trimmedLine.substring(5);
+        isNonBody = true;
       } else if (trimmedLine.startsWith('##### ')) {
         headingLevel = HeadingLevel.HEADING_5;
         text = trimmedLine.substring(6);
+        isNonBody = true;
       } else if (trimmedLine.startsWith('###### ')) {
         headingLevel = HeadingLevel.HEADING_6;
         text = trimmedLine.substring(7);
+        isNonBody = true;
+      } else if (/^[-*+]\s+/.test(trimmedLine) || /^\d+\.\s+/.test(trimmedLine) || /^>\s?/.test(trimmedLine)) {
+        isNonBody = true;
       }
 
-      const textRuns = this.parseInlineFormatting(text, TextRun);
+      const textRuns = this.parseInlineFormatting(text, TextRun, runDefaults);
 
       const paragraph = new Paragraph({
         children: textRuns,
-        heading: headingLevel
+        heading: headingLevel,
+        ...(isNonBody ? nonBodyPara : bodyPara)
       });
 
       paragraphs.push(paragraph);
@@ -145,8 +167,9 @@ ${htmlContent}
     return Buffer.from(text.trim(), 'utf-8');
   }
 
-  private parseInlineFormatting(text: string, TextRun: new (options: any) => any): any[] {
+  private parseInlineFormatting(text: string, TextRun: new (options: any) => any, runDefaults?: object): any[] {
     const runs: any[] = [];
+    const defaults = runDefaults || {};
 
     const regex = /(\*\*(.*?)\*\*|\*(.*?)\*|`(.*?)`)/g;
     let lastIndex = 0;
@@ -155,22 +178,26 @@ ${htmlContent}
     while ((match = regex.exec(text)) !== null) {
       if (match.index > lastIndex) {
         runs.push(new TextRun({
+          ...defaults,
           text: text.substring(lastIndex, match.index)
         }));
       }
 
       if (match[2]) {
         runs.push(new TextRun({
+          ...defaults,
           text: match[2],
           bold: true
         }));
       } else if (match[3]) {
         runs.push(new TextRun({
+          ...defaults,
           text: match[3],
           italics: true
         }));
       } else if (match[4]) {
         runs.push(new TextRun({
+          ...defaults,
           text: match[4],
           font: 'Courier New'
         }));
@@ -181,12 +208,13 @@ ${htmlContent}
 
     if (lastIndex < text.length) {
       runs.push(new TextRun({
+        ...defaults,
         text: text.substring(lastIndex)
       }));
     }
 
     if (runs.length === 0) {
-      runs.push(new TextRun({ text }));
+      runs.push(new TextRun({ ...defaults, text }));
     }
 
     return runs;

@@ -90,8 +90,12 @@ export class TextConverter {
     return this.toPDFHtml(text, options);
   }
 
-  async toDOCX(text: string): Promise<Buffer> {
+  async toDOCX(text: string, options?: ConversionOptions): Promise<Buffer> {
     const { Document, Packer, Paragraph, TextRun } = await import('docx');
+    const { docxBodyParagraphStyle, docxRunStyle } = await import('./docx-style');
+    const style = options?.docxStyle;
+    const runDefaults = docxRunStyle(style);
+    const bodyPara = docxBodyParagraphStyle(style);
 
     const paragraphs = text.split(/\n\s*\n/);
 
@@ -100,10 +104,12 @@ export class TextConverter {
       .map(para => {
         const trimmed = para.trim();
         return new Paragraph({
+          ...bodyPara,
           children: [
             new TextRun({
+              ...runDefaults,
               text: trimmed,
-              size: 24
+              size: style?.fontSize ? runDefaults.size : 24
             })
           ]
         });

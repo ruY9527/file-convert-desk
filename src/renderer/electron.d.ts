@@ -1,4 +1,4 @@
-import { AiTask, AppSettings, ConversionPreset, ConversionResult, FileFormat, FileInfo, FolderScanResult, HistoryEntry, Locale, PdfMetadata, PdfSplitMode, PdfWatermarkOptions, PreviewContent, ConversionOptions, ConversionProgress, SystemPaths, WatchFolderRule } from '../types';
+import { AiTask, AppSettings, ConversionPreset, ConversionResult, EncryptPdfOptions, FileFormat, FileInfo, FolderScanResult, HistoryEntry, Locale, PageSpec, PdfMetadata, PdfSplitMode, PdfToImageOptions, PdfToImageResult, PdfWatermarkOptions, PreviewContent, ConversionOptions, ConversionProgress, SystemPaths, WatchFolderRule } from '../types';
 
 interface ElectronAPI {
   selectFiles(): Promise<string[]>;
@@ -46,6 +46,17 @@ interface ElectronAPI {
   pdfUpdateMetadata(inputPath: string, outputPath: string, metadata: PdfMetadata): Promise<string>;
   pdfStripMetadata(inputPath: string, outputPath: string): Promise<string>;
   pdfSplitOutline(inputPath: string, outputDir: string): Promise<string[]>;
+  pdfToImages(options: PdfToImageOptions): Promise<PdfToImageResult>;
+  pdfOrganize(inputPath: string, outputPath: string, pages: PageSpec[]): Promise<string>;
+  pdfEncrypt(inputPath: string, outputPath: string, userPassword: string, options?: EncryptPdfOptions): Promise<string>;
+  pdfDecrypt(inputPath: string, outputPath: string, password: string): Promise<{ success: boolean; outputPath?: string; code?: string; error?: string }>;
+  pdfThumbnails(filePath: string, pageIndices: number[], scale?: number): Promise<{ sourceIndex: number; data: string; width: number; height: number }[]>;
+  postprocessMergePdfs(outputPaths: string[]): Promise<string>;
+  postprocessZip(outputPaths: string[], zipPath: string): Promise<string>;
+  pdfPipeline(options: { inputPaths: string[]; outputPath: string; watermark?: PdfWatermarkOptions; encryptPassword?: string }): Promise<{ outputPath: string; steps: string[] }>;
+  exportDiagnostics(): Promise<string | undefined>;
+  exportBackup(): Promise<string | undefined>;
+  importBackup(): Promise<{ ok: boolean; error?: string; backedUpFiles: string[] } | undefined>;
   getHistory(): Promise<HistoryEntry[]>;
   addHistory(entry: HistoryEntry): Promise<HistoryEntry[]>;
   removeHistory(id: string): Promise<HistoryEntry[]>;

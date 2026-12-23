@@ -5,6 +5,7 @@ import {
   AiTask,
   AppSettings,
   ConflictStrategy,
+  FolderOutputMode,
   DEFAULT_AI_CONFIG,
   DEFAULT_SETTINGS,
   FileFormat,
@@ -12,6 +13,7 @@ import {
   Locale,
   OutputMode,
   PageOrientation,
+  PdfHeaderFooterOptions,
   PdfTheme,
   ThemeMode,
   WatchFolderRule
@@ -29,6 +31,7 @@ const IMAGE_MODES: ImageExportMode[] = ['inline', 'folder'];
 const LOCALES: Locale[] = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'];
 const THEME_MODES: ThemeMode[] = ['system', 'light', 'dark'];
 const AI_TASKS: AiTask[] = ['fix-ocr', 'structure-md', 'repair-table', 'summarize'];
+const FOLDER_OUTPUT_MODES: FolderOutputMode[] = ['flat', 'preserve'];
 const FORMATS: FileFormat[] = ['pdf', 'docx', 'md', 'html', 'txt'];
 
 function pick<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
@@ -45,6 +48,17 @@ function normalizeAiConfig(raw: unknown): AiConfig {
     tasks: Array.isArray(source.tasks)
       ? Array.from(new Set(source.tasks.filter((task): task is AiTask => AI_TASKS.includes(task))))
       : []
+  };
+}
+
+function normalizeHeaderFooter(raw: unknown): PdfHeaderFooterOptions {
+  const source = (raw && typeof raw === 'object' ? raw : {}) as Partial<PdfHeaderFooterOptions>;
+  return {
+    enabled: source.enabled === true,
+    headerText: typeof source.headerText === 'string' ? source.headerText.slice(0, 300) : undefined,
+    footerText: typeof source.footerText === 'string' ? source.footerText.slice(0, 300) : undefined,
+    showPageNumbers: source.showPageNumbers === true,
+    hideOnFirstPage: source.hideOnFirstPage === true
   };
 }
 
@@ -92,6 +106,20 @@ export function normalizeSettings(raw: unknown): AppSettings {
       ? source.miniWindowShortcut
       : undefined,
     contextMenuEnabled: source.contextMenuEnabled === true,
+    folderOutputMode: pick(source.folderOutputMode, FOLDER_OUTPUT_MODES, DEFAULT_SETTINGS.folderOutputMode),
+    filenameTemplate: typeof source.filenameTemplate === 'string' ? source.filenameTemplate.slice(0, 200) : '',
+    pdfHeaderFooter: normalizeHeaderFooter(source.pdfHeaderFooter),
+    customCss: typeof source.customCss === 'string' ? source.customCss.slice(0, 20000) : '',
+    docxStyle: {
+      fontFamily: typeof source.docxStyle?.fontFamily === 'string' ? source.docxStyle.fontFamily.slice(0, 80) : undefined,
+      fontSize: typeof source.docxStyle?.fontSize === 'number' ? source.docxStyle.fontSize : undefined,
+      lineSpacing: typeof source.docxStyle?.lineSpacing === 'number' ? source.docxStyle.lineSpacing : undefined,
+      firstLineIndentChars: typeof source.docxStyle?.firstLineIndentChars === 'number'
+        ? source.docxStyle.firstLineIndentChars : 0
+    },
+    mergeOutputToSinglePdf: source.mergeOutputToSinglePdf === true,
+    zipOutputs: source.zipOutputs === true,
+    openOutputDirAfterDone: source.openOutputDirAfterDone === true,
     aiConfig: normalizeAiConfig(source.aiConfig),
     watchFolders: normalizeWatchFolders(source.watchFolders),
     windowBounds: validBounds

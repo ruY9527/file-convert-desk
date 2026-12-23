@@ -2,13 +2,13 @@ import { app, BrowserWindow, ipcMain, dialog, shell, Menu, Tray, nativeImage, sa
 import * as path from 'path';
 import * as fs from 'fs';
 import { FileConverter, SUPPORTED_EXTENSIONS, detectFormat } from '../converter';
-import { AiTask, AppSettings, ConversionOptions, ConversionPreset, FolderScanResult, HistoryEntry, Locale, PdfMetadata, PdfSplitMode, PdfWatermarkOptions, PreviewContent, SystemPaths, WatchFolderRule, createFileInfo } from '../types';
+import { AiTask, AppSettings, ConversionOptions, ConversionPreset, EncryptPdfOptions, FolderScanResult, HistoryEntry, Locale, PageSpec, PdfMetadata, PdfSplitMode, PdfToImageOptions, PdfToImageResult, PdfWatermarkOptions, PreviewContent, SystemPaths, WatchFolderRule, createFileInfo } from '../types';
 import { detectLocale, translate, TranslationKey } from '../i18n';
 import { renderHtmlToPdf } from './pdf-renderer';
 import { loadSettings, saveSettings } from './settings-store';
 import { scanFolder } from './folder-scanner';
 import { addHistory, clearHistory, loadHistory, removeHistory } from './history-store';
-import { readPreviewContent } from './preview-service';
+import { readPreviewContent, renderPdfThumbnails } from './preview-service';
 import {
   deletePreset, exportPresets, importPresets, listPresets, renamePreset, savePreset,
   PresetImportResult
@@ -18,10 +18,15 @@ import {
 } from './ai-service';
 import { WatchManager, isRuleValid } from './watch-folder';
 import {
-  addWatermark, getPdfMetadata, mergePdfs, splitPdf, splitPdfByOutline,
-  stripPdfMetadata, updatePdfMetadata
+  addWatermark, decryptPdf, encryptPdf, getPdfMetadata, mergePdfs, organizePdf,
+  splitPdf, splitPdfByOutline, stripPdfMetadata, updatePdfMetadata
 } from '../converter/pdf-tools';
 import { renderWatermarkPng } from './watermark-renderer';
+import { exportPdfToImages } from '../converter/pdf-image-exporter';
+import { mergeOutputsToSinglePdf, packOutputsToZip } from './post-process';
+import { runPdfPipeline, PdfPipelineOptions } from './pdf-pipeline';
+import { logger, exportDiagnosticPackage, appendLog } from './logger';
+import { exportBackup, importBackup } from './backup-service';
 import { JobQueue } from './job-queue';
 import { createWorkerFactory } from './worker-factory';
 import { MiniWindow } from './mini-window';
@@ -208,6 +213,7 @@ async function handleWatchFile(ruleId: string, filePath: string): Promise<void> 
     }
     mainWindow?.webContents.send('history-updated');
   } catch (error) {
+    logger.error(userDataDir, `watch convert failed: ${error instanceof Error ? error.message : String(error)}`);
     notify(t('watcherNotifyError', { name: fileName }), error instanceof Error ? error.message : '');
   }
 }
@@ -249,6 +255,7 @@ function syncWatchers(rules: WatchFolderRule[]): { applied: WatchFolderRule[]; e
 }
 
 app.whenReady().then(() => {
+  logger.info(app.getPath('userData'), `app started v${app.getVersion()} platform=${process.platform} arch=${process.arch}`);
   currentLocale = initializeLocale();
   // 启动时自动清理 30 天前的历史记录
   loadHistory(app.getPath('userData'));
@@ -606,3 +613,102 @@ ipcMain.handle('pdf-strip-metadata', async (
 ipcMain.handle('pdf-split-outline', async (
   _event, inputPath: string, outputDir: string
 ): Promise<string[]> => splitPdfByOutline(inputPath, outputDir));
+
+ipcMain.handle('pdf-to-images', async (
+  _event, options: PdfToImageOptions
+): Promise<PdfToImageResult> => exportPdfToImages(options));
+
+ipcMain.handle('pdf-organize', async (
+  _event, inputPath: string, outputPath: string, pages: PageSpec[]
+): Promise<string> => organizePdf(inputPath, outputPath, pages));
+
+ipcMain.handle('pdf-encrypt', async (
+  _event, inputPath: string, outputPath: string, userPassword: string, options?: EncryptPdfOptions
+): Promise<string> => encryptPdf(inputPath, outputPath, userPassword, options));
+
+/** 解密失败时返回结构化错误码，严禁记录或返回密码本身 */
+ipcMain.handle('pdf-decrypt', async (
+  _event, inputPath: string, outputPath: string, password: string
+): Promise<{ success: boolean; outputPath?: string; code?: string; error?: string }> => {
+  try {
+    return { success: true, outputPath: await decryptPdf(inputPath, outputPath, password) };
+  } catch (error) {
+    const code = error && typeof error === 'object' && 'code' in error
+      ? String((error as { code: unknown }).code)
+      : undefined;
+    return {
+      success: false,
+      code: code === 'PASSWORD_INCORRECT' || code === 'PASSWORD_REQUIRED' ? code : undefined,
+      error: code ? (error instanceof Error ? error.message : '密码错误') : '文件打不开，可能不是有效的 PDF'
+    };
+  }
+});
+
+ipcMain.handle('pdf-thumbnails', async (
+  _event, filePath: string, pageIndices: number[], scale?: number
+) => renderPdfThumbnails(filePath, pageIndices, scale));
+
+ipcMain.handle('postprocess-merge-pdfs', async (_event, outputPaths: string[]): Promise<string> =>
+  mergeOutputsToSinglePdf(outputPaths));
+
+ipcMain.handle('postprocess-zip', async (_event, outputPaths: string[], zipPath: string): Promise<string> =>
+  packOutputsToZip(outputPaths, zipPath));
+
+/** 工具箱串联流水线：合并 → 水印 → 加密，自动清理临时文件 */
+ipcMain.handle('pdf-pipeline', async (_event, options: PdfPipelineOptions) =>
+  runPdfPipeline(options));
+
+/* ========== v2.2 阶段 4：诊断日志与配置备份 ========== */
+
+ipcMain.handle('export-diagnostics', async () => {
+  const userDataDir = app.getPath('userData');
+  const opts: SaveDialogOptions = {
+    title: t('dialogExportDiagnostics'),
+    defaultPath: `diagnostics-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.zip`,
+    filters: [{ name: 'ZIP', extensions: ['zip'] }]
+  };
+  const result = mainWindow
+    ? await dialog.showSaveDialog(mainWindow, opts)
+    : await dialog.showSaveDialog(opts);
+  if (result.canceled || !result.filePath) return undefined;
+  return exportDiagnosticPackage({
+    userDataDir,
+    version: app.getVersion(),
+    workerStatus: { concurrency: jobQueue.concurrency, jobs: jobQueue.listJobs().length }
+  }, result.filePath);
+});
+
+ipcMain.handle('export-backup', async () => {
+  const userDataDir = app.getPath('userData');
+  const opts: SaveDialogOptions = {
+    title: t('dialogExportBackup'),
+    defaultPath: `fcd-backup-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.zip`,
+    filters: [{ name: 'ZIP', extensions: ['zip'] }]
+  };
+  const result = mainWindow
+    ? await dialog.showSaveDialog(mainWindow, opts)
+    : await dialog.showSaveDialog(opts);
+  if (result.canceled || !result.filePath) return undefined;
+  return exportBackup(userDataDir, result.filePath);
+});
+
+ipcMain.handle('import-backup', async () => {
+  const userDataDir = app.getPath('userData');
+  const opts: OpenDialogOptions = {
+    title: t('dialogImportBackup'),
+    properties: ['openFile'],
+    filters: [{ name: 'ZIP', extensions: ['zip'] }]
+  };
+  const result = mainWindow
+    ? await dialog.showOpenDialog(mainWindow, opts)
+    : await dialog.showOpenDialog(opts);
+  if (result.canceled || !result.filePaths[0]) return undefined;
+  const res = await importBackup(userDataDir, fs.readFileSync(result.filePaths[0]));
+  if (res.ok) {
+    currentLocale = loadSettings(userDataDir).locale;
+    applyThemeMode(loadSettings(userDataDir).themeMode);
+    jobQueue.setConcurrency(loadSettings(userDataDir).concurrency);
+    refreshTrayMenu();
+  }
+  return res;
+});

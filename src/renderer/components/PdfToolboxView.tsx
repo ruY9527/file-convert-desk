@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { PdfMetadata, PdfSplitMode, PdfWatermarkOptions } from '../../types';
+import { PdfMetadata, PdfSplitMode, PdfToImageOptions, PdfWatermarkOptions } from '../../types';
 import { useTranslation } from '../../i18n/I18nProvider';
+import PdfOrganizer from './PdfOrganizer';
 
-type SubTab = 'merge' | 'split' | 'watermark' | 'metadata' | 'outline';
+type SubTab = 'merge' | 'split' | 'watermark' | 'metadata' | 'outline' | 'images' | 'organize' | 'security' | 'pipeline';
 
 const DEFAULT_WATERMARK: PdfWatermarkOptions = {
   text: '',
@@ -26,16 +27,29 @@ const PdfToolboxView: React.FC = () => {
   const [metadataFile, setMetadataFile] = useState('');
   const [metadata, setMetadata] = useState<PdfMetadata>({});
   const [outlineFile, setOutlineFile] = useState('');
+  const [imagesFile, setImagesFile] = useState('');
+  const [imageFormat, setImageFormat] = useState<'png' | 'jpg'>('png');
+  const [imageScale, setImageScale] = useState<1.5 | 2 | 3>(2);
+  const [imageQuality, setImageQuality] = useState(90);
+  const [imageMode, setImageMode] = useState<'files' | 'zip' | 'long-image'>('files');
+  const [securityFile, setSecurityFile] = useState('');
+  const [encryptPassword, setEncryptPassword] = useState('');
+  const [decryptPassword, setDecryptPassword] = useState('');
+  const [pipelinePassword, setPipelinePassword] = useState('');
   const [outputs, setOutputs] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const tabs: { value: SubTab; key: 'pdfMergeTab' | 'pdfSplitTab' | 'pdfWatermarkTab' | 'pdfMetadataTab' | 'pdfOutlineTab' }[] = [
+  const tabs: { value: SubTab; key: 'pdfMergeTab' | 'pdfSplitTab' | 'pdfWatermarkTab' | 'pdfMetadataTab' | 'pdfOutlineTab' | 'pdfToImagesTab' | 'pdfOrganizerTab' | 'pdfSecurityTab' | 'pdfPipelineTab' }[] = [
     { value: 'merge', key: 'pdfMergeTab' },
     { value: 'split', key: 'pdfSplitTab' },
     { value: 'watermark', key: 'pdfWatermarkTab' },
     { value: 'metadata', key: 'pdfMetadataTab' },
-    { value: 'outline', key: 'pdfOutlineTab' }
+    { value: 'outline', key: 'pdfOutlineTab' },
+    { value: 'images', key: 'pdfToImagesTab' },
+    { value: 'organize', key: 'pdfOrganizerTab' },
+    { value: 'security', key: 'pdfSecurityTab' },
+    { value: 'pipeline', key: 'pdfPipelineTab' }
   ];
 
   const pickPdfs = async (multiple: boolean): Promise<string[]> => {
@@ -121,6 +135,50 @@ const PdfToolboxView: React.FC = () => {
     return window.electronAPI!.pdfSplitOutline(outlineFile, dir);
   });
 
+  const handleToImages = () => run(async () => {
+    const dir = await window.electronAPI!.selectOutputDir();
+    if (!dir) return [];
+    const options: PdfToImageOptions = {
+      inputPath: imagesFile,
+      outputDir: dir,
+      format: imageFormat,
+      scale: imageScale,
+      quality: imageQuality,
+      mode: imageMode,
+      pageRanges: rangeInput
+    };
+    const result = await window.electronAPI!.pdfToImages(options);
+    return result.outputs;
+  });
+
+  const handleEncrypt = () => run(async () => {
+    const out = await pickOutputFile(`${splitBaseName(securityFile)}-encrypted.pdf`);
+    if (!out) return [];
+    return [await window.electronAPI!.pdfEncrypt(securityFile, out, encryptPassword)];
+  });
+
+  const handleDecrypt = () => run(async () => {
+    const out = await pickOutputFile(`${splitBaseName(securityFile)}-decrypted.pdf`);
+    if (!out) return [];
+    const res = await window.electronAPI!.pdfDecrypt(securityFile, out, decryptPassword);
+    if (!res.success) {
+      throw new Error(res.code === 'PASSWORD_INCORRECT' ? t('pdfPasswordWrong') : (res.error || t('errPassword')));
+    }
+    return res.outputPath ? [res.outputPath] : [];
+  });
+
+  const handlePipeline = () => run(async () => {
+    const out = await pickOutputFile(`${splitBaseName(mergeFiles[0] || 'document')}-pipeline.pdf`);
+    if (!out) return [];
+    const res = await window.electronAPI!.pdfPipeline({
+      inputPaths: mergeFiles,
+      outputPath: out,
+      watermark: watermark.text.trim() ? watermark : undefined,
+      encryptPassword: pipelinePassword.trim() || undefined
+    });
+    return [res.outputPath];
+  });
+
   return (
     <div className="card">
       <h3 style={{ marginBottom: '16px' }}>{t('tabPdfToolbox')}</h3>
@@ -135,7 +193,14 @@ const PdfToolboxView: React.FC = () => {
               background: subTab === tab.value ? 'var(--primary-color)' : 'var(--bg-surface)',
               color: subTab === tab.value ? 'var(--text-inverse)' : 'var(--text-primary)'
             }}
-            onClick={() => { setSubTab(tab.value); setError(null); setOutputs([]); }}
+            onClick={() => {
+              setSubTab(tab.value);
+              setError(null);
+              setOutputs([]);
+              setEncryptPassword('');
+              setDecryptPassword('');
+              setPipelinePassword('');
+            }}
           >{t(tab.key)}</button>
         ))}
       </div>
@@ -318,6 +383,133 @@ const PdfToolboxView: React.FC = () => {
             {t('pdfOutlineRun')}
           </button>
           <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '10px' }}>{t('pdfOutlineEmpty')}</div>
+        </div>
+      )}
+
+      {subTab === 'images' && (
+        <div>
+          <div style={{ marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-secondary" onClick={async () =>
+              setImagesFile((await pickPdfs(false))[0] || '')}>{t('pdfSelectSingle')}</button>
+            {imagesFile && <div style={{ fontSize: '12px', color: 'var(--text-muted)', wordBreak: 'break-all' }}>{imagesFile}</div>}
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', marginBottom: '10px', fontSize: '12px' }}>
+            <label>
+              {t('pdfToImagesFormat')}
+              <select value={imageFormat} onChange={e => setImageFormat(e.target.value as 'png' | 'jpg')}
+                style={{ marginLeft: '6px', padding: '4px 8px', borderRadius: '6px', border: '1px solid var(--border-color)' }}>
+                <option value="png">PNG</option>
+                <option value="jpg">JPG</option>
+              </select>
+            </label>
+            <label>
+              {t('pdfToImagesScale')}
+              <select value={imageScale} onChange={e => setImageScale(Number(e.target.value) as 1.5 | 2 | 3)}
+                style={{ marginLeft: '6px', padding: '4px 8px', borderRadius: '6px', border: '1px solid var(--border-color)' }}>
+                <option value={1.5}>1.5x</option>
+                <option value={2}>2x</option>
+                <option value={3}>3x</option>
+              </select>
+            </label>
+            {imageFormat === 'jpg' && (
+              <label>
+                {t('pdfToImagesQuality')}
+                <input type="number" min={60} max={100} value={imageQuality}
+                  onChange={e => setImageQuality(Number(e.target.value))}
+                  style={{ width: '70px', marginLeft: '6px', padding: '4px 8px', borderRadius: '6px', border: '1px solid var(--border-color)' }} />
+              </label>
+            )}
+          </div>
+          <div className="settings-group" style={{ marginBottom: '10px' }}>
+            {(['files', 'zip', 'long-image'] as const).map(mode => (
+              <button key={mode} type="button"
+                style={{
+                  padding: '6px 12px', borderRadius: '6px', fontSize: '12px', cursor: 'pointer',
+                  border: '1px solid ' + (imageMode === mode ? 'var(--primary-color)' : 'var(--border-color)'),
+                  background: imageMode === mode ? 'var(--primary-color)' : 'var(--bg-surface)',
+                  color: imageMode === mode ? 'var(--text-inverse)' : 'var(--text-primary)'
+                }}
+                onClick={() => setImageMode(mode)}>
+                {t(mode === 'files' ? 'pdfToImagesModeFiles' : mode === 'zip' ? 'pdfToImagesModeZip' : 'pdfToImagesModeLong')}
+              </button>
+            ))}
+          </div>
+          <input
+            type="text" value={rangeInput} onChange={e => setRangeInput(e.target.value)}
+            placeholder={t('pdfRangeLabel')}
+            style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid var(--border-color)', marginBottom: '10px' }}
+          />
+          <button type="button" className="btn btn-primary" disabled={busy || !imagesFile} onClick={handleToImages}>
+            {t('pdfToImagesRun')}
+          </button>
+        </div>
+      )}
+
+      {subTab === 'organize' && <PdfOrganizer />}
+
+      {subTab === 'security' && (
+        <div>
+          <div style={{ marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-secondary" onClick={async () =>
+              setSecurityFile((await pickPdfs(false))[0] || '')}>{t('pdfSelectSingle')}</button>
+            {securityFile && <div style={{ fontSize: '12px', color: 'var(--text-muted)', wordBreak: 'break-all' }}>{securityFile}</div>}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px' }}>
+            <div style={{ border: '1px solid var(--border-color)', borderRadius: '6px', padding: '12px' }}>
+              <div className="settings-title">{t('pdfEncryptTitle')}</div>
+              <input type="password" value={encryptPassword} onChange={e => setEncryptPassword(e.target.value)}
+                placeholder={t('pdfEncryptPassword')}
+                style={{ width: '100%', padding: '6px 8px', borderRadius: '6px', border: '1px solid var(--border-color)', marginBottom: '8px' }} />
+              <button type="button" className="btn btn-primary" disabled={busy || !securityFile || !encryptPassword.trim()} onClick={handleEncrypt}>
+                {t('pdfEncryptRun')}
+              </button>
+            </div>
+            <div style={{ border: '1px solid var(--border-color)', borderRadius: '6px', padding: '12px' }}>
+              <div className="settings-title">{t('pdfDecryptTitle')}</div>
+              <input type="password" value={decryptPassword} onChange={e => setDecryptPassword(e.target.value)}
+                placeholder={t('pdfDecryptPassword')}
+                style={{ width: '100%', padding: '6px 8px', borderRadius: '6px', border: '1px solid var(--border-color)', marginBottom: '8px' }} />
+              <button type="button" className="btn btn-primary" disabled={busy || !securityFile || !decryptPassword.trim()} onClick={handleDecrypt}>
+                {t('pdfDecryptRun')}
+              </button>
+            </div>
+          </div>
+          <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '10px' }}>{t('pdfPasswordPrivacyHint')}</div>
+        </div>
+      )}
+
+      {subTab === 'pipeline' && (
+        <div>
+          <div style={{ fontSize: '13px', marginBottom: '10px', color: 'var(--text-secondary)' }}>{t('pdfPipelineHint')}</div>
+          <div className="settings-group" style={{ marginBottom: '10px' }}>
+            <button type="button" className="btn btn-secondary" onClick={async () => {
+              const picked = await pickPdfs(true);
+              if (picked.length > 0) setMergeFiles(prev => [...prev, ...picked]);
+            }}>{t('pdfSelectFiles')}</button>
+            {mergeFiles.length > 0 && (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setMergeFiles([])}>{t('remove')}</button>
+            )}
+          </div>
+          {mergeFiles.length > 0 && (
+            <ul style={{ margin: '8px 0', paddingLeft: '18px', fontSize: '12px', wordBreak: 'break-all' }}>
+              {mergeFiles.map((file, i) => <li key={`${file}:${i}`}>{file}</li>)}
+            </ul>
+          )}
+          <label style={{ display: 'block', fontSize: '12px', marginBottom: '8px' }}>
+            {t('pdfWatermarkText')}
+            <input type="text" value={watermark.text} onChange={e => setWatermark(prev => ({ ...prev, text: e.target.value }))}
+              placeholder={t('pdfPipelineOptional')}
+              style={{ width: '100%', marginTop: '4px', padding: '6px 8px', borderRadius: '6px', border: '1px solid var(--border-color)' }} />
+          </label>
+          <label style={{ display: 'block', fontSize: '12px', marginBottom: '10px' }}>
+            {t('pdfEncryptPassword')}
+            <input type="password" value={pipelinePassword} onChange={e => setPipelinePassword(e.target.value)}
+              placeholder={t('pdfPipelineOptional')}
+              style={{ width: '100%', marginTop: '4px', padding: '6px 8px', borderRadius: '6px', border: '1px solid var(--border-color)' }} />
+          </label>
+          <button type="button" className="btn btn-primary" disabled={busy || mergeFiles.length < 2} onClick={handlePipeline}>
+            {t('pdfPipelineRun')}
+          </button>
         </div>
       )}
 

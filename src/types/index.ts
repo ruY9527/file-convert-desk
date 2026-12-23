@@ -25,6 +25,8 @@ export interface FileInfo {
   name: string;
   format: FileFormat;
   size: number;
+  /** 批量扫文件夹时相对于所选根目录的子目录（v2.2 阶段 1） */
+  relativeDir?: string;
 }
 
 export function createFileInfo(path: string, name: string, format: FileFormat, size: number): FileInfo {
@@ -43,6 +45,17 @@ export type OutputMode = 'same-dir' | 'downloads' | 'desktop' | 'custom';
 /** 文件名冲突策略 */
 export type ConflictStrategy = 'auto-number' | 'suffix-converted' | 'overwrite-confirm';
 
+/** 批量扫文件夹时的输出目录结构（v2.2 阶段 1） */
+export type FolderOutputMode = 'flat' | 'preserve';
+
+/** 批量命名模板上下文（v2.2 阶段 1） */
+export interface FilenameTemplateVars {
+  name: string;
+  target: string;
+  index: number;
+  date?: Date;
+}
+
 /** 内置 PDF 排版主题（零新增依赖，纯 CSS 模板） */
 export type PdfTheme = 'clean' | 'academic' | 'dark-code';
 
@@ -50,6 +63,22 @@ export interface EpubMeta {
   title?: string;
   author?: string;
   language?: string;
+}
+
+/** PDF 页眉/页脚/页码（v2.2 阶段 3，对接 printToPDF） */
+export interface PdfHeaderFooterOptions {
+  enabled: boolean;
+  /** 支持 {title} / {date} */
+  headerText?: string;
+  footerText?: string;
+  showPageNumbers?: boolean;
+  hideOnFirstPage?: boolean;
+}
+
+/** 工具箱串联流水线选项（合并 → 水印 → 加密） */
+export interface PipelineOptions {
+  watermark?: PdfWatermarkOptions;
+  encryptPassword?: string;
 }
 
 export interface ConversionOptions {
@@ -86,6 +115,28 @@ export interface ConversionOptions {
   pageRanges?: string;
   /** 本次转换可勾选的 AI 后处理任务（默认空，不触发任何 AI 请求） */
   aiTasks?: AiTask[];
+  /** 批量命名模板（如 {name}_{index:03d}）；未设置则沿用原文件名 */
+  filenameTemplate?: string;
+  /** 批量序号（1-based），供 {index} 占位符使用 */
+  fileIndex?: number;
+  /** 批量扫文件夹时文件相对于所选根目录的子目录路径 */
+  relativeDir?: string;
+  /** 目录结构模式：平坦 / 保留相对层级 */
+  folderOutputMode?: FolderOutputMode;
+  /** PDF 页眉/页脚/页码 */
+  pdfHeaderFooter?: PdfHeaderFooterOptions;
+  /** 自定义 CSS 注入（已移除外部网络引用） */
+  customCss?: string;
+  /** DOCX 中文排版样式 */
+  docxStyle?: DocxStyleOptions;
+}
+
+/** DOCX 中文排版选项（v2.2 阶段 3） */
+export interface DocxStyleOptions {
+  fontFamily?: string;
+  fontSize?: number;
+  lineSpacing?: number;
+  firstLineIndentChars?: number;
 }
 
 /** 可选 AI 辅助排版配置（默认关闭，关闭时零网络请求） */
@@ -130,6 +181,22 @@ export interface AppSettings {
   miniWindowShortcut?: string;
   /** Windows 用户级右键菜单（默认关闭） */
   contextMenuEnabled: boolean;
+  /** 批量输出目录结构：平坦 / 保留相对层级（默认 flat） */
+  folderOutputMode: FolderOutputMode;
+  /** 批量命名模板（默认空，沿用原文件名） */
+  filenameTemplate: string;
+  /** PDF 页眉/页脚/页码（默认关闭） */
+  pdfHeaderFooter: PdfHeaderFooterOptions;
+  /** 自定义 CSS 注入（默认空） */
+  customCss: string;
+  /** DOCX 中文排版（默认不缩进） */
+  docxStyle: DocxStyleOptions;
+  /** 主转换后处理：多文件目标均为 PDF 时合并为单个 PDF */
+  mergeOutputToSinglePdf: boolean;
+  /** 主转换后处理：多文件输出打包为 ZIP */
+  zipOutputs: boolean;
+  /** 主转换后处理：完成后打开输出目录 */
+  openOutputDirAfterDone: boolean;
   aiConfig: AiConfig;
   watchFolders: WatchFolderRule[];
   windowBounds?: { x: number; y: number; width: number; height: number };
@@ -158,6 +225,14 @@ export const DEFAULT_SETTINGS: AppSettings = {
   concurrency: 2,
   miniWindowShortcut: undefined,
   contextMenuEnabled: false,
+  folderOutputMode: 'flat',
+  filenameTemplate: '',
+  pdfHeaderFooter: { enabled: false },
+  customCss: '',
+  docxStyle: { firstLineIndentChars: 0 },
+  mergeOutputToSinglePdf: false,
+  zipOutputs: false,
+  openOutputDirAfterDone: false,
   aiConfig: DEFAULT_AI_CONFIG,
   watchFolders: []
 };
@@ -172,6 +247,8 @@ export interface SystemPaths {
 /** 文件夹递归扫描结果 */
 export interface FolderScanResult {
   files: string[];
+  /** 与 files 一一对应的相对根目录子目录（如 a/b，根目录为空字符串） */
+  relativeDirs: string[];
   ignoredCount: number;
   truncated: boolean;
 }
@@ -228,6 +305,45 @@ export interface PdfWatermarkOptions {
 
 /** PDF 工具箱：拆分模式 */
 export type PdfSplitMode = 'extract-single' | 'split-multiple';
+
+/** PDF 转图片选项（v2.2 阶段 1） */
+export interface PdfToImageOptions {
+  inputPath: string;
+  outputDir: string;
+  format: 'png' | 'jpg';
+  quality?: number;
+  scale?: 1.5 | 2 | 3;
+  pageRanges?: string;
+  mode: 'files' | 'zip' | 'long-image';
+  password?: string;
+}
+
+export interface PdfToImageResult {
+  outputs: string[];
+  pageCount: number;
+  scale: number;
+}
+
+/** PDF 页面可视化整理：单页操作规格（v2.2 阶段 2） */
+export interface PageSpec {
+  /** 0-based 原页码 */
+  sourceIndex: number;
+  /** 叠加旋转角度（度） */
+  rotation: 0 | 90 | 180 | 270;
+  deleted?: boolean;
+}
+
+/** PDF 加密选项 */
+export interface EncryptPdfOptions {
+  ownerPassword?: string;
+  /** 允许用户执行的操作权限；不传则默认全部允许 */
+  permissions?: {
+    printing?: boolean;
+    modifying?: boolean;
+    copying?: boolean;
+    annotating?: boolean;
+  };
+}
 
 /** PDF 标准元数据（v2.1 阶段 3 读写/清空） */
 export interface PdfMetadata {

@@ -1,5 +1,6 @@
 import React from 'react';
 import { AppSettings, ConversionPreset, SystemPaths } from '../../types';
+import { renderFilenameTemplate } from '../../converter/filename-template';
 import { useTranslation } from '../../i18n/I18nProvider';
 import { LOCALES } from '../../i18n';
 import PresetSelector from './PresetSelector';
@@ -202,6 +203,39 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
         <div style={hintStyle}>{t('conflictHint')}</div>
       </div>
 
+      <div className="settings-section">
+        <div className="settings-title">{t('filenameTemplateTitle')}</div>
+        <input
+          type="text"
+          value={settings.filenameTemplate || ''}
+          onChange={(e) => onSettingsChange({ filenameTemplate: e.target.value })}
+          placeholder="{name}_{index:03d}"
+          style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: '1px solid var(--border-default)', fontSize: '13px' }}
+        />
+        <div style={hintStyle}>{t('filenameTemplateHint')}</div>
+        <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
+          {t('filenameTemplatePreview')}：
+          {renderFilenameTemplate(
+            settings.filenameTemplate || '{name}',
+            { name: 'report', target: targetFormat, index: 1, date: new Date('2026-12-23') }
+          )}.{targetFormat}
+        </div>
+      </div>
+
+      <div className="settings-section">
+        <div className="settings-title">{t('folderOutputModeTitle')}</div>
+        <div className="settings-group">
+          {(['flat', 'preserve'] as const).map(mode => (
+            <button
+              key={mode}
+              type="button"
+              style={optionButton(settings.folderOutputMode === mode)}
+              onClick={() => onSettingsChange({ folderOutputMode: mode })}
+            >{t(mode === 'flat' ? 'folderOutputFlat' : 'folderOutputPreserve')}</button>
+          ))}
+        </div>
+      </div>
+
       <details>
         <summary style={{ cursor: 'pointer', fontSize: '13px', color: 'var(--text-secondary)' }}>
           {t('advancedSettings')}
@@ -264,6 +298,105 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
               ))}
             </div>
             <div style={hintStyle}>{t('themeHint')}</div>
+          </div>
+
+          <div className="settings-section">
+            <div className="settings-title">{t('printHeaderFooterTitle')}</div>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px' }}>
+              <input type="checkbox" checked={settings.pdfHeaderFooter.enabled}
+                onChange={e => onSettingsChange({ pdfHeaderFooter: { ...settings.pdfHeaderFooter, enabled: e.target.checked } })} />
+              {t('printHeaderFooterEnable')}
+            </label>
+            {settings.pdfHeaderFooter.enabled && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '8px', marginTop: '8px' }}>
+                <label style={{ fontSize: '12px' }}>{t('printHeaderText')}
+                  <input type="text" value={settings.pdfHeaderFooter.headerText || ''}
+                    onChange={e => onSettingsChange({ pdfHeaderFooter: { ...settings.pdfHeaderFooter, headerText: e.target.value } })}
+                    placeholder="{title} / {date}"
+                    style={{ width: '100%', marginTop: '4px', padding: '6px 8px', borderRadius: '6px', border: '1px solid var(--border-color)' }} />
+                </label>
+                <label style={{ fontSize: '12px' }}>{t('printFooterText')}
+                  <input type="text" value={settings.pdfHeaderFooter.footerText || ''}
+                    onChange={e => onSettingsChange({ pdfHeaderFooter: { ...settings.pdfHeaderFooter, footerText: e.target.value } })}
+                    placeholder="{date}"
+                    style={{ width: '100%', marginTop: '4px', padding: '6px 8px', borderRadius: '6px', border: '1px solid var(--border-color)' }} />
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px' }}>
+                  <input type="checkbox" checked={settings.pdfHeaderFooter.showPageNumbers === true}
+                    onChange={e => onSettingsChange({ pdfHeaderFooter: { ...settings.pdfHeaderFooter, showPageNumbers: e.target.checked } })} />
+                  {t('printShowPageNumbers')}
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px' }}>
+                  <input type="checkbox" checked={settings.pdfHeaderFooter.hideOnFirstPage === true}
+                    onChange={e => onSettingsChange({ pdfHeaderFooter: { ...settings.pdfHeaderFooter, hideOnFirstPage: e.target.checked } })} />
+                  {t('printHideOnFirstPage')}
+                </label>
+              </div>
+            )}
+          </div>
+
+          <div className="settings-section">
+            <div className="settings-title">{t('customCssTitle')}</div>
+            <textarea value={settings.customCss || ''} rows={3}
+              onChange={e => onSettingsChange({ customCss: e.target.value })}
+              placeholder="body { font-size: 12pt; }"
+              style={{ width: '100%', padding: '6px 8px', borderRadius: '6px', border: '1px solid var(--border-color)', fontFamily: 'monospace', fontSize: '12px' }} />
+            <div style={hintStyle}>{t('customCssHint')}</div>
+          </div>
+
+          <div className="settings-section">
+            <div className="settings-title">{t('docxStyleTitle')}</div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '8px' }}>
+              <label style={{ fontSize: '12px' }}>{t('docxFontFamily')}
+                <select value={settings.docxStyle.fontFamily || ''}
+                  onChange={e => onSettingsChange({ docxStyle: { ...settings.docxStyle, fontFamily: e.target.value } })}
+                  style={{ width: '100%', marginTop: '4px', padding: '6px', borderRadius: '6px', border: '1px solid var(--border-color)' }}>
+                  <option value="">{t('docxFontDefault')}</option>
+                  <option value="Microsoft YaHei">微软雅黑</option>
+                  <option value="SimSun">宋体</option>
+                  <option value="SimHei">黑体</option>
+                </select>
+              </label>
+              <label style={{ fontSize: '12px' }}>{t('docxFontSize')}
+                <input type="number" min={8} max={36} value={settings.docxStyle.fontSize || 11}
+                  onChange={e => onSettingsChange({ docxStyle: { ...settings.docxStyle, fontSize: Number(e.target.value) } })}
+                  style={{ width: '100%', marginTop: '4px', padding: '6px', borderRadius: '6px', border: '1px solid var(--border-color)' }} />
+              </label>
+              <label style={{ fontSize: '12px' }}>{t('docxLineSpacing')}
+                <select value={settings.docxStyle.lineSpacing || 1.5}
+                  onChange={e => onSettingsChange({ docxStyle: { ...settings.docxStyle, lineSpacing: Number(e.target.value) } })}
+                  style={{ width: '100%', marginTop: '4px', padding: '6px', borderRadius: '6px', border: '1px solid var(--border-color)' }}>
+                  {[1, 1.25, 1.5, 2].map(v => <option key={v} value={v}>{v}x</option>)}
+                </select>
+              </label>
+              <label style={{ fontSize: '12px' }}>{t('docxFirstLineIndent')}
+                <input type="number" min={0} max={6} value={settings.docxStyle.firstLineIndentChars || 0}
+                  onChange={e => onSettingsChange({ docxStyle: { ...settings.docxStyle, firstLineIndentChars: Number(e.target.value) } })}
+                  style={{ width: '100%', marginTop: '4px', padding: '6px', borderRadius: '6px', border: '1px solid var(--border-color)' }} />
+              </label>
+            </div>
+            <div style={hintStyle}>{t('docxStyleHint')}</div>
+          </div>
+
+          <div className="settings-section">
+            <div className="settings-title">{t('postprocessTitle')}</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <input type="checkbox" checked={settings.mergeOutputToSinglePdf}
+                  onChange={e => onSettingsChange({ mergeOutputToSinglePdf: e.target.checked })} />
+                {t('postprocessMergePdf')}
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <input type="checkbox" checked={settings.zipOutputs}
+                  onChange={e => onSettingsChange({ zipOutputs: e.target.checked })} />
+                {t('postprocessZip')}
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <input type="checkbox" checked={settings.openOutputDirAfterDone}
+                  onChange={e => onSettingsChange({ openOutputDirAfterDone: e.target.checked })} />
+                {t('postprocessOpenDir')}
+              </label>
+            </div>
           </div>
         </div>
       </details>

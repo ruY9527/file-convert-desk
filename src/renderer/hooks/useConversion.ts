@@ -377,7 +377,14 @@ export function useConversion() {
               pageSize: settings.pageSize,
               margins: settings.margins,
               pdfTheme: settings.pdfTheme,
-              pageOrientation: settings.defaultOrientation
+              pageOrientation: settings.defaultOrientation,
+              filenameTemplate: settings.filenameTemplate || undefined,
+              fileIndex: index + 1,
+              relativeDir: context.file.relativeDir,
+              folderOutputMode: settings.folderOutputMode,
+              pdfHeaderFooter: settings.pdfHeaderFooter,
+              customCss: settings.customCss || undefined,
+              docxStyle: settings.docxStyle
             };
             converted = await convertWithConfirm(context.file.path, options);
 
@@ -488,6 +495,32 @@ export function useConversion() {
         }
       }
       await refreshHistory();
+    }
+
+    // 轻量串联后处理：合并为单个 PDF / 打包 ZIP / 完成后打开目录
+    if (window.electronAPI) {
+      const succeeded = finalResults
+        .filter(item => item.success && item.outputPath)
+        .map(item => item.outputPath as string);
+      if (succeeded.length >= 2) {
+        try {
+          if (settings.mergeOutputToSinglePdf && succeeded.every(p => p.toLowerCase().endsWith('.pdf'))) {
+            const merged = await window.electronAPI.postprocessMergePdfs(succeeded);
+            succeeded.unshift(merged);
+          }
+          if (settings.zipOutputs) {
+            const dir = resolveOutputDir() || succeeded[0].split(/[\\/]/).slice(0, -1).join('/');
+            const zipPath = `${dir.replace(/[\\/]$/, '')}/batch-${Date.now()}.zip`;
+            const zip = await window.electronAPI.postprocessZip(succeeded, zipPath);
+            succeeded.unshift(zip);
+          }
+        } catch (err) {
+          console.error('后处理失败:', err);
+        }
+      }
+      if (settings.openOutputDirAfterDone && succeeded.length > 0) {
+        window.electronAPI.showItemInFolder(succeeded[0]);
+      }
     }
 
     finish(finalResults);

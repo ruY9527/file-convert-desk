@@ -15,6 +15,8 @@ import {
 } from './adapters';
 import { PdfPasswordError } from './pdf-password';
 import { OverwriteConfirmError, UserFacingError, UNSUPPORTED_DOC_MESSAGE } from './errors';
+import { renderFilenameTemplate } from './filename-template';
+import { resolvePreservedOutputDir } from './path-safety';
 import * as path from 'path';
 import * as fs from 'fs';
 
@@ -91,12 +93,23 @@ export function getOutputPath(
   const ext = `.${options.targetFormat}`;
   const inputBase = path.basename(inputPath, path.extname(inputPath));
   let baseName = options.filename || inputBase;
+  if (options.filenameTemplate && options.filenameTemplate.trim()) {
+    baseName = renderFilenameTemplate(options.filenameTemplate, {
+      name: inputBase,
+      target: options.targetFormat,
+      index: options.fileIndex ?? 1
+    });
+  }
   if (baseName.toLowerCase().endsWith(ext)) {
     baseName = baseName.slice(0, -ext.length);
   }
   if (!baseName) baseName = inputBase;
 
-  const outputDir = options.outputDir || path.dirname(inputPath);
+  // 保留相对目录层级（校验防路径穿越）
+  let outputDir = options.outputDir || path.dirname(inputPath);
+  if (options.folderOutputMode === 'preserve' && options.relativeDir && options.outputDir) {
+    outputDir = resolvePreservedOutputDir(outputDir, options.relativeDir);
+  }
   let candidate: string;
 
   if (options.outputPath) {
@@ -271,3 +284,6 @@ export * from './spreadsheet-converter';
 export * from './pptx-converter';
 export * from './epub-converter';
 export * from './table-extract';
+export * from './filename-template';
+export * from './path-safety';
+export * from './pdf-image-exporter';

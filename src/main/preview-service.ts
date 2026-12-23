@@ -66,6 +66,61 @@ async function previewPdf(filePath: string): Promise<PreviewContent> {
   }
 }
 
+export interface PdfThumbnail {
+  /** 0-based 原页码 */
+  sourceIndex: number;
+  /** base64 PNG */
+  data: string;
+  width: number;
+  height: number;
+}
+
+/**
+ * 低分辨率懒渲染指定 PDF 页缩略图（默认 scale 0.35），供 PdfOrganizer 按可视区域按需加载。
+ * 单次加载 PDF、逐页释放 Canvas，最后 destroy 释放资源。
+ */
+export async function renderPdfThumbnails(
+  filePath: string,
+  pageIndices: number[],
+  scale = 0.35
+): Promise<PdfThumbnail[]> {
+  if (!fs.existsSync(filePath)) throw new Error(`找不到文件：${filePath}`);
+  const pdfjsLib = await import('pdfjs-dist');
+  const data = new Uint8Array(fs.readFileSync(filePath));
+  let pdf: any;
+  try {
+    pdf = await pdfjsLib.getDocument({ data }).promise;
+  } catch (error) {
+    if (classifyPdfPasswordError(error)) {
+      throw new Error('此 PDF 有密码保护，暂不支持可视化整理');
+    }
+    throw error;
+  }
+  const { createCanvas } = await import('@napi-rs/canvas');
+  const results: PdfThumbnail[] = [];
+  try {
+    for (const index of pageIndices) {
+      if (!Number.isInteger(index) || index < 0 || index >= pdf.numPages) continue;
+      const page = await pdf.getPage(index + 1);
+      const viewport = page.getViewport({ scale });
+      const canvas = createCanvas(Math.round(viewport.width), Math.round(viewport.height));
+      await page.render({
+        canvasContext: canvas.getContext('2d') as any,
+        viewport
+      }).promise;
+      results.push({
+        sourceIndex: index,
+        data: canvas.toBuffer('image/png').toString('base64'),
+        width: Math.round(viewport.width),
+        height: Math.round(viewport.height)
+      });
+    }
+    return results;
+  } finally {
+    await pdf.destroy();
+  }
+}
+
 /** 读取只读预览内容。所有 HTML 都经过清洗，PDF 只渲染前几页。 */
 export async function readPreviewContent(filePath: string): Promise<PreviewContent> {
   const format = detectFormat(filePath);
