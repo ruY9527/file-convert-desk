@@ -4,6 +4,8 @@ import { PdfToImageOptions, PdfToImageResult } from '../types';
 import { UserFacingError } from './errors';
 import { parsePageRanges } from './pdf-tools';
 import { PdfPasswordError, classifyPdfPasswordError } from './pdf-password';
+import { loadPdfJs } from './dynamic-import';
+import { ensureCanvasGlobals } from './canvas-env';
 
 export type { PdfToImageOptions, PdfToImageResult };
 
@@ -68,7 +70,7 @@ async function* defaultRenderPages(
   pages: number[],
   opts: { format: 'png' | 'jpg'; quality: number; scale: number }
 ): AsyncIterable<RenderedPage> {
-  const { createCanvas } = await import('@napi-rs/canvas');
+  const { createCanvas } = await ensureCanvasGlobals();
   for (const pageNumber of pages) {
     const page = await pdf.getPage(pageNumber);
     const viewport = page.getViewport({ scale: opts.scale });
@@ -99,7 +101,7 @@ export async function exportPdfToImages(
   }
 
   const data = new Uint8Array(fs.readFileSync(opts.inputPath));
-  const pdfjsLib = await import('pdfjs-dist');
+  const pdfjsLib = await loadPdfJs();
   let pdf: any;
   try {
     pdf = await pdfjsLib.getDocument({ data, password: opts.password }).promise;
@@ -124,7 +126,7 @@ export async function exportPdfToImages(
       assertLongImageHeight(heights, opts.scale);
 
       const { createCanvas, loadImage } = await import('@napi-rs/canvas');
-      let widths: number[] = [];
+      const widths: number[] = [];
       for (const pageNumber of selected) {
         const page = await pdf.getPage(pageNumber);
         widths.push(Math.round(page.getViewport({ scale: opts.scale }).width));

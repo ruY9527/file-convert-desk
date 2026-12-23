@@ -98,7 +98,8 @@ describe('阶段 2：统一任务队列与 Worker 隔离', () => {
       const { done } = queue.submit({ source: 'manual', inputPath: '/in/a.md', options: { targetFormat: 'pdf' } });
       const result = await done;
       expect(result.success).toBe(true);
-      expect(created[0].terminated).toBe(false);
+      // 心跳避免超时误杀，但任务完成后 Worker 必须被释放
+      expect(created[0].terminated).toBe(true);
     } finally {
       queue.shutdown();
     }

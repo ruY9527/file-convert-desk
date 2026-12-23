@@ -2,6 +2,7 @@ import React from 'react';
 import { HistoryEntry, Locale } from '../../types';
 import { FORMAT_NAMES } from '../utils/file';
 import { useTranslation } from '../../i18n/I18nProvider';
+import { useDialogs } from './DialogProvider';
 
 interface HistoryViewProps {
   entries: HistoryEntry[];
@@ -25,6 +26,7 @@ const HistoryView: React.FC<HistoryViewProps> = ({
   onClear
 }) => {
   const { t } = useTranslation();
+  const { confirm } = useDialogs();
   const formatTime = (createdAt: string): string => {
     const date = new Date(createdAt);
     return Number.isNaN(date.getTime()) ? createdAt : date.toLocaleString(locale, { hour12: false });
@@ -38,7 +40,7 @@ const HistoryView: React.FC<HistoryViewProps> = ({
           <button
             type="button"
             className="btn btn-secondary btn-sm"
-            onClick={() => { if (window.confirm(t('dialogConfirmClearHistory'))) onClear(); }}
+            onClick={() => { void confirm(t('dialogConfirmClearHistory'), { title: t('confirmTitle') }).then(ok => { if (ok) onClear(); }); }}
           >
             {t('historyClear')}
           </button>
@@ -85,12 +87,12 @@ const HistoryView: React.FC<HistoryViewProps> = ({
 
             <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => onPreview(entry.sourcePath, entry.sourceName)}>
-                {t('preview')}
+                {t('previewOriginal')}
               </button>
               {entry.outputPath && (
                 <>
                   <button type="button" className="btn btn-secondary btn-sm" onClick={() => onPreview(entry.outputPath!, entry.sourceName, entry.sourcePath)}>
-                    {t('preview')}
+                    {t('previewResult')}
                   </button>
                   <button type="button" className="btn btn-secondary btn-sm" onClick={() => onOpenFile(entry.outputPath!)}>
                     {t('openFile')}

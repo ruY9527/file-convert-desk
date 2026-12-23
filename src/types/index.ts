@@ -345,6 +345,35 @@ export interface EncryptPdfOptions {
   };
 }
 
+/** 图片批量合成 PDF 参数（v2.3 阶段 1） */
+export interface ImagesToPdfOptions {
+  inputPaths: string[];
+  outputPath: string;
+  pageMode: 'fit-image' | 'A4' | 'Letter';
+  margin: 'none' | 'narrow' | 'normal';
+  autoRotate: boolean;
+  jpegQuality?: number;
+}
+
+/** PDF 压缩档位（v2.3 阶段 1） */
+export type CompressionPreset = 'light' | 'balanced' | 'extreme';
+
+export interface PdfCompressOptions {
+  inputPath: string;
+  outputPath: string;
+  preset: CompressionPreset;
+  password?: string;
+}
+
+export interface PdfCompressResult {
+  outputPath: string;
+  originalSize: number;
+  compressedSize: number;
+  savedPercent: number;
+  keptOriginal: boolean;
+  warning?: string;
+}
+
 /** PDF 标准元数据（v2.1 阶段 3 读写/清空） */
 export interface PdfMetadata {
   title?: string;
@@ -380,6 +409,23 @@ export interface ConverterAdapter {
 /** Electron 主进程注入的 HTML → PDF 渲染器（返回真实 PDF Buffer） */
 export type HtmlToPdfRenderer = (html: string, options?: ConversionOptions) => Promise<Buffer>;
 
+/** 转换质量体检报告告警（v2.3 阶段 3） */
+export interface ConversionWarning {
+  code: string;
+  message: string;
+}
+
+/** 转换质量体检报告（v2.3 阶段 3） */
+export interface ConversionReport {
+  inputSize: number;
+  outputSize: number;
+  /** 负数表示减小百分比，如 -85.2 表示减少 85.2% */
+  sizeDeltaPercent: number;
+  inputPages?: number;
+  outputPages?: number;
+  warnings: ConversionWarning[];
+}
+
 export interface ConversionResult {
   success: boolean;
   outputPath?: string;
@@ -389,6 +435,8 @@ export interface ConversionResult {
   code?: 'OVERWRITE_CONFIRM_REQUIRED' | 'PASSWORD_REQUIRED' | 'PASSWORD_INCORRECT';
   /** 冲突时待覆盖的候选路径，供确认后重试 */
   candidatePath?: string;
+  /** 转换质量体检报告（默认折叠，不打扰普通用户） */
+  report?: ConversionReport;
 }
 
 export interface ConversionProgress {

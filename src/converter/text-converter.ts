@@ -142,7 +142,7 @@ export class TextConverter {
       line.startsWith('  ') || line.startsWith('\t') || line.trim() === ''
     );
 
-    const hasCodePatterns = /[{}\[\]();=]/.test(text) &&
+    const hasCodePatterns = /[{}[\]();=]/.test(text) &&
       (text.includes('function') || text.includes('const ') ||
         text.includes('var ') || text.includes('let ') ||
         text.includes('def ') || text.includes('class ') ||
@@ -157,7 +157,7 @@ export class TextConverter {
     const words = text.split(/\s+/);
     if (words.length > 10) return false;
 
-    const hasNumberPrefix = /^\d+[\.\)]\s/.test(text);
+    const hasNumberPrefix = /^\d+[.)]\s/.test(text);
     const isAllCaps = text === text.toUpperCase() && /[A-Z]/.test(text);
 
     return hasNumberPrefix || isAllCaps;

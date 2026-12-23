@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { AiTask, AppSettings, ConversionOptions, ConversionPreset, ConversionProgress, EncryptPdfOptions, FileFormat, FileInfo, FolderScanResult, HistoryEntry, Locale, PageSpec, PdfMetadata, PdfSplitMode, PdfToImageOptions, PdfToImageResult, PdfWatermarkOptions, PreviewContent, SystemPaths, WatchFolderRule } from '../types';
+import { AiTask, AppSettings, CompressionPreset, ConversionOptions, ConversionPreset, ConversionProgress, EncryptPdfOptions, FileFormat, FileInfo, FolderScanResult, HistoryEntry, ImagesToPdfOptions, Locale, PageSpec, PdfCompressResult, PdfMetadata, PdfSplitMode, PdfToImageOptions, PdfToImageResult, PdfWatermarkOptions, PreviewContent, SystemPaths, WatchFolderRule } from '../types';
 
 export interface PresetImportResult {
   imported: ConversionPreset[];
@@ -93,6 +93,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('postprocess-zip', outputPaths, zipPath),
   pdfPipeline: (options: { inputPaths: string[]; outputPath: string; watermark?: PdfWatermarkOptions; encryptPassword?: string }) =>
     ipcRenderer.invoke('pdf-pipeline', options),
+  imagesToPdf: (options: ImagesToPdfOptions): Promise<string> =>
+    ipcRenderer.invoke('images-to-pdf', options),
+  pdfCompress: (inputPath: string, outputPath: string, preset: CompressionPreset): Promise<PdfCompressResult> =>
+    ipcRenderer.invoke('pdf-compress', inputPath, outputPath, preset),
+  pdfDetectBlank: (inputPath: string): Promise<number[]> =>
+    ipcRenderer.invoke('pdf-detect-blank', inputPath),
+  pdfAddPageNumbers: (inputPath: string, outputPath: string, pageOptions?: Record<string, unknown>): Promise<string> =>
+    ipcRenderer.invoke('pdf-add-page-numbers', inputPath, outputPath, pageOptions),
+  pdfNUp: (inputPath: string, outputPath: string, perSheet: 2 | 4): Promise<string> =>
+    ipcRenderer.invoke('pdf-nup', inputPath, outputPath, perSheet),
   exportDiagnostics: (): Promise<string | undefined> => ipcRenderer.invoke('export-diagnostics'),
   exportBackup: (): Promise<string | undefined> => ipcRenderer.invoke('export-backup'),
   importBackup: (): Promise<{ ok: boolean; error?: string; backedUpFiles: string[] } | undefined> =>

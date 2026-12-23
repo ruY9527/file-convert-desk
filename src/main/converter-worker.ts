@@ -8,29 +8,50 @@ interface WorkerChannel {
   onMessage(handler: (message: WorkerMessage) => void): void;
 }
 
+interface RawPort {
+  postMessage(m: unknown): void;
+  on(e: 'message', cb: (m: unknown) => void): void;
+}
+
+/**
+ * Electron utilityProcess 的 process.parentPort 以 MessageEvent（{ data, ports }）包裹消息，
+ * worker_threads 的 parentPort 则直接投递原始消息；统一解包后再交给业务处理。
+ */
+function unwrapMessage(raw: unknown): WorkerMessage {
+  if (raw && typeof raw === 'object' && 'data' in raw && !('type' in raw)) {
+    return (raw as { data: WorkerMessage }).data;
+  }
+  return raw as WorkerMessage;
+}
+
+function bindPort(port: RawPort): WorkerChannel {
+  return {
+    postMessage: m => port.postMessage(m),
+    onMessage: cb => port.on('message', raw => cb(unwrapMessage(raw)))
+  };
+}
+
 function getChannel(): WorkerChannel {
   try {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const wt = require('worker_threads') as { parentPort?: { postMessage(m: unknown): void; on(e: string, cb: (m: WorkerMessage) => void): void } };
-    if (wt.parentPort) {
-      return {
-        postMessage: m => wt.parentPort!.postMessage(m),
-        onMessage: cb => wt.parentPort!.on('message', cb)
-      };
-    }
+    const wt = require('worker_threads') as { parentPort?: RawPort };
+    if (wt.parentPort) return bindPort(wt.parentPort);
   } catch {
     // 非 worker_threads 环境，回退 utilityProcess
   }
-  const pp = (process as unknown as {
-    parentPort?: { postMessage(m: unknown): void; on(e: string, cb: (m: WorkerMessage) => void): void };
-  }).parentPort;
-  if (pp) {
-    return {
-      postMessage: m => pp.postMessage(m),
-      onMessage: cb => pp.on('message', cb)
-    };
-  }
+  const pp = (process as unknown as { parentPort?: RawPort }).parentPort;
+  if (pp) return bindPort(pp);
   throw new Error('当前环境不支持 Worker 消息通道');
+}
+
+function hasWorkerChannel(): boolean {
+  if ((process as unknown as { parentPort?: unknown }).parentPort) return true;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    return !!(require('worker_threads') as { parentPort?: unknown }).parentPort;
+  } catch {
+    return false;
+  }
 }
 
 const HEARTBEAT_MS = 5000;
@@ -127,11 +148,7 @@ export function startConverterWorker(channel: WorkerChannel = getChannel()): voi
   });
 }
 
-/** 作为 utilityProcess / worker_threads 入口时自动启动 */
-if (require.main !== module || (process as unknown as { parentPort?: unknown }).parentPort) {
-  try {
-    startConverterWorker();
-  } catch {
-    // 被测试以模块方式导入且无 Worker 通道时忽略
-  }
+/** 作为 utilityProcess / worker_threads 入口时自动启动；被测试以模块导入且无通道时不启动 */
+if (hasWorkerChannel()) {
+  startConverterWorker();
 }

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { FileFormat } from '../../types';
+import { ConversionReport, FileFormat } from '../../types';
 import { useTranslation } from '../../i18n/I18nProvider';
 import type { TranslationKey } from '../../i18n';
+import ConversionReportView from './ConversionReportView';
 
 export type QueueStatus = 'pending' | 'converting' | 'success' | 'error' | 'cancelled';
 
@@ -15,6 +16,7 @@ export interface BatchResultItem {
   sourcePath?: string;
   targetFormat?: FileFormat;
   duration?: number;
+  report?: ConversionReport;
 }
 
 interface BatchResultListProps {
@@ -199,6 +201,11 @@ const BatchResultList: React.FC<BatchResultListProps> = ({
                   wordBreak: 'break-all'
                 }}>
                   {item.error}
+                </div>
+              )}
+              {status === 'success' && item.report && (
+                <div style={{ padding: '0 14px 8px' }}>
+                  <ConversionReportView report={item.report} duration={item.duration} />
                 </div>
               )}
             </div>

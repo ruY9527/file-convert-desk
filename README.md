@@ -22,6 +22,9 @@
 - **命名模板与目录保持（v2.2）**：`{name}`/`{target}`/`{date}`/`{datetime}`/`{index:03d}` 占位符与实时预览、非法字符清洗；批量扫文件夹可保留相对目录层级（防路径穿越）
 - **打印级排版与串联流水线（v2.2）**：PDF 页眉/页脚/页码、自定义 CSS（剔除外部网络引用）、DOCX 字体/字号/行距/中文首行缩进 2 字符（仅正文）；主转换后合并 PDF / 打包 ZIP / 打开目录，工具箱「合并→水印→加密」一键串联
 - **诊断日志与配置备份（v2.2）**：滚动写入脱敏日志、导出脱敏诊断包；配置一键 `.zip` 备份/恢复（强制剔除密钥字段，恢复前自动备份原文件）
+- **图片转 PDF 与 PDF 压缩（v2.3）**：PNG/JPG/WebP 批量合成（拖拽排序、适应原图/A4/Letter、横竖自动适配、JPG 质量）；PDF 轻度/均衡/极限三档压缩，含体积增大自动回退保护与「文字不可选中」提示
+- **Markdown 富媒体离线渲染（v2.3）**：离线 KaTeX 数学公式（字体内联 data URI）、highlight.js 常用语言子集代码高亮、Mermaid 流程图经隐藏 Chromium 渲染为矢量 SVG（语法错误/超时优雅降级为原始代码并写入体检报告）
+- **PDF 办公进阶小工具与体检报告（v2.3）**：疑似空白页检测（仅高亮、用户确认后删除）、直接叠加页码、2 合 1 / 4 合 1 N-up 拼版；结果页可展开查看体积变化、耗时与非致命告警
 - **深色模式**：跟随系统 / 浅色 / 深色三态切换，语义化设计令牌收敛，防启动白屏闪烁；UI 主题与 PDF 打印主题解耦（默认导出仍为白底可打印样式）
 - **进程隔离与统一队列**：`utilityProcess.fork()` 后台 Worker 池接管手动批量、热文件夹与悬浮窗任务，可配置并发 1/2/4、单任务超时与心跳续期、取消任务、Worker 异常退出自动重启
 - **命令行与系统集成**：零重型框架的 `fcd` CLI（`convert` / `batch` / `presets list`、`--json`、退出码 0/1/2）；可选迷你悬浮窗全局快捷键与 Windows 用户级右键菜单（均默认关闭，无需管理员权限）；完整无障碍支持（键盘触发、`aria-live`、模态框焦点陷阱与恢复）
@@ -157,8 +160,13 @@ file-convert-desk/
 | fast-xml-parser | ^4.5.7 | ~0.19 MB | PPTX/EPUB XML 解析（v2.0 复用） |
 | pdf-lib | ^1.17.1 | ~2.4 MB | PDF 合并/拆分/水印/元数据/整理（v2.1 新增，按需加载） |
 | pdf-lib-with-encrypt | ^1.2.1 | ~20 MB | PDF 加密/解密（v2.2 新增，纯 JS 零原生编译，按需加载） |
+| katex | ^0.16.11 | ~1.2 MB | 离线数学公式渲染（v2.3 新增，主进程按需加载，字体内联） |
+| highlight.js | ^11.10.0 | ~1.5 MB | 代码语法高亮（v2.3 新增，仅注册常用语言子集） |
+| mermaid | ^11.4.1 | ~83 MB | 流程图渲染（v2.3 新增，仅主进程隐藏 Chromium 按需加载本地 `mermaid.min.js`，不进前端产物） |
 
-前端产物（Vite 构建）：5 个 chunk，JS 合计约 1.69 MB（gzip 约 537 KB），CSS 约 6.55 KB（gzip 约 1.79 KB）。v2.0~v2.2 新增的 `xlsx`、`jszip`、`fast-xml-parser`、`pdf-lib`、`pdf-lib-with-encrypt` 均为纯 JS 离线依赖，其中 `xlsx` 与 `pdf-lib-with-encrypt` 仅在对应操作时按需加载；CLI 基于 Node 内置 `util.parseArgs`，零额外框架；未引入 `tesseract.js`、`sqlite`、`electron-updater` 等范围外依赖。
+前端产物（Vite 构建）：5 个 chunk，JS 合计约 1.71 MB（gzip 约 542 KB），CSS 约 6.55 KB（gzip 约 1.79 KB）。v2.0~v2.3 新增的 `xlsx`、`jszip`、`fast-xml-parser`、`pdf-lib`、`pdf-lib-with-encrypt`、`katex`、`highlight.js`、`mermaid` 均为纯 JS 离线依赖，其中 `xlsx`、`pdf-lib-with-encrypt`、`katex`、`highlight.js`、`mermaid` 均仅在对应操作时按需加载，不进入首屏；CLI 基于 Node 内置 `util.parseArgs`，零额外框架；未引入 `tesseract.js`、`sqlite`、`electron-updater` 等范围外依赖。
+
+CI/CD：`.github/workflows/ci.yml` 在 Windows/macOS 矩阵执行 `typecheck`/`build`/`test`；推送 `v*` Tag 时 `release.yml` 自动打包并生成 `SHA256SUMS.txt`，上传为 Draft Release 待人工确认发布。
 
 > PDF 加密库选型：原生 `pdf-lib` 无法写入加密字典，对比 `@cantoo/pdf-lib`（26.3 MB + 额外依赖）与 `pdf-lib-with-encrypt`（20 MB、纯 JS、与 pdf-lib 1.x API 兼容、加密产物可被 `pdfjs-dist` 正常读取），最终选用后者并隔离验证后按需动态 `import()`。
 

@@ -2,6 +2,7 @@ import {
   FileFormat,
   ConversionOptions,
   ConversionResult,
+  ConversionReport,
   ConversionCallback,
   HtmlToPdfRenderer,
   PdfHtmlOutput,
@@ -221,7 +222,8 @@ export class FileConverter {
       return {
         success: true,
         outputPath,
-        duration: Date.now() - startTime
+        duration: Date.now() - startTime,
+        report: buildConversionReport(inputPath, outputPath, output.length)
       };
     } catch (error) {
       console.error('转换错误:', error);
@@ -255,21 +257,52 @@ export class FileConverter {
     }
   }
 
-  private getUserFriendlyError(error: string): string {
-    if (error.includes('password') || error.includes('encrypted')) {
+  /** 将底层异常映射为面向普通用户的提示，绝不包含堆栈或绝对路径 */
+  getUserFriendlyError(error: string): string {
+    const lower = error.toLowerCase();
+    if (lower.includes('password') || lower.includes('encrypted')) {
       return '这个文件有密码保护，请输入密码';
     }
-    if (error.includes('corrupt') || error.includes('invalid')) {
+    if (lower.includes('corrupt') || lower.includes('invalid') || lower.includes('eof')) {
       return '文件打不开，可能已经损坏。建议用创建这个文件的软件重新保存一次';
     }
-    if (error.includes('not found') || error.includes('ENOENT')) {
+    if (lower.includes('enospc') || lower.includes('disk') || lower.includes('space')) {
+      return '磁盘空间不够了，请清理一些空间后重试';
+    }
+    if (lower.includes('eacces') || lower.includes('eperm') || lower.includes('read-only') || lower.includes('readonly')) {
+      return '没有写入权限，请换一个可写的保存位置，或以只读方式打开文件';
+    }
+    if (lower.includes('enoent') || lower.includes('not found')) {
       return '找不到文件，请确认文件存在';
     }
-    if (error.includes('disk') || error.includes('space')) {
-      return '磁盘空间不够了，请清理一些空间后重试';
+    if (lower.includes('enametoolong') || lower.includes('filename too long')) {
+      return '文件名或路径太长，请缩短后重试';
     }
     return '转换过程中出现问题，请重试';
   }
+}
+
+/** 计算体积变化百分比（负数表示减小，保留 1 位小数） */
+export function computeSizeDeltaPercent(inputSize: number, outputSize: number): number {
+  if (inputSize <= 0) return 0;
+  return Math.round(((outputSize - inputSize) / inputSize) * 1000) / 10;
+}
+
+/** 基于输入输出体积与页数生成体检报告（非致命告警为空时也可展示体积/耗时） */
+export function buildConversionReport(
+  inputPath: string,
+  outputPath: string,
+  outputSize: number,
+  warnings: ConversionReport['warnings'] = []
+): ConversionReport {
+  let inputSize = 0;
+  try { inputSize = fs.statSync(inputPath).size; } catch { inputSize = 0; }
+  return {
+    inputSize,
+    outputSize,
+    sizeDeltaPercent: computeSizeDeltaPercent(inputSize, outputSize),
+    warnings
+  };
 }
 
 export * from './errors';
@@ -287,3 +320,6 @@ export * from './table-extract';
 export * from './filename-template';
 export * from './path-safety';
 export * from './pdf-image-exporter';
+export * from './image-to-pdf';
+export * from './pdf-compressor';
+export * from './markdown-rich';

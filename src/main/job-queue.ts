@@ -154,6 +154,8 @@ export class JobQueue {
     if (job.status !== 'running') return false;
     const run = this.active.get(jobId);
     if (!run) return false;
+    // 防止快速连续点击取消重复发信号与叠加定时器
+    if (run.cancelTimer) return true;
     run.worker.postMessage({ type: 'cancel', jobId });
     run.cancelTimer = setTimeout(() => {
       if (this.active.get(jobId) === run) {
@@ -165,7 +167,7 @@ export class JobQueue {
     return true;
   }
 
-  /** 释放全部定时器与 worker（应用退出前调用） */
+  /** 释放全部定时器与 worker（应用退出前调用），并结算所有未完成任务避免悬挂 Promise */
   shutdown(): void {
     clearInterval(this.ticker);
     for (const run of this.active.values()) {
@@ -174,7 +176,15 @@ export class JobQueue {
       run.worker.terminate();
     }
     this.active.clear();
-    this.pending.length = 0;
+    for (const job of this.pending.splice(0)) {
+      this.finish(job, { success: false, error: '已取消' }, 'cancelled');
+    }
+    for (const job of this.jobs.values()) {
+      if (job.status === 'pending' || job.status === 'running') {
+        this.finish(job, { success: false, error: '已取消' }, 'cancelled');
+      }
+    }
+    this.resolvers.clear();
   }
 
   private emit(job: ConversionJob): void {
@@ -236,12 +246,15 @@ export class JobQueue {
       case 'done':
         if (run.cancelTimer) clearTimeout(run.cancelTimer);
         this.active.delete(job.id);
+        // 任务结束即释放 Worker，避免成功/失败路径残留 utilityProcess 子进程
+        run.worker.terminate();
         this.finish(job, msg.result || { success: false, error: '转换未返回结果' }, msg.result?.success ? 'completed' : 'failed');
         this.pump();
         break;
       case 'cancelled':
         if (run.cancelTimer) clearTimeout(run.cancelTimer);
         this.active.delete(job.id);
+        run.worker.terminate();
         this.finish(job, { success: false, error: '已取消' }, 'cancelled');
         this.pump();
         break;

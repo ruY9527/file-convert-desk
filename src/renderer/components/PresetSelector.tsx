@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { AppSettings, ConversionPreset } from '../../types';
 import { useTranslation } from '../../i18n/I18nProvider';
+import { useDialogs } from './DialogProvider';
 
 interface PresetSelectorProps {
   presets: ConversionPreset[];
@@ -26,6 +27,7 @@ const PresetSelector: React.FC<PresetSelectorProps> = ({
   onImportPresets
 }) => {
   const { t } = useTranslation();
+  const { prompt } = useDialogs();
   const [manageOpen, setManageOpen] = useState(false);
   const [selectedId, setSelectedId] = useState('');
 
@@ -35,9 +37,14 @@ const PresetSelector: React.FC<PresetSelectorProps> = ({
     if (preset) onApplyPreset(preset);
   };
 
-  const saveCurrent = () => {
-    const name = window.prompt(t('presetNamePrompt'));
+  const saveCurrent = async () => {
+    const name = await prompt({ title: t('presetNamePrompt') });
     if (name && name.trim()) onSavePreset(name.trim());
+  };
+
+  const renamePreset = async (id: string, currentName: string) => {
+    const name = await prompt({ title: t('presetRename'), defaultValue: currentName });
+    if (name && name.trim()) onRenamePreset(id, name.trim());
   };
 
   return (
@@ -45,7 +52,7 @@ const PresetSelector: React.FC<PresetSelectorProps> = ({
       <div className="settings-title">{t('presetTitle')}</div>
       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
         <select
-          className="format-select"
+          className="select"
           value={selectedId}
           onChange={(e) => applyPreset(e.target.value)}
           style={{ flex: 1, minWidth: '160px' }}
@@ -53,7 +60,7 @@ const PresetSelector: React.FC<PresetSelectorProps> = ({
           <option value="">{t('presetSelect')}</option>
           {presets.map(preset => (
             <option key={preset.id} value={preset.id}>
-              {preset.name}{preset.builtin ? ' · 内置' : ''}
+              {preset.name}{preset.builtin ? ` · ${t('presetBuiltin')}` : ''}
             </option>
           ))}
         </select>
@@ -90,10 +97,9 @@ const PresetSelector: React.FC<PresetSelectorProps> = ({
                 </span>
                 {!preset.builtin && (
                   <>
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => {
-                      const name = window.prompt(t('presetRename'), preset.name);
-                      if (name && name.trim()) onRenamePreset(preset.id, name.trim());
-                    }}>{t('presetRename')}</button>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => void renamePreset(preset.id, preset.name)}>
+                      {t('presetRename')}
+                    </button>
                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => onDeletePreset(preset.id)}>
                       {t('presetDelete')}
                     </button>

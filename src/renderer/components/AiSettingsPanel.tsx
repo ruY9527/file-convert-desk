@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { AiTask, AppSettings } from '../../types';
 import { useTranslation } from '../../i18n/I18nProvider';
+import { useToast } from './ToastProvider';
 
 interface AiSettingsPanelProps {
   settings: AppSettings;
   onSettingsChange: (patch: Partial<AppSettings>) => void;
+  standalone?: boolean;
 }
 
 const TASKS: { value: AiTask; key: 'aiTaskFixOcr' | 'aiTaskStructureMd' | 'aiTaskRepairTable' | 'aiTaskSummarize' }[] = [
@@ -14,14 +16,10 @@ const TASKS: { value: AiTask; key: 'aiTaskFixOcr' | 'aiTaskStructureMd' | 'aiTas
   { value: 'summarize', key: 'aiTaskSummarize' }
 ];
 
-const inputStyle: React.CSSProperties = {
-  flex: 1, padding: '6px 10px', borderRadius: '6px', border: '1px solid var(--border-default)',
-  fontSize: '13px', minWidth: 0
-};
-
 /** 可选 AI 辅助排版配置；默认关闭，关闭时零网络请求，密钥经 safeStorage 加密 */
-const AiSettingsPanel: React.FC<AiSettingsPanelProps> = ({ settings, onSettingsChange }) => {
+const AiSettingsPanel: React.FC<AiSettingsPanelProps> = ({ settings, onSettingsChange, standalone }) => {
   const { t } = useTranslation();
+  const { toast } = useToast();
   const config = settings.aiConfig;
   const [apiKey, setApiKey] = useState('');
   const [hasKey, setHasKey] = useState(false);
@@ -49,7 +47,7 @@ const AiSettingsPanel: React.FC<AiSettingsPanelProps> = ({ settings, onSettingsC
   const saveKey = async () => {
     if (!window.electronAPI) return;
     const res = await window.electronAPI.aiSetApiKey(apiKey);
-    alert(res.message);
+    toast(res.message, res.saved ? 'success' : 'error');
     if (res.saved) {
       setHasKey(!!apiKey.trim());
       setApiKey('');
@@ -59,7 +57,7 @@ const AiSettingsPanel: React.FC<AiSettingsPanelProps> = ({ settings, onSettingsC
   const clearKey = async () => {
     if (!window.electronAPI) return;
     const res = await window.electronAPI.aiSetApiKey('');
-    alert(res.message);
+    toast(res.message, res.saved ? 'success' : 'error');
     if (res.saved) setHasKey(false);
   };
 
@@ -77,12 +75,8 @@ const AiSettingsPanel: React.FC<AiSettingsPanelProps> = ({ settings, onSettingsC
     }
   };
 
-  return (
-    <details className="settings-section">
-      <summary style={{ cursor: 'pointer', fontSize: '13px', color: 'var(--text-secondary)' }}>
-        {t('aiTitle')}
-      </summary>
-      <div style={{ paddingTop: '12px' }}>
+  const body = (
+    <div style={standalone ? undefined : { paddingTop: '12px' }}>
         <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', marginBottom: '10px' }}>
           <input
             type="checkbox"
@@ -99,30 +93,33 @@ const AiSettingsPanel: React.FC<AiSettingsPanelProps> = ({ settings, onSettingsC
             value={config.baseUrl}
             onChange={e => patchConfig({ baseUrl: e.target.value })}
             placeholder="http://localhost:11434/v1"
-            style={inputStyle}
+            className="input"
+            style={{ flex: 1, minWidth: 0 }}
           />
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
           <span style={{ fontSize: '12px', width: '90px', flexShrink: 0 }}>{t('aiModel')}</span>
           <input
+            className="input"
             type="text"
             value={config.model}
             onChange={e => patchConfig({ model: e.target.value })}
             placeholder="qwen2.5:7b"
-            style={inputStyle}
+            style={{ flex: 1, minWidth: 0 }}
           />
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
           <span style={{ fontSize: '12px', width: '90px', flexShrink: 0 }}>{t('aiApiKey')}</span>
           <input
+            className="input"
             type="password"
             value={apiKey}
             onChange={e => setApiKey(e.target.value)}
             placeholder={hasKey ? '••••••••' : ''}
             disabled={!encryptionAvailable}
-            style={inputStyle}
+            style={{ flex: 1, minWidth: 0 }}
           />
           <button type="button" className="btn btn-secondary btn-sm" onClick={saveKey} disabled={!encryptionAvailable}>
             {t('aiApiKeySaved')}
@@ -154,7 +151,16 @@ const AiSettingsPanel: React.FC<AiSettingsPanelProps> = ({ settings, onSettingsC
         <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '8px', lineHeight: 1.5 }}>
           {t('aiNotice')}
         </div>
-      </div>
+    </div>
+  );
+
+  if (standalone) return body;
+  return (
+    <details className="settings-section">
+      <summary style={{ cursor: 'pointer', fontSize: '13px', color: 'var(--text-secondary)' }}>
+        {t('aiTitle')}
+      </summary>
+      {body}
     </details>
   );
 };

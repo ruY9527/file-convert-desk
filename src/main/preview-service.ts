@@ -4,6 +4,8 @@ import { readTextWithEncoding } from '../converter/text-encoding';
 import { sanitizeHtml } from '../converter/html-sanitize';
 import { classifyPdfPasswordError } from '../converter/pdf-password';
 import { PreviewContent } from '../types';
+import { loadPdfJs } from '../converter/dynamic-import';
+import { ensureCanvasGlobals } from '../converter/canvas-env';
 
 const MAX_TEXT_BYTES = 5 * 1024 * 1024;
 const MAX_PDF_BYTES = 50 * 1024 * 1024;
@@ -24,7 +26,7 @@ async function previewPdf(filePath: string): Promise<PreviewContent> {
     };
   }
 
-  const pdfjsLib = await import('pdfjs-dist');
+  const pdfjsLib = await loadPdfJs();
   const data = new Uint8Array(fs.readFileSync(filePath));
   let pdf: any;
   try {
@@ -37,7 +39,7 @@ async function previewPdf(filePath: string): Promise<PreviewContent> {
   }
 
   try {
-    const { createCanvas } = await import('@napi-rs/canvas');
+    const { createCanvas } = await ensureCanvasGlobals();
     const limit = Math.min(MAX_PREVIEW_PAGES, pdf.numPages);
     const images: string[] = [];
 
@@ -85,7 +87,7 @@ export async function renderPdfThumbnails(
   scale = 0.35
 ): Promise<PdfThumbnail[]> {
   if (!fs.existsSync(filePath)) throw new Error(`找不到文件：${filePath}`);
-  const pdfjsLib = await import('pdfjs-dist');
+  const pdfjsLib = await loadPdfJs();
   const data = new Uint8Array(fs.readFileSync(filePath));
   let pdf: any;
   try {
@@ -96,7 +98,7 @@ export async function renderPdfThumbnails(
     }
     throw error;
   }
-  const { createCanvas } = await import('@napi-rs/canvas');
+  const { createCanvas } = await ensureCanvasGlobals();
   const results: PdfThumbnail[] = [];
   try {
     for (const index of pageIndices) {

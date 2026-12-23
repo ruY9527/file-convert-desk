@@ -1,24 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import { AppSettings, ConversionPreset, WatchFolderRule } from '../../types';
 import { useTranslation } from '../../i18n/I18nProvider';
+import { useToast } from './ToastProvider';
 
 interface WatchFolderPanelProps {
   settings: AppSettings;
   presets: ConversionPreset[];
   onSettingsChange: (patch: Partial<AppSettings>) => void;
   onPresetsChanged?: () => void;
+  standalone?: boolean;
 }
-
-const inputStyle: React.CSSProperties = {
-  flex: 1, padding: '6px 10px', borderRadius: '6px', border: '1px solid var(--border-default)',
-  fontSize: '12px', minWidth: 0
-};
 
 /** 热文件夹自动转换规则管理；规则启用前由主进程校验输入/输出目录防死循环 */
 const WatchFolderPanel: React.FC<WatchFolderPanelProps> = ({
-  settings, presets, onSettingsChange
+  settings, presets, onSettingsChange, standalone
 }) => {
   const { t } = useTranslation();
+  const { toast } = useToast();
   const [saving, setSaving] = useState(false);
   const [rules, setRules] = useState<WatchFolderRule[]>(settings.watchFolders);
 
@@ -59,7 +57,7 @@ const WatchFolderPanel: React.FC<WatchFolderPanelProps> = ({
     try {
       const res = await window.electronAPI.watchApplyRules(rules);
       onSettingsChange({ watchFolders: res.rules });
-      if (res.errors.length > 0) alert(res.errors.join('\n'));
+      if (res.errors.length > 0) toast(res.errors.join('\n'), 'warning');
     } finally {
       setSaving(false);
     }
@@ -71,12 +69,8 @@ const WatchFolderPanel: React.FC<WatchFolderPanelProps> = ({
     onSettingsChange({ watchFolders: next });
   };
 
-  return (
-    <details className="settings-section">
-      <summary style={{ cursor: 'pointer', fontSize: '13px', color: 'var(--text-secondary)' }}>
-        {t('watcherTitle')}
-      </summary>
-      <div style={{ paddingTop: '12px' }}>
+  const body = (
+    <div style={standalone ? undefined : { paddingTop: '12px' }}>
         {rules.length === 0 && <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '10px' }}>{t('watcherEmpty')}</div>}
         {rules.map((rule, index) => (
           <div key={rule.id} style={{ border: '1px solid var(--border-subtle)', borderRadius: '6px', padding: '10px', marginBottom: '10px' }}>
@@ -97,7 +91,7 @@ const WatchFolderPanel: React.FC<WatchFolderPanelProps> = ({
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
               <span style={{ fontSize: '12px', width: '80px', flexShrink: 0 }}>{t('watcherInputDir')}</span>
-              <input type="text" value={rule.inputDir} readOnly style={inputStyle} placeholder="…" />
+              <input className="input" type="text" value={rule.inputDir} readOnly style={{ flex: 1, minWidth: 0 }} placeholder="…" />
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => chooseDir(index, 'inputDir')}>
                 {t('chooseFolder')}
               </button>
@@ -105,7 +99,7 @@ const WatchFolderPanel: React.FC<WatchFolderPanelProps> = ({
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
               <span style={{ fontSize: '12px', width: '80px', flexShrink: 0 }}>{t('watcherOutputDir')}</span>
-              <input type="text" value={rule.outputDir} readOnly style={inputStyle} placeholder="…" />
+              <input className="input" type="text" value={rule.outputDir} readOnly style={{ flex: 1, minWidth: 0 }} placeholder="…" />
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => chooseDir(index, 'outputDir')}>
                 {t('chooseFolder')}
               </button>
@@ -114,9 +108,10 @@ const WatchFolderPanel: React.FC<WatchFolderPanelProps> = ({
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <span style={{ fontSize: '12px', width: '80px', flexShrink: 0 }}>{t('watcherPreset')}</span>
               <select
+                className="select"
                 value={rule.presetId}
                 onChange={e => updateRule(index, { presetId: e.target.value })}
-                style={inputStyle}
+                style={{ flex: 1, minWidth: 0 }}
               >
                 {presets.map(preset => (
                   <option key={preset.id} value={preset.id}>{preset.name}</option>
@@ -135,7 +130,16 @@ const WatchFolderPanel: React.FC<WatchFolderPanelProps> = ({
             {t('watcherStopAll')}
           </button>
         </div>
-      </div>
+    </div>
+  );
+
+  if (standalone) return body;
+  return (
+    <details className="settings-section">
+      <summary style={{ cursor: 'pointer', fontSize: '13px', color: 'var(--text-secondary)' }}>
+        {t('watcherTitle')}
+      </summary>
+      {body}
     </details>
   );
 };

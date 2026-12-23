@@ -1,24 +1,15 @@
 import { ConversionOptions } from '../types';
 import { readTextWithEncoding } from './text-encoding';
-import { isSafeUrl, sanitizeHtml } from './html-sanitize';
 import { buildPdfHtml } from './pdf-styles';
+import { renderRichMarkdown } from './markdown-rich';
 
 export class MarkdownConverter {
   async read(filePath: string): Promise<string> {
     return readTextWithEncoding(filePath);
   }
 
-  async toHTML(markdown: string): Promise<Buffer> {
-    const MarkdownIt = (await import('markdown-it')).default;
-    const md = new MarkdownIt({
-      html: true,
-      linkify: true,
-      typographer: true
-    });
-    md.validateLink = isSafeUrl;
-
-    const htmlContent = sanitizeHtml(md.render(markdown));
-
+  async toHTML(markdown: string, options?: ConversionOptions): Promise<Buffer> {
+    const rich = await renderRichMarkdown(markdown, { theme: options?.pdfTheme });
     const html = `<!DOCTYPE html>
 <html>
 <head>
@@ -42,10 +33,11 @@ export class MarkdownConverter {
     a:hover { text-decoration: underline; }
     ul, ol { padding-left: 2em; }
     li + li { margin-top: 0.25em; }
+    ${rich.css}
   </style>
 </head>
 <body>
-${htmlContent}
+${rich.html}
 </body>
 </html>`;
 
@@ -54,10 +46,8 @@ ${htmlContent}
 
   /** 生成带打印样式的 HTML，由 Electron 主进程渲染为真正的 PDF */
   async toPDFHtml(markdown: string, options?: ConversionOptions): Promise<Buffer> {
-    const MarkdownIt = (await import('markdown-it')).default;
-    const md = new MarkdownIt({ html: true, linkify: true, typographer: true });
-    md.validateLink = isSafeUrl;
-    return Buffer.from(buildPdfHtml(md.render(markdown), options), 'utf-8');
+    const rich = await renderRichMarkdown(markdown, { theme: options?.pdfTheme });
+    return Buffer.from(buildPdfHtml(rich.html, options, rich.css), 'utf-8');
   }
 
   /** @deprecated 仅用于兼容旧调用；返回的是 HTML，不是 PDF 文件 */
@@ -156,8 +146,8 @@ ${htmlContent}
       return match.replace(/`{3}\w*\n?/g, '').trim();
     });
     text = text.replace(/`(.*?)`/g, '$1');
-    text = text.replace(/\[([^\]]+)\]\([^\)]+\)/g, '$1');
-    text = text.replace(/!\[([^\]]*)\]\([^\)]+\)/g, '');
+    text = text.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+    text = text.replace(/!\[([^\]]*)\]\([^)]+\)/g, '');
     text = text.replace(/^[-*+]\s+/gm, '• ');
     text = text.replace(/^\d+\.\s+/gm, (match) => match);
     text = text.replace(/^>\s+/gm, '');

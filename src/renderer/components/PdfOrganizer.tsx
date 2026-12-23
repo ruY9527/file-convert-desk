@@ -24,6 +24,7 @@ const PdfOrganizer: React.FC<PdfOrganizerProps> = ({ onDone }) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [outputs, setOutputs] = useState<string[]>([]);
+  const [blankNotice, setBlankNotice] = useState<string | null>(null);
 
   const cardRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const observerRef = useRef<IntersectionObserver | null>(null);
@@ -60,13 +61,17 @@ const PdfOrganizer: React.FC<PdfOrganizerProps> = ({ onDone }) => {
     }
   }, [loadThumb]);
 
+  /** 仅在切换文件时重置缩略图缓存与请求状态；删页/排序绝不触发清空 */
   useEffect(() => {
-    if (!filePath || pages.length === 0 || !window.electronAPI) return;
     requestedRef.current = new Set();
     queueRef.current = [];
     activeRef.current = 0;
     setThumbs(new Map());
+  }, [filePath]);
 
+  /** 仅观察尚未请求过的新节点，已缓存缩略图保持不变 */
+  useEffect(() => {
+    if (!filePath || pages.length === 0 || !window.electronAPI) return;
     const observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue;
@@ -80,7 +85,10 @@ const PdfOrganizer: React.FC<PdfOrganizerProps> = ({ onDone }) => {
     }, { rootMargin: '200px' });
 
     observerRef.current = observer;
-    cardRefs.current.forEach(node => observer.observe(node));
+    cardRefs.current.forEach(node => {
+      const sourceIndex = Number(node.dataset.sourceIndex);
+      if (!requestedRef.current.has(sourceIndex)) observer.observe(node);
+    });
     return () => { observer.disconnect(); observerRef.current = null; };
   }, [filePath, pages.length, pump]);
 
@@ -175,6 +183,24 @@ const PdfOrganizer: React.FC<PdfOrganizerProps> = ({ onDone }) => {
     }
   };
 
+  const detectBlank = async () => {
+    if (!window.electronAPI || !filePath) return;
+    setBusy(true);
+    setError(null);
+    setBlankNotice(null);
+    try {
+      const blank = await window.electronAPI.pdfDetectBlank(filePath);
+      const blankSet = new Set(blank);
+      // 仅高亮勾选疑似空白页，绝不自动删除，必须由用户确认
+      setSelected(blankSet);
+      setBlankNotice(blank.length > 0 ? t('pdfBlankDetectResult', { n: blank.length }) : t('pdfBlankDetectNone'));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const keptCount = pages.filter(p => !p.deleted).length;
 
   return (
@@ -194,7 +220,9 @@ const PdfOrganizer: React.FC<PdfOrganizerProps> = ({ onDone }) => {
             <button type="button" className="btn btn-secondary btn-sm" onClick={invertSelection}>{t('pdfOrganizerInvert')}</button>
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelected(new Set())}>{t('pdfOrganizerClearSelection')}</button>
             <button type="button" className="btn btn-secondary btn-sm" onClick={reset}>{t('pdfOrganizerReset')}</button>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={detectBlank}>{t('pdfBlankDetectRun')}</button>
           </div>
+          {blankNotice && <div style={{ fontSize: '12px', color: 'var(--color-warning)', marginBottom: '10px' }}>{blankNotice}</div>}
           <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '10px' }}>
             {t('pdfOrganizerCount', { total: pages.length, kept: keptCount })}
           </div>
@@ -221,7 +249,7 @@ const PdfOrganizer: React.FC<PdfOrganizerProps> = ({ onDone }) => {
                     background: 'var(--bg-surface)'
                   }}
                 >
-                  <div style={{ height: '130px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-muted)' }}
+                  <div style={{ height: '130px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-muted)', overflow: 'hidden' }}
                     onClick={() => toggleSelected(spec.sourceIndex)}>
                     {thumb ? (
                       <img
@@ -233,10 +261,12 @@ const PdfOrganizer: React.FC<PdfOrganizerProps> = ({ onDone }) => {
                   </div>
                   <div style={{ fontSize: '11px', marginTop: '4px' }}>#{spec.sourceIndex + 1}</div>
                   <div style={{ display: 'flex', gap: '2px', justifyContent: 'center', marginTop: '4px' }}>
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => rotate(spec.sourceIndex, -90)} title="左旋 90°">↺</button>
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => rotate(spec.sourceIndex, 90)} title="右旋 90°">↻</button>
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => rotate(spec.sourceIndex, 180)} title="旋转 180°">180°</button>
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => toggleDeleted(spec.sourceIndex)}>
+                    <button type="button" className="btn btn-secondary btn-sm" style={{ padding: '4px 6px' }} onClick={() => rotate(spec.sourceIndex, -90)} title="左旋 90°">↺</button>
+                    <button type="button" className="btn btn-secondary btn-sm" style={{ padding: '4px 6px' }} onClick={() => rotate(spec.sourceIndex, 90)} title="右旋 90°">↻</button>
+                    <button type="button" className="btn btn-secondary btn-sm" style={{ padding: '4px 6px' }} onClick={() => rotate(spec.sourceIndex, 180)} title="旋转 180°">180°</button>
+                  </div>
+                  <div style={{ marginTop: '4px' }}>
+                    <button type="button" className="btn btn-secondary btn-sm" style={{ width: '100%', padding: '4px 6px' }} onClick={() => toggleDeleted(spec.sourceIndex)}>
                       {spec.deleted ? t('pdfOrganizerRestore') : t('remove')}
                     </button>
                   </div>

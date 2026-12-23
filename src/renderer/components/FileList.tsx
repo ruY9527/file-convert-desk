@@ -24,7 +24,8 @@ const FileList: React.FC<FileListProps> = ({ files, fileSettings, outputFormats,
       <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap' }}>
         <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>{t('bulkSetAll')}</span>
         <select
-          className="format-select"
+          className="select select-sm"
+          style={{ width: 'auto' }}
           value={outputFormats.includes(bulkFormat) ? bulkFormat : outputFormats[0]}
           onChange={(e) => setBulkFormat(e.target.value as FileFormat)}
         >
@@ -82,15 +83,10 @@ const FileList: React.FC<FileListProps> = ({ files, fileSettings, outputFormats,
                 <label style={{ display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
                   {t('convertTo')}
                   <select
+                    className="select select-sm"
+                    style={{ width: 'auto' }}
                     value={selectedFormat}
                     onChange={(e) => onFormatChange(index, e.target.value as FileFormat)}
-                    style={{
-                      padding: '4px 8px',
-                      borderRadius: '4px',
-                      border: '1px solid var(--border-default)',
-                      fontSize: '13px',
-                      background: 'var(--bg-surface)'
-                    }}
                   >
                     {availableFormats.map(f => (
                       <option key={f} value={f}>{FORMAT_NAMES[f]}{f === recommended ? t('recommended') : ''}</option>
@@ -101,18 +97,12 @@ const FileList: React.FC<FileListProps> = ({ files, fileSettings, outputFormats,
                 <label style={{ display: 'flex', alignItems: 'center', gap: '6px', flex: 1 }}>
                   {t('saveTo')}
                   <input
+                    className="input input-sm"
                     type="text"
                     value={settings.outputPath || ''}
                     placeholder={t('defaultPath')}
                     onChange={(e) => onOutputPathChange(index, e.target.value)}
-                    style={{
-                      flex: 1,
-                      padding: '4px 8px',
-                      borderRadius: '4px',
-                      border: '1px solid var(--border-default)',
-                      fontSize: '13px',
-                      minWidth: 0
-                    }}
+                    style={{ flex: 1, minWidth: 0 }}
                   />
                 </label>
               </div>

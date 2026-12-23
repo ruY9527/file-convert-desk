@@ -1,9 +1,9 @@
 import React, { useState, useCallback, useRef } from 'react';
 import { FileInfo } from '../../types';
 import { useTranslation } from '../../i18n/I18nProvider';
+import { useToast } from './ToastProvider';
 import {
   ACCEPT_EXTENSIONS,
-  UNSUPPORTED_DOC_MESSAGE,
   collectFilesFromEntries,
   createBrowserFileInfo,
   isUnsupportedDoc,
@@ -16,20 +16,24 @@ interface FileDropZoneProps {
 
 const FileDropZone: React.FC<FileDropZoneProps> = ({ onFilesSelected }) => {
   const { t } = useTranslation();
+  const { toast } = useToast();
   const [isDragging, setIsDragging] = useState(false);
+  const dragCounterRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
 
   const handleDragEnter = useCallback((e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    dragCounterRef.current += 1;
     setIsDragging(true);
   }, []);
 
   const handleDragLeave = useCallback((e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    setIsDragging(false);
+    dragCounterRef.current = Math.max(0, dragCounterRef.current - 1);
+    if (dragCounterRef.current <= 0) setIsDragging(false);
   }, []);
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
@@ -58,23 +62,23 @@ const FileDropZone: React.FC<FileDropZoneProps> = ({ onFilesSelected }) => {
     collected.forEach((p, i) => relMap.set(p, relativeDirs[i] || ''));
     infos.forEach(info => { info.relativeDir = relMap.get(info.path) || ''; });
     if (infos.length > 0) onFilesSelected(infos);
-    if (skipped.length > 0) alert(t('errUnsupportedDoc'));
+    if (skipped.length > 0) toast(t('errUnsupportedDoc'), 'warning');
 
     const notices: string[] = [];
     if (ignored > 0) notices.push(t('noticeSkipped', { count: ignored }));
     if (truncated) notices.push(t('noticeTruncated'));
-    if (notices.length > 0) alert(notices.join('\n'));
-  }, [onFilesSelected]);
+    if (notices.length > 0) toast(notices.join('\n'), 'warning');
+  }, [onFilesSelected, t, toast]);
 
   const acceptBrowserFiles = useCallback(async (files: File[]) => {
     const supported = files.filter(file => {
       const ok = !isUnsupportedDoc(file.name);
-      if (!ok) alert(t('errUnsupportedDoc'));
+      if (!ok) toast(t('errUnsupportedDoc'), 'warning');
       return ok;
     });
     if (supported.length === 0) return;
     onFilesSelected(supported.map(createBrowserFileInfo), supported);
-  }, [onFilesSelected]);
+  }, [onFilesSelected, t, toast]);
 
   const acceptFiles = useCallback(async (files: File[]) => {
     if (!window.electronAPI) {
@@ -86,11 +90,12 @@ const FileDropZone: React.FC<FileDropZoneProps> = ({ onFilesSelected }) => {
       .filter((value): value is string => !!value);
     if (paths.length > 0) await acceptElectronPaths(paths);
     else await acceptBrowserFiles(files);
-  }, [acceptBrowserFiles, acceptElectronPaths, t]);
+  }, [acceptBrowserFiles, acceptElectronPaths]);
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    dragCounterRef.current = 0;
     setIsDragging(false);
 
     if (window.electronAPI) {

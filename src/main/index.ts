@@ -2,7 +2,7 @@ import { app, BrowserWindow, ipcMain, dialog, shell, Menu, Tray, nativeImage, sa
 import * as path from 'path';
 import * as fs from 'fs';
 import { FileConverter, SUPPORTED_EXTENSIONS, detectFormat } from '../converter';
-import { AiTask, AppSettings, ConversionOptions, ConversionPreset, EncryptPdfOptions, FolderScanResult, HistoryEntry, Locale, PageSpec, PdfMetadata, PdfSplitMode, PdfToImageOptions, PdfToImageResult, PdfWatermarkOptions, PreviewContent, SystemPaths, WatchFolderRule, createFileInfo } from '../types';
+import { AiTask, AppSettings, CompressionPreset, ConversionOptions, ConversionPreset, EncryptPdfOptions, FolderScanResult, HistoryEntry, ImagesToPdfOptions, Locale, PageSpec, PdfCompressResult, PdfMetadata, PdfSplitMode, PdfToImageOptions, PdfToImageResult, PdfWatermarkOptions, PreviewContent, SystemPaths, WatchFolderRule, createFileInfo } from '../types';
 import { detectLocale, translate, TranslationKey } from '../i18n';
 import { renderHtmlToPdf } from './pdf-renderer';
 import { loadSettings, saveSettings } from './settings-store';
@@ -18,14 +18,26 @@ import {
 } from './ai-service';
 import { WatchManager, isRuleValid } from './watch-folder';
 import {
-  addWatermark, decryptPdf, encryptPdf, getPdfMetadata, mergePdfs, organizePdf,
-  splitPdf, splitPdfByOutline, stripPdfMetadata, updatePdfMetadata
+  addPageNumbersToPdf, addWatermark, decryptPdf, detectBlankPages, encryptPdf, getPdfMetadata,
+  mergePdfs, nUpPdf, organizePdf, splitPdf, splitPdfByOutline, stripPdfMetadata, updatePdfMetadata
 } from '../converter/pdf-tools';
 import { renderWatermarkPng } from './watermark-renderer';
 import { exportPdfToImages } from '../converter/pdf-image-exporter';
+import { imagesToPdf } from '../converter/image-to-pdf';
+import { compressPdf } from '../converter/pdf-compressor';
+import { setMermaidRenderer } from '../converter/markdown-rich';
+import { renderMermaidSvg } from './mermaid-renderer';
+
+// 注入隐藏 Chromium 的 Mermaid → SVG 渲染器（不经过 IPC 序列化）
+setMermaidRenderer(renderMermaidSvg);
+
+// 测试隔离：允许通过 FCD_USER_DATA 指定独立 userData，避免 E2E 污染真实设置/历史
+if (process.env.FCD_USER_DATA) {
+  app.setPath('userData', process.env.FCD_USER_DATA);
+}
 import { mergeOutputsToSinglePdf, packOutputsToZip } from './post-process';
 import { runPdfPipeline, PdfPipelineOptions } from './pdf-pipeline';
-import { logger, exportDiagnosticPackage, appendLog } from './logger';
+import { logger, exportDiagnosticPackage } from './logger';
 import { exportBackup, importBackup } from './backup-service';
 import { JobQueue } from './job-queue';
 import { createWorkerFactory } from './worker-factory';
@@ -112,12 +124,12 @@ function createWindow() {
   const bounds = settings.windowBounds;
   nativeTheme.themeSource = settings.themeMode;
   mainWindow = new BrowserWindow({
-    width: bounds?.width ?? 900,
-    height: bounds?.height ?? 700,
+    width: bounds?.width ?? 1080,
+    height: bounds?.height ?? 740,
     x: bounds?.x,
     y: bounds?.y,
-    minWidth: 800,
-    minHeight: 600,
+    minWidth: 880,
+    minHeight: 620,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#141414' : '#f5f5f5',
     webPreferences: {
       nodeIntegration: false,
@@ -214,7 +226,8 @@ async function handleWatchFile(ruleId: string, filePath: string): Promise<void> 
     mainWindow?.webContents.send('history-updated');
   } catch (error) {
     logger.error(userDataDir, `watch convert failed: ${error instanceof Error ? error.message : String(error)}`);
-    notify(t('watcherNotifyError', { name: fileName }), error instanceof Error ? error.message : '');
+    // 系统通知仅展示面向用户的提示，不暴露堆栈或绝对路径
+    notify(t('watcherNotifyError', { name: fileName }), t('errGeneric'));
   }
 }
 
@@ -657,6 +670,28 @@ ipcMain.handle('postprocess-zip', async (_event, outputPaths: string[], zipPath:
 /** 工具箱串联流水线：合并 → 水印 → 加密，自动清理临时文件 */
 ipcMain.handle('pdf-pipeline', async (_event, options: PdfPipelineOptions) =>
   runPdfPipeline(options));
+
+/* ========== v2.3 阶段 1：图片转 PDF 与 PDF 压缩瘦身 ========== */
+
+ipcMain.handle('images-to-pdf', async (_event, options: ImagesToPdfOptions): Promise<string> =>
+  imagesToPdf(options));
+
+ipcMain.handle('pdf-compress', async (
+  _event, inputPath: string, outputPath: string, preset: CompressionPreset
+): Promise<PdfCompressResult> => compressPdf({ inputPath, outputPath, preset }));
+
+/* ========== v2.3 阶段 3：PDF 进阶小工具 ========== */
+
+ipcMain.handle('pdf-detect-blank', async (_event, inputPath: string): Promise<number[]> =>
+  detectBlankPages(inputPath));
+
+ipcMain.handle('pdf-add-page-numbers', async (
+  _event, inputPath: string, outputPath: string, pageOptions?: Parameters<typeof addPageNumbersToPdf>[2]
+): Promise<string> => addPageNumbersToPdf(inputPath, outputPath, pageOptions));
+
+ipcMain.handle('pdf-nup', async (
+  _event, inputPath: string, outputPath: string, perSheet: 2 | 4
+): Promise<string> => nUpPdf(inputPath, outputPath, perSheet));
 
 /* ========== v2.2 阶段 4：诊断日志与配置备份 ========== */
 

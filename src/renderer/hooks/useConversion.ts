@@ -3,6 +3,7 @@ import {
   AppSettings,
   ConversionOptions,
   ConversionPreset,
+  ConversionReport,
   ConversionProgress as Progress,
   DEFAULT_SETTINGS,
   FileFormat,
@@ -12,11 +13,11 @@ import {
 } from '../../types';
 import { translate } from '../../i18n';
 import { BatchResultItem, QueueStatus } from '../components/BatchResultList';
-import PasswordModal from '../components/PasswordModal';
+import { useToast } from '../components/ToastProvider';
+import { useDialogs } from '../components/DialogProvider';
 import { FORMAT_NAMES, getCapabilityOutputFormats, setCapabilityTable } from '../utils/file';
 import { convertFileInBrowser } from '../utils/browser-converter';
 import {
-  UNSUPPORTED_DOC_MESSAGE,
   createBrowserFileInfo,
   defaultTargetFormat,
   isUnsupportedDoc
@@ -59,13 +60,15 @@ const STATUS_LABEL: Record<QueueStatus, string> = {
 void STATUS_LABEL;
 
 export function useConversion() {
+  const { toast } = useToast();
+  const { confirm: confirmDialog } = useDialogs();
   const [state, setState] = useState<AppState>('idle');
   const [files, setFiles] = useState<FileInfo[]>([]);
   const [rawFiles, setRawFiles] = useState<File[]>([]);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [systemPaths, setSystemPaths] = useState<SystemPaths>(DEFAULT_SYSTEM_PATHS);
   const [progress, setProgress] = useState<Progress | null>(null);
-  const [result, setResult] = useState<{ success: boolean; outputPath?: string; error?: string } | null>(null);
+  const [result, setResult] = useState<{ success: boolean; outputPath?: string; error?: string; report?: ConversionReport } | null>(null);
   const [queue, setQueue] = useState<BatchResultItem[]>([]);
   const [batchResults, setBatchResults] = useState<BatchResultItem[]>([]);
   const [passwordRequest, setPasswordRequest] = useState<PasswordRequest | null>(null);
@@ -77,6 +80,7 @@ export function useConversion() {
 
   const hiddenInputRef = useRef<HTMLInputElement>(null);
   const cancelRef = useRef(false);
+  const convertingRef = useRef(false);
   const passwordRequestRef = useRef<PasswordRequest | null>(null);
   const aiDiffRequestRef = useRef<AiDiffRequest | null>(null);
 
@@ -170,13 +174,13 @@ export function useConversion() {
         const infos: FileInfo[] = [];
         for (const filePath of paths) {
           if (isUnsupportedDoc(filePath)) {
-            alert(UNSUPPORTED_DOC_MESSAGE);
+            toast(t('errUnsupportedDoc'), 'warning');
             continue;
           }
           try {
             infos.push(await window.electronAPI.getFileInfo(filePath));
           } catch (error) {
-            alert(error instanceof Error ? error.message : '无法读取文件信息');
+            toast(error instanceof Error ? error.message : t('errNotFound'), 'error');
           }
         }
         appendFiles(infos, []);
@@ -186,17 +190,17 @@ export function useConversion() {
     } else {
       hiddenInputRef.current?.click();
     }
-  }, [appendFiles]);
+  }, [appendFiles, t, toast]);
 
   const handleHiddenInputChange = useCallback((event: ChangeEvent<HTMLInputElement>) => {
     const incoming = Array.from(event.target.files || []).filter(file => {
       const ok = !isUnsupportedDoc(file.name);
-      if (!ok) alert(UNSUPPORTED_DOC_MESSAGE);
+      if (!ok) toast(t('errUnsupportedDoc'), 'warning');
       return ok;
     });
     appendFiles(incoming.map(createBrowserFileInfo), incoming);
     event.target.value = '';
-  }, [appendFiles]);
+  }, [appendFiles, t, toast]);
 
   const handleRemoveFile = useCallback((index: number) => {
     setFiles(prev => {
@@ -235,8 +239,8 @@ export function useConversion() {
     const notices: string[] = [];
     if (changed > 0) notices.push(t('noticeBulkChanged', { count: changed, format: FORMAT_NAMES[format] }));
     if (skipped > 0) notices.push(t('noticeBulkSkipped', { count: skipped, format: FORMAT_NAMES[format] }));
-    alert(notices.join('\n') || t('bulkSkipHint'));
-  }, [files, t]);
+    toast(notices.join('\n') || t('bulkSkipHint'), 'info');
+  }, [files, t, toast]);
 
   const finish = useCallback((results: BatchResultItem[]) => {
     const hasCancelled = results.some(item => item.status === 'cancelled');
@@ -248,7 +252,7 @@ export function useConversion() {
     setBatchResults(results);
     const allSuccess = results.every(item => item.success);
     if (allSuccess && results.length === 1 && !hasCancelled) {
-      setResult({ success: true, outputPath: results[0].outputPath });
+      setResult({ success: true, outputPath: results[0].outputPath, report: results[0].report });
       setState('completed');
     } else {
       setState('batch-completed');
@@ -259,13 +263,15 @@ export function useConversion() {
   const convertWithConfirm = useCallback(async (filePath: string, fileOptions: ConversionOptions) => {
     let converted = await window.electronAPI!.convertFile(filePath, fileOptions);
     if (converted.code === 'OVERWRITE_CONFIRM_REQUIRED') {
-      const confirmed = window.confirm(`${t('dialogConfirmOverwrite')}\n\n${converted.candidatePath || ''}`);
+      const confirmed = await confirmDialog(`${t('dialogConfirmOverwrite')}\n\n${converted.candidatePath || ''}`, {
+        title: t('confirmTitle')
+      });
       if (confirmed) {
         converted = await window.electronAPI!.convertFile(filePath, { ...fileOptions, allowOverwrite: true });
       }
     }
     return converted;
-  }, [t]);
+  }, [t, confirmDialog]);
 
   /** 向用户询问密码；密码仅通过 Promise 在内存中传递 */
   const requestPassword = useCallback((fileName: string, error?: string) => new Promise<string | null>((resolve) => {
@@ -367,7 +373,7 @@ export function useConversion() {
 
         const startedAt = Date.now();
         try {
-          let converted: { success: boolean; outputPath?: string; error?: string; code?: string };
+          let converted: { success: boolean; outputPath?: string; error?: string; code?: string; report?: ConversionReport };
           if (window.electronAPI) {
             const options: ConversionOptions = {
               targetFormat: context.targetFormat,
@@ -424,7 +430,7 @@ export function useConversion() {
             link.click();
             document.body.removeChild(link);
             setTimeout(() => URL.revokeObjectURL(downloadUrl), 10000);
-            if (output.notice) alert(output.notice);
+            if (output.notice) toast(output.notice, 'warning');
             converted = { success: true };
           }
 
@@ -435,7 +441,8 @@ export function useConversion() {
               success: converted.success,
               outputPath: converted.outputPath,
               error: converted.error,
-              duration: Date.now() - startedAt
+              duration: Date.now() - startedAt,
+              report: converted.report
             };
             if (converted.success && converted.outputPath) {
               await runAiPostProcess(converted.outputPath);
@@ -527,7 +534,8 @@ export function useConversion() {
   }, [resolveOutputDir, settings, convertWithConfirm, requestPassword, runAiPostProcess, refreshHistory, finish, t]);
 
   const handleConvert = useCallback(async () => {
-    if (files.length === 0) return;
+    if (files.length === 0 || convertingRef.current) return;
+    convertingRef.current = true;
     updateSettings({ lastTargetFormat: targetFormat });
 
     const items: BatchResultItem[] = files.map((file, index) => ({
@@ -550,7 +558,11 @@ export function useConversion() {
     setBatchResults([]);
     setQueue(items);
     setProgress({ status: 'reading', progress: 0, message: t('statusPending') });
-    await runQueue(items, contexts);
+    try {
+      await runQueue(items, contexts);
+    } finally {
+      convertingRef.current = false;
+    }
   }, [files, rawFiles, fileSettings, targetFormat, runQueue, updateSettings]);
 
   const handleCancel = useCallback(() => {
@@ -593,20 +605,20 @@ export function useConversion() {
   const handleOpenFile = useCallback((outputPath?: string) => {
     const target = outputPath || result?.outputPath;
     if (!target) {
-      alert(t('browserDownloadHint'));
+      toast(t('browserDownloadHint'), 'info');
       return;
     }
     if (window.electronAPI) window.electronAPI.openFile(target);
-  }, [result]);
+  }, [result, t, toast]);
 
   const handleOpenFolder = useCallback((outputPath?: string) => {
     const target = outputPath || result?.outputPath;
     if (!target) {
-      alert(t('browserDownloadHint'));
+      toast(t('browserDownloadHint'), 'info');
       return;
     }
     if (window.electronAPI) window.electronAPI.showItemInFolder(target);
-  }, [result]);
+  }, [result, t, toast]);
 
   const handleRemoveHistory = useCallback(async (id: string) => {
     if (!window.electronAPI) return;
@@ -643,9 +655,9 @@ export function useConversion() {
       setProgress({ status: 'reading', progress: 0, message: t('historyRetransform') });
       await runQueue([item], [context]);
     } catch (err) {
-      alert(err instanceof Error ? err.message : t('errNotFound'));
+      toast(err instanceof Error ? err.message : t('errNotFound'), 'error');
     }
-  }, [runQueue]);
+  }, [runQueue, t, toast]);
 
   const handleReset = useCallback(() => {
     setState('idle');
@@ -693,11 +705,11 @@ export function useConversion() {
         }
       });
       await refreshPresets();
-      alert(t('presetSaved'));
+      toast(t('presetSaved'), 'success');
     } catch (err) {
-      alert(err instanceof Error ? err.message : t('statusError'));
+      toast(err instanceof Error ? err.message : t('statusError'), 'error');
     }
-  }, [targetFormat, settings, refreshPresets, t]);
+  }, [targetFormat, settings, refreshPresets, t, toast]);
 
   const handleRenamePreset = useCallback(async (id: string, name: string) => {
     if (!window.electronAPI) return;
@@ -705,9 +717,9 @@ export function useConversion() {
       await window.electronAPI.renamePreset(id, name);
       await refreshPresets();
     } catch (err) {
-      alert(err instanceof Error ? err.message : t('statusError'));
+      toast(err instanceof Error ? err.message : t('statusError'), 'error');
     }
-  }, [refreshPresets, t]);
+  }, [refreshPresets, t, toast]);
 
   const handleDeletePreset = useCallback(async (id: string) => {
     if (!window.electronAPI) return;
@@ -715,9 +727,9 @@ export function useConversion() {
       await window.electronAPI.deletePreset(id);
       await refreshPresets();
     } catch (err) {
-      alert(err instanceof Error ? err.message : t('statusError'));
+      toast(err instanceof Error ? err.message : t('statusError'), 'error');
     }
-  }, [refreshPresets, t]);
+  }, [refreshPresets, t, toast]);
 
   const handleExportPresets = useCallback(async () => {
     if (!window.electronAPI) return;
@@ -731,8 +743,8 @@ export function useConversion() {
     await refreshPresets();
     const notices = [t('presetImported', { count: imported.imported.length })];
     if (imported.invalid > 0) notices.push(t('presetInvalid', { count: imported.invalid }));
-    alert(notices.join('\n'));
-  }, [refreshPresets, t]);
+    toast(notices.join('\n'), 'info');
+  }, [refreshPresets, t, toast]);
 
   return {
     state,

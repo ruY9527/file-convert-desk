@@ -3,7 +3,6 @@ import * as path from 'path';
 import { ConversionOptions, HtmlToPdfRenderer, PdfHtmlOutput } from '../types';
 import { sanitizeHtml } from './html-sanitize';
 import { buildPdfHtml } from './pdf-styles';
-import { readTextWithEncoding } from './text-encoding';
 
 const asArray = <T>(value: T | T[] | undefined | null): T[] => {
   if (value == null) return [];

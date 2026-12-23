@@ -1,11 +1,15 @@
 import React, { useState } from 'react';
+import { ConversionReport } from '../../types';
 import { useTranslation } from '../../i18n/I18nProvider';
+import ConversionReportView from './ConversionReportView';
 
 interface ConversionResultProps {
   success: boolean;
   outputPath?: string;
   isElectron?: boolean;
   error?: string;
+  report?: ConversionReport;
+  duration?: number;
   onOpenFile?: () => void;
   onOpenFolder?: () => void;
   onPreview?: () => void;
@@ -17,6 +21,8 @@ const ConversionResult: React.FC<ConversionResultProps> = ({
   outputPath,
   isElectron,
   error,
+  report,
+  duration,
   onOpenFile,
   onOpenFolder,
   onPreview,
@@ -60,7 +66,7 @@ const ConversionResult: React.FC<ConversionResultProps> = ({
           fontSize: '14px',
           color: 'var(--color-primary)'
         }}>
-          {isElectron ? t('openFolder') : t('browserDownloadHint')}
+          {isElectron ? t('successSaved') : t('browserDownloadHint')}
         </div>
         {outputPath && (
           <div style={{
@@ -102,11 +108,12 @@ const ConversionResult: React.FC<ConversionResultProps> = ({
                 onClick={handleCopyPath}
                 style={{ whiteSpace: 'nowrap' }}
               >
-                {copied ? '✓' : t('presetExport')}
+                {copied ? t('copied') : t('copyPath')}
               </button>
             </div>
           </div>
         )}
+        {report && <ConversionReportView report={report} duration={duration} />}
         <div className="result-actions">
           {onPreview && isElectron && (
             <button className="btn btn-secondary" onClick={onPreview}>
@@ -139,7 +146,7 @@ const ConversionResult: React.FC<ConversionResultProps> = ({
       </div>
       <div style={{ marginTop: '16px' }}>
         <button className="btn btn-primary" onClick={onReset}>
-          {t('retryFailed')}
+          {t('returnRetry')}
         </button>
       </div>
     </div>

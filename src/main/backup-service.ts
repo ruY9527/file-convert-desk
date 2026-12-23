@@ -5,7 +5,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { AppSettings, ConversionPreset, DEFAULT_SETTINGS } from '../types';
+import { AppSettings, DEFAULT_SETTINGS } from '../types';
 import { normalizeSettings, CURRENT_SCHEMA_VERSION } from './settings-store';
 import { getPresetsPath } from './preset-store';
 

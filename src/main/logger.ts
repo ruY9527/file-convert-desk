@@ -30,9 +30,9 @@ export function redactSensitive(input: string): string {
     }
   }
   // Windows 用户目录形式 C:\Users\<name>（含短名 ADMINI~1）
-  text = text.replace(/([A-Za-z]:[\\/])Users[\\/][^\\\/\s"'<>]+/gi, '$1Users/<HOME>');
+  text = text.replace(/([A-Za-z]:[\\/])Users[\\/][^\\/\s"'<>]+/gi, '$1Users/<HOME>');
   // Unix 主目录形式 /home/<name> 或 /Users/<name>
-  text = text.replace(/(?:^|[\s"'])\/(?:home|Users)\/[^\\\/\s"'<>]+/g, match =>
+  text = text.replace(/(?:^|[\s"'])\/(?:home|Users)\/[^\\/\s"'<>]+/g, match =>
     match.startsWith(' ') ? ' /<HOME>' : match.startsWith('"') ? '"<HOME>' : match.startsWith("'") ? "'<HOME>" : '/<HOME>');
 
   // 密码 / API Key / Token 字段
@@ -84,7 +84,7 @@ export function appendLog(
   try {
     fs.mkdirSync(logDir, { recursive: true });
     rotateLogs(logDir, now);
-    let file = path.join(logDir, dailyFilename(now));
+    const file = path.join(logDir, dailyFilename(now));
     if (fs.existsSync(file) && fs.statSync(file).size > MAX_LOG_BYTES) {
       const rolled = path.join(logDir, dailyFilename(now).replace(/\.log$/, '-1.log'));
       if (fs.existsSync(rolled)) fs.unlinkSync(rolled);

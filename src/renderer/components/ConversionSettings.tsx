@@ -2,17 +2,20 @@ import React from 'react';
 import { AppSettings, ConversionPreset, SystemPaths } from '../../types';
 import { renderFilenameTemplate } from '../../converter/filename-template';
 import { useTranslation } from '../../i18n/I18nProvider';
+import { useToast } from './ToastProvider';
 import { LOCALES } from '../../i18n';
 import PresetSelector from './PresetSelector';
 import AiSettingsPanel from './AiSettingsPanel';
-import WatchFolderPanel from './WatchFolderPanel';
 import SystemIntegrationPanel from './SystemIntegrationPanel';
+
+export type SettingsSection = 'general' | 'output' | 'presets-ai' | 'compact';
 
 interface ConversionSettingsProps {
   settings: AppSettings;
   systemPaths: SystemPaths;
   presets: ConversionPreset[];
   targetFormat: string;
+  section?: SettingsSection;
   onSettingsChange: (patch: Partial<AppSettings>) => void;
   onApplyPreset: (preset: ConversionPreset) => void;
   onSavePreset: (name: string) => void;
@@ -20,6 +23,7 @@ interface ConversionSettingsProps {
   onDeletePreset: (id: string) => void;
   onExportPresets: () => void;
   onImportPresets: () => void;
+  onOpenAllSettings?: () => void;
 }
 
 const OUTPUT_MODE_KEYS: { value: AppSettings['outputMode']; key: 'outputSameDir' | 'outputDownloads' | 'outputDesktop' | 'outputCustom' }[] = [
@@ -63,16 +67,21 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
   systemPaths,
   presets,
   targetFormat,
+  section,
   onSettingsChange,
   onApplyPreset,
   onSavePreset,
   onRenamePreset,
   onDeletePreset,
   onExportPresets,
-  onImportPresets
+  onImportPresets,
+  onOpenAllSettings
 }) => {
   const { t } = useTranslation();
+  const { toast } = useToast();
   const isElectron = !!window.electronAPI;
+  // 未指定 section 时保持全量渲染（兼容旧调用）
+  const show = (target: SettingsSection): boolean => !section || section === target;
 
   const outputHint = (() => {
     if (!isElectron) return t('noticeBrowserDownload');
@@ -86,29 +95,35 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
 
   const chooseCustomDir = async () => {
     if (!window.electronAPI) {
-      alert(t('noticeBrowserDownload'));
+      toast(t('noticeBrowserDownload'), 'info');
       return;
     }
     const dir = await window.electronAPI.selectOutputDir();
     if (dir) onSettingsChange({ customOutputDir: dir, outputMode: 'custom' });
   };
 
+  const presetSection = (
+    <PresetSelector
+      presets={presets}
+      settings={settings}
+      targetFormat={targetFormat}
+      onApplyPreset={onApplyPreset}
+      onSavePreset={onSavePreset}
+      onRenamePreset={onRenamePreset}
+      onDeletePreset={onDeletePreset}
+      onExportPresets={onExportPresets}
+      onImportPresets={onImportPresets}
+    />
+  );
+
   return (
     <div className="card">
-      <h3 style={{ marginBottom: '16px' }}>{t('settingsTitle')}</h3>
+      {!section && <h3 style={{ marginBottom: '16px' }}>{t('settingsTitle')}</h3>}
 
-      <PresetSelector
-        presets={presets}
-        settings={settings}
-        targetFormat={targetFormat}
-        onApplyPreset={onApplyPreset}
-        onSavePreset={onSavePreset}
-        onRenamePreset={onRenamePreset}
-        onDeletePreset={onDeletePreset}
-        onExportPresets={onExportPresets}
-        onImportPresets={onImportPresets}
-      />
+      {(show('compact') || show('presets-ai')) && presetSection}
 
+      {show('general') && (
+      <>
       <div className="settings-section">
         <div className="settings-title">{t('languageTitle')}</div>
         <div className="settings-group">
@@ -157,6 +172,13 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
         <div style={hintStyle}>{t('concurrencyHint')}</div>
       </div>
 
+      {isElectron && (
+        <SystemIntegrationPanel settings={settings} onSettingsChange={onSettingsChange} standalone mode="integration" />
+      )}
+      </>
+      )}
+
+      {(show('compact') || show('output')) && (
       <div className="settings-section">
         <div className="settings-title">{t('saveLocation')}</div>
         <div className="settings-group">
@@ -174,11 +196,12 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
         {settings.outputMode === 'custom' && (
           <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
             <input
+              className="input"
               type="text"
               value={settings.customOutputDir}
               onChange={(e) => onSettingsChange({ customOutputDir: e.target.value })}
               placeholder={t('chooseFolder')}
-              style={{ flex: 1, padding: '6px 10px', borderRadius: '6px', border: '1px solid var(--border-default)', fontSize: '13px', minWidth: 0 }}
+              style={{ flex: 1, minWidth: 0 }}
             />
             <button type="button" className="btn btn-secondary btn-sm" onClick={chooseCustomDir}>
               {t('chooseFolder')}
@@ -187,14 +210,16 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
         )}
         <div style={hintStyle}>{outputHint}</div>
       </div>
+      )}
 
+      {(show('compact') || show('output')) && (
+      <>
       <div className="settings-section">
         <div className="settings-title">{t('conflictTitle')}</div>
         <select
-          className="format-select"
+          className="select"
           value={settings.conflictStrategy}
           onChange={(e) => onSettingsChange({ conflictStrategy: e.target.value as AppSettings['conflictStrategy'] })}
-          style={{ width: '100%' }}
         >
           {CONFLICT_KEYS.map(item => (
             <option key={item.value} value={item.value}>{t(item.key)}</option>
@@ -206,11 +231,11 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
       <div className="settings-section">
         <div className="settings-title">{t('filenameTemplateTitle')}</div>
         <input
+          className="input"
           type="text"
           value={settings.filenameTemplate || ''}
           onChange={(e) => onSettingsChange({ filenameTemplate: e.target.value })}
           placeholder="{name}_{index:03d}"
-          style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: '1px solid var(--border-default)', fontSize: '13px' }}
         />
         <div style={hintStyle}>{t('filenameTemplateHint')}</div>
         <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
@@ -222,6 +247,17 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
         </div>
       </div>
 
+      </>
+      )}
+
+      {section === 'compact' && onOpenAllSettings && (
+        <button type="button" className="btn btn-secondary btn-sm" style={{ width: '100%' }} onClick={onOpenAllSettings}>
+          {t('advancedSettings')} →
+        </button>
+      )}
+
+      {show('output') && (
+      <>
       <div className="settings-section">
         <div className="settings-title">{t('folderOutputModeTitle')}</div>
         <div className="settings-group">
@@ -310,16 +346,16 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
             {settings.pdfHeaderFooter.enabled && (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '8px', marginTop: '8px' }}>
                 <label style={{ fontSize: '12px' }}>{t('printHeaderText')}
-                  <input type="text" value={settings.pdfHeaderFooter.headerText || ''}
+                  <input className="input" type="text" value={settings.pdfHeaderFooter.headerText || ''}
                     onChange={e => onSettingsChange({ pdfHeaderFooter: { ...settings.pdfHeaderFooter, headerText: e.target.value } })}
                     placeholder="{title} / {date}"
-                    style={{ width: '100%', marginTop: '4px', padding: '6px 8px', borderRadius: '6px', border: '1px solid var(--border-color)' }} />
+                    style={{ marginTop: '4px' }} />
                 </label>
                 <label style={{ fontSize: '12px' }}>{t('printFooterText')}
-                  <input type="text" value={settings.pdfHeaderFooter.footerText || ''}
+                  <input className="input" type="text" value={settings.pdfHeaderFooter.footerText || ''}
                     onChange={e => onSettingsChange({ pdfHeaderFooter: { ...settings.pdfHeaderFooter, footerText: e.target.value } })}
                     placeholder="{date}"
-                    style={{ width: '100%', marginTop: '4px', padding: '6px 8px', borderRadius: '6px', border: '1px solid var(--border-color)' }} />
+                    style={{ marginTop: '4px' }} />
                 </label>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px' }}>
                   <input type="checkbox" checked={settings.pdfHeaderFooter.showPageNumbers === true}
@@ -337,10 +373,9 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
 
           <div className="settings-section">
             <div className="settings-title">{t('customCssTitle')}</div>
-            <textarea value={settings.customCss || ''} rows={3}
+            <textarea className="textarea" value={settings.customCss || ''} rows={3}
               onChange={e => onSettingsChange({ customCss: e.target.value })}
-              placeholder="body { font-size: 12pt; }"
-              style={{ width: '100%', padding: '6px 8px', borderRadius: '6px', border: '1px solid var(--border-color)', fontFamily: 'monospace', fontSize: '12px' }} />
+              placeholder="body { font-size: 12pt; }" />
             <div style={hintStyle}>{t('customCssHint')}</div>
           </div>
 
@@ -348,9 +383,9 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
             <div className="settings-title">{t('docxStyleTitle')}</div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '8px' }}>
               <label style={{ fontSize: '12px' }}>{t('docxFontFamily')}
-                <select value={settings.docxStyle.fontFamily || ''}
+                <select className="select" value={settings.docxStyle.fontFamily || ''}
                   onChange={e => onSettingsChange({ docxStyle: { ...settings.docxStyle, fontFamily: e.target.value } })}
-                  style={{ width: '100%', marginTop: '4px', padding: '6px', borderRadius: '6px', border: '1px solid var(--border-color)' }}>
+                  style={{ marginTop: '4px' }}>
                   <option value="">{t('docxFontDefault')}</option>
                   <option value="Microsoft YaHei">微软雅黑</option>
                   <option value="SimSun">宋体</option>
@@ -358,21 +393,21 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
                 </select>
               </label>
               <label style={{ fontSize: '12px' }}>{t('docxFontSize')}
-                <input type="number" min={8} max={36} value={settings.docxStyle.fontSize || 11}
+                <input className="input" type="number" min={8} max={36} value={settings.docxStyle.fontSize || 11}
                   onChange={e => onSettingsChange({ docxStyle: { ...settings.docxStyle, fontSize: Number(e.target.value) } })}
-                  style={{ width: '100%', marginTop: '4px', padding: '6px', borderRadius: '6px', border: '1px solid var(--border-color)' }} />
+                  style={{ marginTop: '4px' }} />
               </label>
               <label style={{ fontSize: '12px' }}>{t('docxLineSpacing')}
-                <select value={settings.docxStyle.lineSpacing || 1.5}
+                <select className="select" value={settings.docxStyle.lineSpacing || 1.5}
                   onChange={e => onSettingsChange({ docxStyle: { ...settings.docxStyle, lineSpacing: Number(e.target.value) } })}
-                  style={{ width: '100%', marginTop: '4px', padding: '6px', borderRadius: '6px', border: '1px solid var(--border-color)' }}>
+                  style={{ marginTop: '4px' }}>
                   {[1, 1.25, 1.5, 2].map(v => <option key={v} value={v}>{v}x</option>)}
                 </select>
               </label>
               <label style={{ fontSize: '12px' }}>{t('docxFirstLineIndent')}
-                <input type="number" min={0} max={6} value={settings.docxStyle.firstLineIndentChars || 0}
+                <input className="input" type="number" min={0} max={6} value={settings.docxStyle.firstLineIndentChars || 0}
                   onChange={e => onSettingsChange({ docxStyle: { ...settings.docxStyle, firstLineIndentChars: Number(e.target.value) } })}
-                  style={{ width: '100%', marginTop: '4px', padding: '6px', borderRadius: '6px', border: '1px solid var(--border-color)' }} />
+                  style={{ marginTop: '4px' }} />
               </label>
             </div>
             <div style={hintStyle}>{t('docxStyleHint')}</div>
@@ -400,20 +435,11 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
           </div>
         </div>
       </details>
-
-      {isElectron && <AiSettingsPanel settings={settings} onSettingsChange={onSettingsChange} />}
-      {isElectron && (
-        <WatchFolderPanel
-          settings={settings}
-          presets={presets}
-          onSettingsChange={onSettingsChange}
-        />
+      </>
       )}
-      {isElectron && (
-        <SystemIntegrationPanel
-          settings={settings}
-          onSettingsChange={onSettingsChange}
-        />
+
+      {show('presets-ai') && isElectron && (
+        <AiSettingsPanel settings={settings} onSettingsChange={onSettingsChange} standalone />
       )}
     </div>
   );

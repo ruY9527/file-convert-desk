@@ -2,6 +2,8 @@ import * as fs from 'fs';
 import { ConversionOptions } from '../types';
 import { PdfTextBlock, blocksToText, buildPdfBlocks, textToBlocks, toTextItems } from './pdf-layout';
 import { PdfPasswordError, classifyPdfPasswordError } from './pdf-password';
+import { loadPdfJs } from './dynamic-import';
+import { ensureCanvasGlobals } from './canvas-env';
 
 export interface PDFPageImage {
   data: Buffer;
@@ -22,7 +24,7 @@ export class PDFConverter {
   async prepare(filePath: string, password?: string): Promise<PDFPrepared> {
     // 先读文件再加载 pdfjs：文件不存在时无需付出加载成本（也避免 Jest 中 ESM 解析噪音）
     const data = new Uint8Array(fs.readFileSync(filePath));
-    const pdfjsLib = await import('pdfjs-dist');
+    const pdfjsLib = await loadPdfJs();
 
     let pdf: any;
     try {
@@ -84,7 +86,7 @@ export class PDFConverter {
 
   /** 将 PDF 每页渲染为 PNG 图片，并记录 viewport 宽高 */
   private async renderPages(pdf: any): Promise<PDFPageImage[]> {
-    const { createCanvas } = await import('@napi-rs/canvas');
+    const { createCanvas } = await ensureCanvasGlobals();
     const images: PDFPageImage[] = [];
     const scale = 2;
 

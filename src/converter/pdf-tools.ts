@@ -1,9 +1,18 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
+import type { PDFDocument } from 'pdf-lib';
+
+let pdfLibPromise: Promise<typeof import('pdf-lib')> | null = null;
+/** 按需加载 pdf-lib 并缓存，避免冷启动阶段解析 PDF 库 */
+async function getPdfLib(): Promise<typeof import('pdf-lib')> {
+  if (!pdfLibPromise) pdfLibPromise = import('pdf-lib');
+  return pdfLibPromise;
+}
 import { EncryptPdfOptions, PageSpec, PdfMetadata, PdfSplitMode, PdfWatermarkOptions } from '../types';
 import { UserFacingError } from './errors';
-import { PdfPasswordError } from './pdf-password';
+import { PdfPasswordError, classifyPdfPasswordError } from './pdf-password';
+import { loadPdfJs } from './dynamic-import';
+import { ensureCanvasGlobals } from './canvas-env';
 
 /**
  * 解析页码范围（1-based），如 "1-3, 5, 8-10"。
@@ -44,6 +53,7 @@ async function loadPdf(filePath: string, password?: string): Promise<PDFDocument
   if (!fs.existsSync(filePath)) throw new UserFacingError(`找不到文件：${filePath}`);
   const bytes = fs.readFileSync(filePath);
   try {
+    const { PDFDocument } = await getPdfLib();
     return await PDFDocument.load(bytes, { ignoreEncryption: false });
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
@@ -59,6 +69,7 @@ export async function mergePdfs(inputPaths: string[], outputPath: string): Promi
   if (!Array.isArray(inputPaths) || inputPaths.length === 0) {
     throw new UserFacingError('请至少添加一个 PDF 文件');
   }
+  const { PDFDocument } = await getPdfLib();
   const merged = await PDFDocument.create();
   for (const inputPath of inputPaths) {
     const source = await loadPdf(inputPath);
@@ -92,6 +103,7 @@ export async function splitPdf(
   const selected = parsePageRanges(rangeInput, totalPages);
   const base = path.basename(inputPath, path.extname(inputPath));
   fs.mkdirSync(outputDir, { recursive: true });
+  const { PDFDocument } = await getPdfLib();
 
   if (mode === 'extract-single') {
     const target = await PDFDocument.create();
@@ -124,7 +136,7 @@ export async function splitPdf(
   return outputs;
 }
 
-function hexToRgb(hex: string) {
+function hexToRgb(hex: string, rgb: (r: number, g: number, b: number) => any) {
   const clean = (hex || '#808080').replace('#', '');
   const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean;
   const num = parseInt(full, 16);
@@ -144,11 +156,12 @@ export async function addWatermark(
   renderPng?: (text: string, options: PdfWatermarkOptions) => Promise<Buffer>
 ): Promise<string> {
   const doc = await loadPdf(inputPath);
+  const { degrees, rgb, StandardFonts } = await getPdfLib();
   const text = (options.text || '').trim();
   if (!text) throw new UserFacingError('请输入水印文字');
   const fontSize = options.fontSize ?? 36;
   const opacity = Math.max(0.05, Math.min(1, options.opacity ?? 0.25));
-  const color = hexToRgb(options.color || '#808080');
+  const color = hexToRgb(options.color || '#808080', rgb);
   const angle = options.rotate ?? 30;
   const layout = options.layout ?? 'center';
 
@@ -270,7 +283,7 @@ export async function readOutlineChapters(filePath: string, password?: string): 
   chapters: OutlineChapter[];
 }> {
   const data = new Uint8Array(fs.readFileSync(filePath));
-  const pdfjsLib = await import('pdfjs-dist');
+  const pdfjsLib = await loadPdfJs();
   const pdf = await pdfjsLib.getDocument({ data, password }).promise;
   try {
     const numPages: number = pdf.numPages;
@@ -320,6 +333,7 @@ export async function splitPdfByOutline(
   const source = await loadPdf(filePath, password);
   fs.mkdirSync(outputDir, { recursive: true });
   const outputs: string[] = [];
+  const { PDFDocument } = await getPdfLib();
   for (let i = 0; i < chapters.length; i += 1) {
     const chapter = chapters[i];
     const target = await PDFDocument.create();
@@ -366,6 +380,7 @@ export async function organizePdf(
     }
   }
 
+  const { PDFDocument, degrees } = await getPdfLib();
   const target = await PDFDocument.create();
   const indices = kept.map(spec => spec.sourceIndex);
   const copied = await target.copyPages(source, indices);
@@ -447,5 +462,163 @@ export async function decryptPdf(
   }
   // 不调用 encrypt，save 即为无密码版本
   fs.writeFileSync(outputPath, await doc.save());
+  return outputPath;
+}
+
+/* ========== v2.3 阶段 3：PDF 办公进阶小工具 ========== */
+
+/** 空白页判定阈值：非近白像素占比低于该值即视为疑似空白页 */
+export const BLANK_PAGE_PIXEL_RATIO = 0.005;
+
+/**
+ * 低分辨率抽样检测疑似空白页（返回 1-based 页码列表）。
+ * 仅标记「疑似」，必须由用户在 PdfOrganizer 中确认后才删除。
+ */
+export async function detectBlankPages(
+  filePath: string,
+  options?: { password?: string; threshold?: number; scale?: number }
+): Promise<number[]> {
+  if (!fs.existsSync(filePath)) throw new UserFacingError(`找不到文件：${filePath}`);
+  const threshold = options?.threshold ?? BLANK_PAGE_PIXEL_RATIO;
+  const scale = options?.scale ?? 0.25;
+  const data = new Uint8Array(fs.readFileSync(filePath));
+  const pdfjsLib = await loadPdfJs();
+  let pdf: any;
+  try {
+    pdf = await pdfjsLib.getDocument({ data, password: options?.password }).promise;
+  } catch (error) {
+    if (classifyPdfPasswordError(error)) throw new PdfPasswordError('PASSWORD_REQUIRED');
+    throw new UserFacingError('文件打不开，可能不是有效的 PDF 或已损坏');
+  }
+  const blank: number[] = [];
+  try {
+    const { createCanvas } = await ensureCanvasGlobals();
+    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+      const page = await pdf.getPage(pageNumber);
+      const viewport = page.getViewport({ scale });
+      const width = Math.max(1, Math.round(viewport.width));
+      const height = Math.max(1, Math.round(viewport.height));
+      const canvas = createCanvas(width, height);
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, width, height);
+      await page.render({ canvasContext: ctx as any, viewport }).promise;
+      const pixels = ctx.getImageData(0, 0, width, height).data;
+      let nonWhite = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i] < 245 || pixels[i + 1] < 245 || pixels[i + 2] < 245) nonWhite++;
+      }
+      const total = width * height;
+      if (total > 0 && nonWhite / total < threshold) blank.push(pageNumber);
+    }
+  } finally {
+    await pdf.destroy();
+  }
+  return blank;
+}
+
+/** 现有 PDF 直接叠加页码参数 */
+export interface AddPageNumbersOptions {
+  position?: 'bottom-center' | 'bottom-right' | 'top-right';
+  startNumber?: number;
+  skipFirstPage?: boolean;
+  format?: '1' | '1 / N' | 'Page 1';
+  fontSize?: number;
+  margin?: number;
+  password?: string;
+}
+
+/** 在已有 PDF 上叠加页码（纯 pdf-lib，零字体授权风险） */
+export async function addPageNumbersToPdf(
+  inputPath: string,
+  outputPath: string,
+  options: AddPageNumbersOptions = {}
+): Promise<string> {
+  if (!fs.existsSync(inputPath)) throw new UserFacingError(`找不到文件：${inputPath}`);
+  const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib-with-encrypt');
+  let doc: any;
+  try {
+    doc = await PDFDocument.load(fs.readFileSync(inputPath), options.password ? { password: options.password } : undefined);
+  } catch {
+    throw new UserFacingError('文件打不开，可能不是有效的 PDF 或已损坏');
+  }
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const pages = doc.getPages();
+  const fontSize = options.fontSize ?? 10;
+  const margin = options.margin ?? 20;
+  const start = options.startNumber ?? 1;
+  const position = options.position ?? 'bottom-center';
+  const fmt = options.format ?? '1';
+  const total = pages.length;
+
+  pages.forEach((page: any, index: number) => {
+    if (options.skipFirstPage && index === 0) return;
+    const num = start + index;
+    const label = fmt === '1 / N' ? `${num} / ${total}`
+      : fmt === 'Page 1' ? `Page ${num}`
+      : String(num);
+    const { width, height } = page.getSize();
+    const textWidth = font.widthOfTextAtSize(label, fontSize);
+    const x = position === 'bottom-right' || position === 'top-right'
+      ? width - margin - textWidth
+      : (width - textWidth) / 2;
+    const y = position === 'top-right' ? height - margin - fontSize : margin;
+    page.drawText(label, { x, y, size: fontSize, font, color: rgb(0.2, 0.2, 0.2) });
+  });
+
+  fs.mkdirSync(path.dirname(path.resolve(outputPath)), { recursive: true });
+  fs.writeFileSync(outputPath, await doc.save());
+  return outputPath;
+}
+
+/** 将原 PDF 每 2 或 4 页等比缩放拼版到单张 A4 页面 */
+export async function nUpPdf(
+  inputPath: string,
+  outputPath: string,
+  perSheet: 2 | 4,
+  options?: { password?: string }
+): Promise<string> {
+  if (!fs.existsSync(inputPath)) throw new UserFacingError(`找不到文件：${inputPath}`);
+  if (perSheet !== 2 && perSheet !== 4) throw new UserFacingError('拼版仅支持 2 合 1 或 4 合 1');
+  const { PDFDocument } = await import('pdf-lib-with-encrypt');
+  let src: any;
+  try {
+    src = await PDFDocument.load(fs.readFileSync(inputPath), options?.password ? { password: options.password } : undefined);
+  } catch {
+    throw new UserFacingError('文件打不开，可能不是有效的 PDF 或已损坏');
+  }
+  const out = await PDFDocument.create();
+  const pages = src.getPages();
+  const margin = 24;
+  // 2-up 用横向 A4 左右两列；4-up 用竖向 A4 2×2 网格
+  const sheetWidth = perSheet === 2 ? 841.89 : 595.28;
+  const sheetHeight = perSheet === 2 ? 595.28 : 841.89;
+  const cols = 2;
+  const rows = perSheet === 2 ? 1 : 2;
+  const cellW = (sheetWidth - margin * (cols + 1)) / cols;
+  const cellH = (sheetHeight - margin * (rows + 1)) / rows;
+
+  for (let i = 0; i < pages.length; i += perSheet) {
+    const sheet = out.addPage([sheetWidth, sheetHeight]);
+    for (let slot = 0; slot < perSheet && i + slot < pages.length; slot++) {
+      const embedded = await out.embedPage(pages[i + slot]);
+      const col = slot % cols;
+      const row = Math.floor(slot / cols);
+      const boxX = margin + col * (cellW + margin);
+      const boxY = sheetHeight - margin - (row + 1) * cellH - row * margin;
+      const ratio = Math.min(cellW / embedded.width, cellH / embedded.height);
+      const w = embedded.width * ratio;
+      const h = embedded.height * ratio;
+      sheet.drawPage(embedded, {
+        x: boxX + (cellW - w) / 2,
+        y: boxY + (cellH - h) / 2,
+        width: w,
+        height: h
+      });
+    }
+  }
+
+  fs.mkdirSync(path.dirname(path.resolve(outputPath)), { recursive: true });
+  fs.writeFileSync(outputPath, await out.save());
   return outputPath;
 }

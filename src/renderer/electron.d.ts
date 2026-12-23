@@ -1,4 +1,4 @@
-import { AiTask, AppSettings, ConversionPreset, ConversionResult, EncryptPdfOptions, FileFormat, FileInfo, FolderScanResult, HistoryEntry, Locale, PageSpec, PdfMetadata, PdfSplitMode, PdfToImageOptions, PdfToImageResult, PdfWatermarkOptions, PreviewContent, ConversionOptions, ConversionProgress, SystemPaths, WatchFolderRule } from '../types';
+import { AiTask, AppSettings, CompressionPreset, ConversionPreset, ConversionResult, EncryptPdfOptions, FileFormat, FileInfo, FolderScanResult, HistoryEntry, ImagesToPdfOptions, Locale, PageSpec, PdfCompressResult, PdfMetadata, PdfSplitMode, PdfToImageOptions, PdfToImageResult, PdfWatermarkOptions, PreviewContent, ConversionOptions, ConversionProgress, SystemPaths, WatchFolderRule } from '../types';
 
 interface ElectronAPI {
   selectFiles(): Promise<string[]>;
@@ -54,6 +54,11 @@ interface ElectronAPI {
   postprocessMergePdfs(outputPaths: string[]): Promise<string>;
   postprocessZip(outputPaths: string[], zipPath: string): Promise<string>;
   pdfPipeline(options: { inputPaths: string[]; outputPath: string; watermark?: PdfWatermarkOptions; encryptPassword?: string }): Promise<{ outputPath: string; steps: string[] }>;
+  imagesToPdf(options: ImagesToPdfOptions): Promise<string>;
+  pdfCompress(inputPath: string, outputPath: string, preset: CompressionPreset): Promise<PdfCompressResult>;
+  pdfDetectBlank(inputPath: string): Promise<number[]>;
+  pdfAddPageNumbers(inputPath: string, outputPath: string, pageOptions?: Record<string, unknown>): Promise<string>;
+  pdfNUp(inputPath: string, outputPath: string, perSheet: 2 | 4): Promise<string>;
   exportDiagnostics(): Promise<string | undefined>;
   exportBackup(): Promise<string | undefined>;
   importBackup(): Promise<{ ok: boolean; error?: string; backedUpFiles: string[] } | undefined>;
