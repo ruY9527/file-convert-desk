@@ -10,13 +10,15 @@ interface GlobalDropOverlayProps {
   busy: boolean;
   onAppend: (infos: FileInfo[], raws: File[]) => void;
   onBusyDrop: () => void;
+  /** v2.8：拖入 .zip 压缩包 */
+  onZipDrop?: (zipPath: string) => void;
 }
 
 /**
  * v2.6 阶段 3：窗口级全局拖拽接收层。
  * 使用 dragCounterRef 计数抵消子元素 dragenter/dragleave 抖动，任意页面拖入文件均可追加到转换队列。
  */
-const GlobalDropOverlay: React.FC<GlobalDropOverlayProps> = ({ busy, onAppend, onBusyDrop }) => {
+const GlobalDropOverlay: React.FC<GlobalDropOverlayProps> = ({ busy, onAppend, onBusyDrop, onZipDrop }) => {
   const { t } = useTranslation();
   const { toast } = useToast();
   const [visible, setVisible] = useState(false);
@@ -55,6 +57,7 @@ const GlobalDropOverlay: React.FC<GlobalDropOverlayProps> = ({ busy, onAppend, o
       }
       void parseDroppedDataTransfer(e.dataTransfer, t).then(payload => {
         payload.warnings.forEach(message => toast(message, 'warning'));
+        if (payload.zipPaths.length > 0 && onZipDrop) onZipDrop(payload.zipPaths[0]);
         if (payload.infos.length > 0) onAppend(payload.infos, payload.raws);
       });
     };
@@ -71,7 +74,7 @@ const GlobalDropOverlay: React.FC<GlobalDropOverlayProps> = ({ busy, onAppend, o
       window.removeEventListener('drop', onDrop);
       window.removeEventListener('blur', reset);
     };
-  }, [t, toast, onAppend, onBusyDrop]);
+  }, [t, toast, onAppend, onBusyDrop, onZipDrop]);
 
   return visible ? (
     <div className="global-drop-overlay" role="status" aria-live="polite">

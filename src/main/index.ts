@@ -1,13 +1,20 @@
 import { app, BrowserWindow, ipcMain, dialog, shell, Menu, Tray, nativeImage, safeStorage, Notification, nativeTheme, OpenDialogOptions, SaveDialogOptions } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
+import * as os from 'os';
 import { FileConverter, SUPPORTED_EXTENSIONS, detectFormat } from '../converter';
-import { AiTask, AppSettings, CompressionPreset, ConversionOptions, ConversionPreset, ConversionResult, EncryptPdfOptions, FolderScanResult, HistoryEntry, ImagesToPdfOptions, Locale, PageSpec, PdfCompressResult, PdfMetadata, PdfSplitMode, PdfToImageOptions, PdfToImageResult, PdfWatermarkOptions, PreviewContent, SystemPaths, WatchFolderRule, createFileInfo } from '../types';
+import { AiTask, AppSettings, CompressionPreset, ConversionOptions, ConversionPreset, ConversionResult, EncryptPdfOptions, FileFormat, FolderScanResult, HistoryEntry, ImagesToPdfOptions, Locale, PageSpec, PdfCompressResult, PdfMetadata, PdfSplitMode, PdfToImageOptions, PdfToImageResult, PdfWatermarkOptions, PreviewContent, SystemPaths, WatchFolderRule, createFileInfo } from '../types';
 import { detectLocale, translate, TranslationKey } from '../i18n';
 import { renderHtmlToPdf } from './pdf-renderer';
 import { loadSettings, saveSettings } from './settings-store';
 import { scanFolder } from './folder-scanner';
-import { addHistory, clearHistory, loadHistory, removeHistory } from './history-store';
+import { addHistory, clearHistory, loadHistory, removeHistory, updateHistoryMeta, exportHistory } from './history-store';
+import {
+  inspectZip, createZipTempDir, cleanupZipTempDir, ZipInspection
+} from './archive-service';
+import { parseEmlFile, exportEmlAttachments, safeAttachmentName } from '../converter/eml-converter';
+import { fetchWebPage } from './url-fetcher';
+import { SchedulerManager, isScheduleRuleValid, ScheduleTickResult } from './scheduler';
 import { readPreviewContent, renderPdfThumbnails } from './preview-service';
 import {
   deletePreset, exportPresets, importPresets, listPresets, renamePreset, savePreset,
@@ -61,8 +68,15 @@ import { setWindowsContextMenu } from './context-menu';
 
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
+/** v2.8：当前活动 .zip 临时解压目录集合，退出前统一清理 */
+const zipTempDirs = new Set<string>();
+function cleanupAllZipTempDirs(): void {
+  for (const dir of Array.from(zipTempDirs)) cleanupZipTempDir(dir);
+  zipTempDirs.clear();
+}
 const converter = new FileConverter(renderHtmlToPdf);
 const watchManager = new WatchManager();
+const scheduler = new SchedulerManager();
 const jobQueue = new JobQueue(createWorkerFactory(), renderHtmlToPdf, {
   onJobUpdate: job => {
     if (job.source === 'mini-window') {
@@ -294,6 +308,45 @@ function syncWatchers(rules: WatchFolderRule[]): { applied: WatchFolderRule[]; e
   return { applied, errors };
 }
 
+/** 定时归档轮询回调：仅提交新增/改文件到共享 JobQueue，并回写 lastRunAt */
+function handleScheduleTick(results: ScheduleTickResult[]): void {
+  const current = loadSettings(app.getPath('userData'));
+  const rules = current.scheduledTasks || [];
+  const patchById = new Map<string, string>();
+  for (const result of results) {
+    if (!result.due) continue;
+    const rule = rules.find(item => item.id === result.ruleId);
+    if (rule && result.lastRunAt) patchById.set(rule.id, result.lastRunAt);
+    if (!rule || !isScheduleRuleValid(rule).valid || result.files.length === 0) continue;
+    const preset = listPresets(app.getPath('userData')).find(item => item.id === rule.presetId);
+    const targetFormat = preset?.targetFormat || current.lastTargetFormat;
+    for (const filePath of result.files) {
+      jobQueue.submit({
+        source: 'scheduler',
+        inputPath: filePath,
+        options: {
+          ...(preset?.options || {}),
+          targetFormat,
+          outputDir: rule.outputDir,
+          conflictStrategy: current.conflictStrategy
+        }
+      });
+    }
+  }
+  if (patchById.size > 0) {
+    saveSettings(app.getPath('userData'), {
+      scheduledTasks: rules.map(rule => patchById.has(rule.id)
+        ? { ...rule, lastRunAt: patchById.get(rule.id) }
+        : rule)
+    });
+  }
+}
+
+function startScheduler(rules: import('../types').ScheduledTaskRule[]): void {
+  const enabled = rules.filter(rule => isScheduleRuleValid(rule).valid);
+  scheduler.start(enabled, handleScheduleTick);
+}
+
 app.whenReady().then(() => {
   logger.info(app.getPath('userData'), `app started v${app.getVersion()} platform=${process.platform} arch=${process.arch}`);
   currentLocale = initializeLocale();
@@ -310,6 +363,8 @@ app.whenReady().then(() => {
       saveSettings(app.getPath('userData'), { watchFolders: synced.applied });
     }
   }
+  // v2.8 阶段 4：恢复定时归档任务（仅应用运行期间 60s 轮询，退出不留后台进程）
+  startScheduler(loadSettings(app.getPath('userData')).scheduledTasks || []);
   createWindow();
   createTray();
 
@@ -337,7 +392,9 @@ app.on('will-quit', () => {
 
 app.on('before-quit', () => {
   watchManager.stopAll();
+  scheduler.stop();
   jobQueue.shutdown();
+  cleanupAllZipTempDirs();
 });
 
 app.on('window-all-closed', () => {
@@ -365,6 +422,18 @@ ipcMain.handle('select-files', async () => {
     : await dialog.showOpenDialog(options);
 
   return result.filePaths;
+});
+
+ipcMain.handle('select-zip', async (): Promise<string | undefined> => {
+  const options: OpenDialogOptions = {
+    title: t('zipImportTitle'),
+    properties: ['openFile'],
+    filters: [{ name: 'ZIP', extensions: ['zip'] }]
+  };
+  const result = mainWindow
+    ? await dialog.showOpenDialog(mainWindow, options)
+    : await dialog.showOpenDialog(options);
+  return result.canceled ? undefined : result.filePaths[0];
 });
 
 ipcMain.handle('select-folder', async () => {
@@ -426,6 +495,7 @@ ipcMain.handle('get-settings', async (): Promise<AppSettings> => {
 
 ipcMain.handle('update-settings', async (_event, patch: Partial<AppSettings>): Promise<AppSettings> => {
   const next = saveSettings(app.getPath('userData'), patch);
+  if (patch.scheduledTasks) startScheduler(patch.scheduledTasks);
   if (patch.concurrency) jobQueue.setConcurrency(patch.concurrency);
   if (patch.themeMode) applyThemeMode(patch.themeMode);
   if ('miniWindowShortcut' in patch) {
@@ -714,6 +784,100 @@ ipcMain.handle('remove-history', async (_event, id: string): Promise<HistoryEntr
 
 ipcMain.handle('clear-history', async (): Promise<HistoryEntry[]> => {
   return clearHistory(app.getPath('userData'));
+});
+
+ipcMain.handle('update-history-meta', async (
+  _event, id: string, patch: { starred?: boolean; tags?: string[]; note?: string }
+): Promise<HistoryEntry[]> => {
+  return updateHistoryMeta(app.getPath('userData'), id, patch);
+});
+
+ipcMain.handle('export-history', async (
+  _event, format: 'csv' | 'json'
+): Promise<string | undefined> => {
+  const { content } = exportHistory(app.getPath('userData'), format);
+  const ext = format === 'csv' ? 'csv' : 'json';
+  const options: SaveDialogOptions = {
+    title: t('historyExport'),
+    defaultPath: `conversion-history.${ext}`,
+    filters: [{ name: ext.toUpperCase(), extensions: [ext] }]
+  };
+  const result = mainWindow
+    ? await dialog.showSaveDialog(mainWindow, options)
+    : await dialog.showSaveDialog(options);
+  if (result.canceled || !result.filePath) return undefined;
+  fs.writeFileSync(result.filePath, content, 'utf-8');
+  return result.filePath;
+});
+
+/* ========== v2.8 阶段 1：.zip 压缩包安全解压与直转 ========== */
+ipcMain.handle('inspect-zip', async (_event, zipPath: string): Promise<ZipInspection> => {
+  // 每次检查新的压缩包前清理旧的临时目录，避免累积残留
+  cleanupAllZipTempDirs();
+  const tempDir = createZipTempDir();
+  zipTempDirs.add(tempDir);
+  try {
+    return await inspectZip(zipPath, tempDir);
+  } catch (error) {
+    cleanupZipTempDir(tempDir);
+    zipTempDirs.delete(tempDir);
+    throw error;
+  }
+});
+
+ipcMain.handle('zip-cleanup', async (_event, tempDir: string): Promise<void> => {
+  cleanupZipTempDir(tempDir);
+  zipTempDirs.delete(tempDir);
+});
+
+/* ========== v2.8 阶段 2：.eml 附件导出与主动 URL 离线保存 ========== */
+ipcMain.handle('eml-inspect', async (_event, filePath: string) => {
+  const parsed = await parseEmlFile(filePath);
+  return {
+    subject: parsed.subject,
+    from: parsed.from,
+    to: parsed.to,
+    cc: parsed.cc,
+    date: parsed.date,
+    attachments: parsed.attachments
+  };
+});
+
+ipcMain.handle('eml-export-attachments', async (_event, filePath: string): Promise<string[]> => {
+  const base = filePath.slice(0, filePath.length - path.extname(filePath).length);
+  const outDir = `${base}_attachments`;
+  const written = await exportEmlAttachments(filePath, outDir);
+  return written;
+});
+
+ipcMain.handle('url-fetch-convert', async (
+  _event, rawUrl: string, targetFormat: FileFormat
+): Promise<{ outputPath: string; title: string; bytes: number }> => {
+  const page = await fetchWebPage(rawUrl);
+  const tempHtml = path.join(os.tmpdir(), `fcd-url-${Date.now()}-${Math.random().toString(36).slice(2)}.html`);
+  fs.writeFileSync(tempHtml, page.html, 'utf-8');
+  try {
+    const titleFile = safeAttachmentName(page.title.replace(/[\\/]/g, '_')).replace(/\.html?$/i, '') || '网页归档';
+    const settings = loadSettings(app.getPath('userData'));
+    const outputDir = settings.outputMode === 'downloads'
+      ? app.getPath('downloads')
+      : settings.outputMode === 'desktop'
+        ? app.getPath('desktop')
+        : settings.customOutputDir || app.getPath('downloads');
+    const result = await converter.convert(tempHtml, {
+      targetFormat,
+      outputDir,
+      filename: titleFile,
+      conflictStrategy: settings.conflictStrategy,
+      epubMeta: { title: page.title }
+    });
+    if (!result.success || !result.outputPath) {
+      throw new Error(result.error || '网页转换失败');
+    }
+    return { outputPath: result.outputPath, title: page.title, bytes: page.bytes };
+  } finally {
+    try { fs.unlinkSync(tempHtml); } catch { /* 忽略清理失败 */ }
+  }
 });
 
 /* ========== v2.0 阶段 3：可选 AI 辅助排版（默认关闭，Diff 确认后才写回） ========== */

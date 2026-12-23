@@ -17,7 +17,7 @@ export function setCapabilityTable(table: Partial<Record<FileFormat, FileFormat[
 export function getCapabilityOutputFormats(): FileFormat[] {
   return outputFormats;
 }
-export const ACCEPT_EXTENSIONS = '.pdf,.docx,.md,.markdown,.html,.htm,.txt,.rtf,.png,.jpg,.jpeg,.webp,.xlsx,.csv,.pptx,.epub';
+export const ACCEPT_EXTENSIONS = '.pdf,.docx,.md,.markdown,.html,.htm,.txt,.rtf,.png,.jpg,.jpeg,.webp,.xlsx,.csv,.pptx,.epub,.eml';
 export const UNSUPPORTED_DOC_MESSAGE = '暂不支持旧版 .doc 二进制格式，请先用 Word/WPS 另存为 .docx 后再转换';
 
 export const FORMAT_NAMES: Record<FileFormat, string> = {
@@ -33,7 +33,8 @@ export const FORMAT_NAMES: Record<FileFormat, string> = {
   xlsx: 'Excel',
   csv: 'CSV',
   pptx: 'PPTX',
-  epub: 'EPUB'
+  epub: 'EPUB',
+  eml: 'EML'
 };
 
 export function getFileFormat(filename: string): FileFormat {
@@ -54,7 +55,8 @@ export function getFileFormat(filename: string): FileFormat {
     xlsx: 'xlsx',
     csv: 'csv',
     pptx: 'pptx',
-    epub: 'epub'
+    epub: 'epub',
+    eml: 'eml'
   };
   return formatMap[ext] || 'txt';
 }
@@ -132,7 +134,8 @@ export const RECOMMENDED_FORMAT: Record<FileFormat, FileFormat> = {
   xlsx: 'pdf',
   csv: 'xlsx',
   pptx: 'pdf',
-  epub: 'pdf'
+  epub: 'pdf',
+  eml: 'pdf'
 };
 
 /** 可选目标格式：优先使用主进程能力表，过滤掉源格式自身，避免同格式覆盖 */

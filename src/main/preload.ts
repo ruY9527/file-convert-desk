@@ -167,6 +167,23 @@ contextBridge.exposeInMainWorld('electronAPI', {
   addHistory: (entry: HistoryEntry): Promise<HistoryEntry[]> => ipcRenderer.invoke('add-history', entry),
   removeHistory: (id: string): Promise<HistoryEntry[]> => ipcRenderer.invoke('remove-history', id),
   clearHistory: (): Promise<HistoryEntry[]> => ipcRenderer.invoke('clear-history'),
+  updateHistoryMeta: (id: string, patch: { starred?: boolean; tags?: string[]; note?: string }): Promise<HistoryEntry[]> =>
+    ipcRenderer.invoke('update-history-meta', id, patch),
+  exportHistory: (format: 'csv' | 'json'): Promise<string | undefined> =>
+    ipcRenderer.invoke('export-history', format),
+  selectZip: (): Promise<string | undefined> => ipcRenderer.invoke('select-zip'),
+  inspectZip: (zipPath: string): Promise<import('../main/archive-service').ZipInspection> =>
+    ipcRenderer.invoke('inspect-zip', zipPath),
+  zipCleanup: (tempDir: string): Promise<void> => ipcRenderer.invoke('zip-cleanup', tempDir),
+  emlInspect: (filePath: string): Promise<{
+    subject: string; from: string; to: string; cc: string; date: string;
+    attachments: { filename: string; contentType: string; size: number }[];
+  }> => ipcRenderer.invoke('eml-inspect', filePath),
+  emlExportAttachments: (filePath: string): Promise<string[]> =>
+    ipcRenderer.invoke('eml-export-attachments', filePath),
+  urlFetchConvert: (rawUrl: string, targetFormat: import('../types').FileFormat): Promise<{
+    outputPath: string; title: string; bytes: number;
+  }> => ipcRenderer.invoke('url-fetch-convert', rawUrl, targetFormat),
 
   onConversionProgress: (callback: (progress: ConversionProgress) => void) => {
     ipcRenderer.on('conversion-progress', (_, progress) => callback(progress));

@@ -1,3 +1,5 @@
+import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import {
   ConversionOptions,
@@ -174,6 +176,28 @@ function createCoreAdapter(source: FileFormat, deps: CoreDeps): ConverterAdapter
   };
 }
 
+/**
+ * .eml 邮件适配器：离线解析为规范化 HTML 后，交给既有 HTML 转换链路输出 PDF/DOCX/MD/TXT/EPUB 等。
+ */
+function createEmlAdapter(deps: CoreDeps): ConverterAdapter {
+  const htmlAdapter = createCoreAdapter('html', deps);
+  return {
+    format: 'eml',
+    supportedTargets: [...CORE_TARGETS, ...TABLE_TARGETS, ...EPUB_TARGET],
+    async convert(inputPath, targetFormat, options, htmlToPdf) {
+      const { parseEmlFile } = await import('./eml-converter');
+      const parsed = await parseEmlFile(inputPath);
+      const tempHtml = path.join(os.tmpdir(), `fcd-eml-${Date.now()}-${Math.random().toString(36).slice(2)}.html`);
+      fs.writeFileSync(tempHtml, parsed.html, 'utf-8');
+      try {
+        return await htmlAdapter.convert(tempHtml, targetFormat, options, htmlToPdf);
+      } finally {
+        try { fs.unlinkSync(tempHtml); } catch { /* 忽略清理失败 */ }
+      }
+    }
+  };
+}
+
 /** 新格式适配器：对应转换库通过动态 import 按需加载 */
 function createDynamicAdapter(source: FileFormat, supportedTargets: FileFormat[]): ConverterAdapter {
   return {
@@ -220,6 +244,7 @@ export function createAdapterRegistry(): Map<FileFormat, ConverterAdapter> {
   registry.set('csv', createDynamicAdapter('csv', [...CORE_TARGETS, 'csv', 'xlsx']));
   registry.set('pptx', createDynamicAdapter('pptx', [...CORE_TARGETS]));
   registry.set('epub', createDynamicAdapter('epub', [...CORE_TARGETS]));
+  registry.set('eml', createEmlAdapter(deps));
   return registry;
 }
 

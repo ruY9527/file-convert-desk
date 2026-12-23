@@ -4,13 +4,16 @@ import { useTranslation } from '../../i18n/I18nProvider';
 import { useToast } from './ToastProvider';
 import { ACCEPT_EXTENSIONS, createBrowserFileInfo, isUnsupportedDoc, pathsToFileInfos } from '../utils/file';
 import { hasDraggedFiles, parseDroppedDataTransfer } from '../utils/drop';
-import { Folder, FolderOpen } from './Icons';
+import { Archive, Folder, FolderOpen, Link } from './Icons';
 
 interface FileDropZoneProps {
   onFilesSelected: (files: FileInfo[], rawFiles?: File[]) => void;
+  onZipDrop?: (zipPath: string) => void;
+  onOpenZip?: () => void;
+  onOpenUrl?: () => void;
 }
 
-const FileDropZone: React.FC<FileDropZoneProps> = ({ onFilesSelected }) => {
+const FileDropZone: React.FC<FileDropZoneProps> = ({ onFilesSelected, onZipDrop, onOpenZip, onOpenUrl }) => {
   const { t } = useTranslation();
   const { toast } = useToast();
   const [isDragging, setIsDragging] = useState(false);
@@ -82,9 +85,10 @@ const FileDropZone: React.FC<FileDropZoneProps> = ({ onFilesSelected }) => {
     setIsDragging(false);
     void parseDroppedDataTransfer(e.dataTransfer, t).then(payload => {
       payload.warnings.forEach(message => toast(message, 'warning'));
+      if (payload.zipPaths.length > 0 && onZipDrop) onZipDrop(payload.zipPaths[0]);
       if (payload.infos.length > 0) onFilesSelected(payload.infos, payload.raws);
     });
-  }, [onFilesSelected, t, toast]);
+  }, [onFilesSelected, onZipDrop, t, toast]);
 
   const handleSelectFiles = useCallback(async () => {
     if (window.electronAPI) {
@@ -169,6 +173,24 @@ const FileDropZone: React.FC<FileDropZoneProps> = ({ onFilesSelected }) => {
       >
         {t('selectFolder')}
       </button>
+      {(onOpenZip || onOpenUrl) && (
+        <div className="drop-zone-extra">
+          {onOpenZip && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={e => { e.stopPropagation(); onOpenZip(); }}
+            ><Archive /> {t('zipImportTitle')}</button>
+          )}
+          {onOpenUrl && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={e => { e.stopPropagation(); onOpenUrl(); }}
+            ><Link /> {t('urlConvertTitle')}</button>
+          )}
+        </div>
+      )}
     </div>
   );
 };

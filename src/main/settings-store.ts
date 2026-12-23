@@ -17,7 +17,8 @@ import {
   PdfHeaderFooterOptions,
   PdfTheme,
   ThemeMode,
-  WatchFolderRule
+  WatchFolderRule,
+  ScheduledTaskRule
 } from '../types';
 
 export const CURRENT_SCHEMA_VERSION = 2;
@@ -86,6 +87,29 @@ function normalizeWatchFolders(raw: unknown): WatchFolderRule[] {
     .filter(rule => rule.inputDir && rule.outputDir);
 }
 
+function normalizeScheduledTasks(raw: unknown): ScheduledTaskRule[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((rule): rule is ScheduledTaskRule => !!rule && typeof rule === 'object')
+    .map(rule => {
+      const schedule = rule.schedule;
+      const normalized: ScheduledTaskRule = {
+        id: typeof rule.id === 'string' ? rule.id : `sch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        name: typeof rule.name === 'string' ? rule.name.slice(0, 80) : '定时任务',
+        enabled: rule.enabled === true,
+        inputDir: typeof rule.inputDir === 'string' ? rule.inputDir : '',
+        outputDir: typeof rule.outputDir === 'string' ? rule.outputDir : '',
+        presetId: typeof rule.presetId === 'string' ? rule.presetId : '',
+        schedule: schedule && schedule.kind === 'daily'
+          ? { kind: 'daily', hour: Math.max(0, Math.min(23, Number(schedule.hour) || 0)), minute: Math.max(0, Math.min(59, Number(schedule.minute) || 0)) }
+          : { kind: 'interval', hours: Math.max(0.1, Math.min(720, Number((schedule as { hours?: number })?.hours) || 24)) },
+        lastRunAt: typeof rule.lastRunAt === 'string' ? rule.lastRunAt : undefined
+      };
+      return normalized;
+    })
+    .filter(rule => rule.inputDir && rule.outputDir);
+}
+
 /** 容错归一化：损坏字段一律回退默认值，避免坏 JSON 让应用无法启动 */
 export function normalizeSettings(raw: unknown): AppSettings {
   const source = (raw && typeof raw === 'object' ? raw : {}) as Partial<AppSettings>;
@@ -131,6 +155,7 @@ export function normalizeSettings(raw: unknown): AppSettings {
     openOutputDirAfterDone: source.openOutputDirAfterDone === true,
     aiConfig: normalizeAiConfig(source.aiConfig),
     watchFolders: normalizeWatchFolders(source.watchFolders),
+    scheduledTasks: normalizeScheduledTasks(source.scheduledTasks),
     homeQuickPanelCollapsed: source.homeQuickPanelCollapsed === true,
     sidebarCollapsed: source.sidebarCollapsed === true,
     lastSeenVersion: typeof source.lastSeenVersion === 'string' ? source.lastSeenVersion.slice(0, 40) : undefined,

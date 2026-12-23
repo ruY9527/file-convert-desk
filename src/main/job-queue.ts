@@ -1,7 +1,7 @@
 import { ConversionOptions, ConversionResult, ConversionProgress } from '../types';
 
 export type JobStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
-export type JobSource = 'manual' | 'watch-folder' | 'mini-window';
+export type JobSource = 'manual' | 'watch-folder' | 'mini-window' | 'scheduler';
 
 export interface ConversionJob {
   id: string;

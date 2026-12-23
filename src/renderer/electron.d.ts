@@ -97,6 +97,19 @@ interface ElectronAPI {
   addHistory(entry: HistoryEntry): Promise<HistoryEntry[]>;
   removeHistory(id: string): Promise<HistoryEntry[]>;
   clearHistory(): Promise<HistoryEntry[]>;
+  updateHistoryMeta(id: string, patch: { starred?: boolean; tags?: string[]; note?: string }): Promise<HistoryEntry[]>;
+  exportHistory(format: 'csv' | 'json'): Promise<string | undefined>;
+  selectZip(): Promise<string | undefined>;
+  inspectZip(zipPath: string): Promise<import('../main/archive-service').ZipInspection>;
+  zipCleanup(tempDir: string): Promise<void>;
+  emlInspect(filePath: string): Promise<{
+    subject: string; from: string; to: string; cc: string; date: string;
+    attachments: { filename: string; contentType: string; size: number }[];
+  }>;
+  emlExportAttachments(filePath: string): Promise<string[]>;
+  urlFetchConvert(rawUrl: string, targetFormat: FileFormat): Promise<{
+    outputPath: string; title: string; bytes: number;
+  }>;
   onConversionProgress(callback: (progress: ConversionProgress) => void): void;
   removeConversionProgressListener(): void;
   onHistoryUpdated(callback: () => void): void;

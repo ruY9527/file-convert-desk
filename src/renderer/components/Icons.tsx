@@ -288,3 +288,39 @@ export const Copy: React.FC<IconProps> = props => (
     <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
   </Svg>
 );
+
+export const Archive: React.FC<IconProps> = props => (
+  <Svg {...props}>
+    <rect x="3" y="4" width="18" height="4" rx="1" />
+    <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8" />
+    <path d="M10 12h4" />
+  </Svg>
+);
+
+export const Star: React.FC<IconProps & { filled?: boolean }> = ({ filled, ...props }) => (
+  <Svg {...props}>
+    <path d="m12 3 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9L12 3Z"
+      fill={filled ? 'currentColor' : 'none'} />
+  </Svg>
+);
+
+export const Tag: React.FC<IconProps> = props => (
+  <Svg {...props}>
+    <path d="M20.5 12.5 12 21a2 2 0 0 1-2.8 0L3 14.8V4a1 1 0 0 1 1-1h10.8l5.7 5.7a2 2 0 0 1 0 2.8Z" />
+    <circle cx="7.5" cy="7.5" r="1.2" />
+  </Svg>
+);
+
+export const Note: React.FC<IconProps> = props => (
+  <Svg {...props}>
+    <path d="M5 3h9l5 5v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" />
+    <path d="M14 3v5h5M8 13h8M8 17h5" />
+  </Svg>
+);
+
+export const Link: React.FC<IconProps> = props => (
+  <Svg {...props}>
+    <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" />
+    <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
+  </Svg>
+);

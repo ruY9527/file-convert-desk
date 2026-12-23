@@ -1,9 +1,10 @@
 import * as fs from 'fs';
 import { ConversionOptions } from '../types';
-import { PdfTextBlock, blocksToText, buildPdfBlocks, textToBlocks, toTextItems } from './pdf-layout';
+import { PdfTextBlock, blocksToText, buildPdfLayoutBlocks, textToBlocks, toTextItems } from './pdf-layout';
 import { PdfPasswordError, classifyPdfPasswordError } from './pdf-password';
 import { loadPdfJs } from './dynamic-import';
 import { ensureCanvasGlobals } from './canvas-env';
+import { buildTableRow } from './markdown-table';
 
 export interface PDFPageImage {
   data: Buffer;
@@ -58,8 +59,9 @@ export class PDFConverter {
 
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i);
+      const viewport = page.getViewport({ scale: 1 });
       const textContent = await page.getTextContent();
-      const pageBlocks = buildPdfBlocks(toTextItems(textContent.items));
+      const pageBlocks = buildPdfLayoutBlocks(toTextItems(textContent.items), viewport.width, viewport.height);
       if (i > 1 && pageBlocks.length > 0 && allBlocks.length > 0) {
         pageBlocks[0] = { ...pageBlocks[0], blankLinesBefore: 1 };
       }
@@ -133,14 +135,22 @@ export class PDFConverter {
 
     let markdown = '';
     for (const block of prepared.blocks) {
-      if (!block.text) {
+      if (!block.text && !block.table) {
         if (markdown) markdown += '\n';
         continue;
       }
       if (block.blankLinesBefore > 0 && markdown) markdown += '\n';
-      markdown += block.level > 0
-        ? `${'#'.repeat(block.level)} ${block.text}\n\n`
-        : `${block.text}\n\n`;
+      if (block.table) {
+        const rows = block.table.rows;
+        if (rows.length > 0) {
+          const cols = Math.max(...rows.map(row => row.length));
+          markdown += this.markdownTable(rows, cols) + '\n\n';
+        }
+      } else {
+        markdown += block.level > 0
+          ? `${'#'.repeat(block.level)} ${block.text}\n\n`
+          : `${block.text}\n\n`;
+      }
     }
     return Buffer.from(markdown.trim(), 'utf-8');
   }
@@ -163,6 +173,13 @@ ${this.imageHtml(prepared.images)}
 
     let html = '<!DOCTYPE html>\n<html>\n<head>\n<meta charset="UTF-8">\n<title>Converted Document</title>\n</head>\n<body>\n';
     for (const block of prepared.blocks) {
+      if (block.table) {
+        const rows = block.table.rows;
+        html += '<table>\n' + rows.map((row, index) =>
+          `<tr>${row.map(cell => index === 0 ? `<th>${this.escapeHtml(cell)}</th>` : `<td>${this.escapeHtml(cell)}</td>`).join('')}</tr>`
+        ).join('\n') + '\n</table>\n';
+        continue;
+      }
       if (!block.text) continue;
       const escaped = this.escapeHtml(block.text);
       html += block.level > 0
@@ -210,10 +227,30 @@ ${this.imageHtml(prepared.images)}
       return await Packer.toBuffer(doc);
     }
 
+    const { Table, TableRow, TableCell, WidthType } = await import('docx');
     const headingLevels = [undefined, HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.HEADING_3];
-    const paragraphs = prepared.blocks
-      .filter(block => block.text)
-      .map(block => new Paragraph({
+    const children: any[] = [];
+    for (const block of prepared.blocks) {
+      if (block.table && block.table.rows.length > 0) {
+        const cols = Math.max(...block.table.rows.map(row => row.length));
+        children.push(new Table({
+          width: { size: 100, type: WidthType.PERCENTAGE },
+          rows: block.table.rows.map((row, rowIndex) => new TableRow({
+            children: Array.from({ length: cols }, (_, colIndex) => new TableCell({
+              children: [new Paragraph({
+                children: [new TextRun({
+                  ...runDefaults,
+                  text: row[colIndex] || '',
+                  bold: rowIndex === 0
+                })]
+              })]
+            }))
+          }))
+        }));
+        continue;
+      }
+      if (!block.text) continue;
+      children.push(new Paragraph({
         heading: headingLevels[block.level],
         ...(block.level > 0 ? nonBodyPara : bodyPara),
         children: [new TextRun({
@@ -223,8 +260,9 @@ ${this.imageHtml(prepared.images)}
           size: block.level > 0 ? 32 - block.level * 2 : (style?.fontSize ? runDefaults.size : 24)
         })]
       }));
+    }
 
-    const doc = new Document({ sections: [{ properties: {}, children: paragraphs }] });
+    const doc = new Document({ sections: [{ properties: {}, children }] });
     return await Packer.toBuffer(doc);
   }
 
@@ -234,6 +272,16 @@ ${this.imageHtml(prepared.images)}
       return Buffer.from(`[扫描件PDF，共 ${prepared.images.length} 页，无法提取文本内容]`, 'utf-8');
     }
     return Buffer.from(prepared.text, 'utf-8');
+  }
+
+  private markdownTable(rows: string[][], cols: number): string {
+    const lines = [buildTableRow(rows[0] || [])];
+    lines.push(`| ${Array.from({ length: cols }, () => '---').join(' | ')} |`);
+    for (let i = 1; i < rows.length; i += 1) {
+      const padded = Array.from({ length: cols }, (_, col) => rows[i][col] || '');
+      lines.push(buildTableRow(padded));
+    }
+    return lines.join('\n');
   }
 
   private escapeHtml(text: string): string {

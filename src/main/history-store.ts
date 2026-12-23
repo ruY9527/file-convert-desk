@@ -15,16 +15,19 @@ export interface HistoryFile {
   entries: HistoryEntry[];
 }
 
-/** 纯函数：清理过期记录并限制总数，按时间倒序保留最近记录 */
+/**
+ * 纯函数：清理过期记录并限制总数，按时间倒序保留最近记录。
+ * v2.8：所有 starred === true 的收藏记录豁免 30 天过期与 500 条上限裁剪。
+ */
 export function pruneHistory(entries: HistoryEntry[], now: number = Date.now()): HistoryEntry[] {
   const cutoff = now - HISTORY_RETENTION_DAYS * 24 * 60 * 60 * 1000;
-  return entries
-    .filter(entry => {
-      const created = Date.parse(entry.createdAt);
-      return Number.isFinite(created) && created >= cutoff;
-    })
+  const valid = entries.filter(entry => Number.isFinite(Date.parse(entry.createdAt)));
+  const starred = valid.filter(entry => entry.starred === true);
+  const regular = valid
+    .filter(entry => entry.starred !== true && Date.parse(entry.createdAt) >= cutoff)
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
     .slice(0, HISTORY_MAX);
+  return [...starred, ...regular].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 }
 
 function isValidEntry(value: unknown): value is HistoryEntry {
@@ -44,7 +47,13 @@ export function migrateHistory(raw: unknown): HistoryEntry[] {
     : (raw && typeof raw === 'object' && Array.isArray((raw as HistoryFile).entries)
       ? (raw as HistoryFile).entries
       : []);
-  return pruneHistory(list.filter(isValidEntry).map(entry => ({ ...entry, schemaVersion: HISTORY_SCHEMA_VERSION })));
+  return pruneHistory(list.filter(isValidEntry).map(entry => ({
+    ...entry,
+    schemaVersion: HISTORY_SCHEMA_VERSION,
+    starred: entry.starred === true,
+    tags: Array.isArray(entry.tags) ? entry.tags.filter((tag): tag is string => typeof tag === 'string') : [],
+    note: typeof entry.note === 'string' ? entry.note : ''
+  })));
 }
 
 export function getHistoryPath(userDataDir: string): string {
@@ -94,4 +103,59 @@ export function removeHistory(userDataDir: string, id: string): HistoryEntry[] {
 
 export function clearHistory(userDataDir: string): HistoryEntry[] {
   return saveHistory(userDataDir, []);
+}
+
+export interface HistoryMetaPatch {
+  starred?: boolean;
+  tags?: string[];
+  note?: string;
+}
+
+/** 更新单条历史记录的星标/标签/备注，返回更新后的完整列表 */
+export function updateHistoryMeta(userDataDir: string, id: string, patch: HistoryMetaPatch): HistoryEntry[] {
+  const entries = loadHistory(userDataDir).map(entry => {
+    if (entry.id !== id) return entry;
+    const next: HistoryEntry = { ...entry };
+    if (typeof patch.starred === 'boolean') next.starred = patch.starred;
+    if (Array.isArray(patch.tags)) {
+      next.tags = Array.from(new Set(
+        patch.tags
+          .filter((tag): tag is string => typeof tag === 'string')
+          .map(tag => tag.trim().slice(0, 40))
+          .filter(Boolean)
+      )).slice(0, 20);
+    }
+    if (typeof patch.note === 'string') next.note = patch.note.slice(0, 2000);
+    return next;
+  });
+  return saveHistory(userDataDir, entries);
+}
+
+function csvCell(value: string): string {
+  return `"${value.replace(/"/g, '""')}"`;
+}
+
+/** 导出历史记录：CSV 带 UTF-8 BOM 防 Excel 乱码，或 JSON */
+export function exportHistory(
+  userDataDir: string,
+  format: 'csv' | 'json'
+): { content: string; filePath?: string } {
+  const entries = loadHistory(userDataDir);
+  if (format === 'json') {
+    return { content: JSON.stringify({ schemaVersion: HISTORY_SCHEMA_VERSION, entries }, null, 2) };
+  }
+  const header = ['时间', '源文件名', '源格式', '目标格式', '状态', '输出路径', '星标', '标签', '备注', '错误信息'];
+  const rows = entries.map(entry => [
+    entry.createdAt,
+    entry.sourceName,
+    entry.sourceFormat,
+    entry.targetFormat,
+    entry.status,
+    entry.outputPath || '',
+    entry.starred ? '是' : '否',
+    (entry.tags || []).join('; '),
+    entry.note || '',
+    entry.error || ''
+  ].map(csvCell).join(','));
+  return { content: '\uFEFF' + [header.map(csvCell).join(','), ...rows].join('\r\n') };
 }

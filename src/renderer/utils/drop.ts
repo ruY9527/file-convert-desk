@@ -11,6 +11,8 @@ export interface DroppedFilePayload {
   infos: FileInfo[];
   raws: File[];
   warnings: string[];
+  /** v2.8：拖入的 .zip 压缩包路径，交由主进程安全解压后弹清单 */
+  zipPaths: string[];
 }
 
 /**
@@ -23,19 +25,21 @@ export async function parseDroppedDataTransfer(
 ): Promise<DroppedFilePayload> {
   const files = Array.from(dt.files || []);
   const warnings: string[] = [];
-  if (files.length === 0) return { infos: [], raws: [], warnings };
+  if (files.length === 0) return { infos: [], raws: [], warnings, zipPaths: [] };
 
   if (window.electronAPI) {
     const paths = files
       .map(file => (file as File & { path?: string }).path)
       .filter((value): value is string => !!value);
     if (paths.length > 0) {
+      const zipPaths = paths.filter(p => p.toLowerCase().endsWith('.zip'));
+      const nonZipPaths = paths.filter(p => !p.toLowerCase().endsWith('.zip'));
       const collected: string[] = [];
       const relativeDirs: string[] = [];
       let ignored = 0;
       let truncated = false;
 
-      for (const target of paths) {
+      for (const target of nonZipPaths) {
         const scan = await window.electronAPI.scanFolder(target);
         collected.push(...scan.files);
         relativeDirs.push(...(scan.relativeDirs || scan.files.map(() => '')));
@@ -51,10 +55,13 @@ export async function parseDroppedDataTransfer(
       if (skipped.length > 0) warnings.push(t('errUnsupportedDoc'));
       if (ignored > 0) warnings.push(t('noticeSkipped', { count: ignored }));
       if (truncated) warnings.push(t('noticeTruncated'));
-      return { infos, raws: [], warnings };
+      return { infos, raws: [], warnings, zipPaths };
     }
   }
 
+  const browserZipPaths = files
+    .map(file => (file as File & { path?: string }).path)
+    .filter((value): value is string => !!value && value.toLowerCase().endsWith('.zip'));
   let browserFiles = files;
   const entries = Array.from(dt.items || [])
     .map(item => item.webkitGetAsEntry?.())
@@ -69,7 +76,8 @@ export async function parseDroppedDataTransfer(
   return {
     infos: supported.map(createBrowserFileInfo),
     raws: supported,
-    warnings: Array.from(new Set(warnings))
+    warnings: Array.from(new Set(warnings)),
+    zipPaths: browserZipPaths
   };
 }
 

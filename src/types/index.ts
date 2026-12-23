@@ -1,7 +1,8 @@
 export type FileFormat =
   | 'pdf' | 'docx' | 'md' | 'html' | 'txt' | 'rtf'
   | 'png' | 'jpg' | 'webp'
-  | 'xlsx' | 'csv' | 'pptx' | 'epub';
+  | 'xlsx' | 'csv' | 'pptx' | 'epub'
+  | 'eml';
 
 /** PDF 页面方向 */
 export type PageOrientation = 'portrait' | 'landscape';
@@ -167,6 +168,22 @@ export interface WatchFolderRule {
   moveProcessedTo?: string;
 }
 
+/** 定时归档任务计划（v2.8 阶段 4） */
+export type ScheduleSpec =
+  | { kind: 'daily'; hour: number; minute: number }
+  | { kind: 'interval'; hours: number };
+
+export interface ScheduledTaskRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  inputDir: string;
+  outputDir: string;
+  presetId: string;
+  schedule: ScheduleSpec;
+  lastRunAt?: string;
+}
+
 /** 本地偏好与窗口状态（userData/settings.json） */
 export interface AppSettings {
   schemaVersion: 2;
@@ -213,6 +230,8 @@ export interface AppSettings {
   postProcessHook?: HookConfig;
   /** 最近一次已展示 What's New 的版本号（v2.7 阶段 4） */
   lastSeenVersion?: string;
+  /** 定时归档任务规则（v2.8 阶段 4） */
+  scheduledTasks?: ScheduledTaskRule[];
   windowBounds?: { x: number; y: number; width: number; height: number };
 }
 
@@ -249,6 +268,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   openOutputDirAfterDone: false,
   aiConfig: DEFAULT_AI_CONFIG,
   watchFolders: [],
+  scheduledTasks: [],
   homeQuickPanelCollapsed: false,
   sidebarCollapsed: false,
   postProcessHook: { enabled: false, scriptPath: '' }
@@ -293,6 +313,12 @@ export interface HistoryEntry {
   createdAt: string;
   /** 历史记录结构版本，v2 起为 2 */
   schemaVersion?: number;
+  /** 星标收藏（v2.8：收藏记录免于 30 天清理与 500 条裁剪） */
+  starred?: boolean;
+  /** 自定义标签（v2.8） */
+  tags?: string[];
+  /** 用户备注（v2.8） */
+  note?: string;
 }
 
 /** 转换预设 */

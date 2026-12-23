@@ -37,7 +37,8 @@ const FORMAT_EXTENSIONS: Record<string, FileFormat> = {
   '.xlsx': 'xlsx',
   '.csv': 'csv',
   '.pptx': 'pptx',
-  '.epub': 'epub'
+  '.epub': 'epub',
+  '.eml': 'eml'
 };
 
 /** 扩展名别名：与注册表输入格式共用同一套可转换集合 */

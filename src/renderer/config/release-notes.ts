@@ -7,6 +7,18 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '2.8.0',
+    date: '2026-12-23',
+    highlights: [
+      '.zip 压缩包直拖直转：安全解压（防 Zip Slip 与解压炸弹），勾选转换并可选重新打包为 *_converted.zip',
+      '历史收藏、标签与备注：星标记录免于 30 天清理与 500 条上限，支持标签筛选与 CSV / JSON 导出',
+      '.eml 邮件离线归档：解析邮件头、清洗正文与附件清单，可选安全导出附件',
+      '网页 URL 离线保存：仅主动提交公开 http/https 链接，阻断内网与登录墙，提取正文复用离线转换管线',
+      'PDF 双栏阅读顺序与启发式表格重建：通栏标题 → 左栏 → 右栏 → 页脚，单栏严格回退',
+      '定时归档任务：应用运行期间按每日/间隔规则批处理新/改文件，退出不留后台进程'
+    ]
+  },
+  {
     version: '2.7.0',
     date: '2026-12-23',
     highlights: [

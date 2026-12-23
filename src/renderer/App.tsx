@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import type { ConversionPreset, FileInfo, HistoryEntry } from '../types';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type { ConversionPreset, FileFormat, FileInfo, HistoryEntry } from '../types';
 import FileDropZone from './components/FileDropZone';
 import FileList from './components/FileList';
 import ConversionSettings from './components/ConversionSettings';
@@ -14,6 +14,8 @@ import HomeQuickPanel from './components/HomeQuickPanel';
 import HookSettingsPanel from './components/HookSettingsPanel';
 import HelpModal from './components/HelpModal';
 import WhatsNewModal from './components/WhatsNewModal';
+import ZipImportModal from './components/ZipImportModal';
+import UrlConvertModal from './components/UrlConvertModal';
 import DocToolsView from './components/DocToolsView';
 import GlobalDropOverlay from './components/GlobalDropOverlay';
 import { useToast, ToastProvider } from './components/ToastProvider';
@@ -23,6 +25,7 @@ import PdfToolboxView from './components/PdfToolboxView';
 import Sidebar, { NavKey, NAV_ORDER } from './components/Sidebar';
 import SystemIntegrationPanel from './components/SystemIntegrationPanel';
 import WatchFolderPanel from './components/WatchFolderPanel';
+import ScheduledTasksPanel from './components/ScheduledTasksPanel';
 import { Plus, Folder, Shield, Trash } from './components/Icons';
 import { I18nProvider, useTranslation } from '../i18n/I18nProvider';
 import { useConversion } from './hooks/useConversion';
@@ -37,7 +40,7 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
   const {
     state, files, fileSettings, settings, systemPaths, updateSettings,
     progress, result, queue, batchResults, passwordRequest, aiDiffRequest,
-    handleAiDiffApply, handleAiDiffKeep, historyEntries, outputFormats, presets,
+    handleAiDiffApply, handleAiDiffKeep, historyEntries, setHistoryEntries, outputFormats, presets,
     hiddenInputRef, handleFilesSelected, handleAppendFiles, handleAddMore, handleHiddenInputChange,
     handleRemoveFile, handleFileFormatChange, handleFileOutputPathChange,
     handleBulkFormatChange, handleConvert, handleCancel, handleRetryFailed,
@@ -56,6 +59,9 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
   const [redactInitialPath, setRedactInitialPath] = useState<string | undefined>(undefined);
   const [helpOpen, setHelpOpen] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+  const [zipPath, setZipPath] = useState<string | null>(null);
+  const [urlModalOpen, setUrlModalOpen] = useState(false);
+  const zipPendingRef = useRef<{ tempDir: string; repack: boolean; sourceZip: string } | null>(null);
   const isElectron = !!window.electronAPI;
   const sidebarCollapsed = settings.sidebarCollapsed === true;
   const pendingCount = (state === 'files-selected' || state === 'converting') ? files.length : 0;
@@ -225,6 +231,56 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
     toast(t('globalDropBusy'), 'warning');
   }, [t, toast]);
 
+  const openZipImport = useCallback(async () => {
+    if (!window.electronAPI) return;
+    try {
+      const picked = await window.electronAPI.selectZip();
+      if (picked) setZipPath(picked);
+    } catch (error) {
+      console.error('选择压缩包失败:', error);
+    }
+  }, []);
+
+  const handleZipUseFiles = useCallback((infos: FileInfo[], tempDir: string, repack: boolean, targetFormat: FileFormat) => {
+    zipPendingRef.current = { tempDir, repack, sourceZip: zipPath || '' };
+    setZipPath(null);
+    handleAppendFiles(infos, [], targetFormat);
+    setActiveNav('convert');
+  }, [handleAppendFiles, zipPath]);
+
+  const handleZipClose = useCallback(() => setZipPath(null), []);
+
+  const cleanupZipPending = useCallback((repackOutputs?: string[]) => {
+    const pending = zipPendingRef.current;
+    if (!pending) return;
+    zipPendingRef.current = null;
+    if (repackOutputs && repackOutputs.length > 0 && pending.repack && pending.sourceZip) {
+      const dot = pending.sourceZip.lastIndexOf('.');
+      const base = dot > 0 ? pending.sourceZip.slice(0, dot) : pending.sourceZip;
+      const zipOut = `${base}_converted.zip`;
+      void window.electronAPI?.postprocessZip(repackOutputs, zipOut)
+        .then(() => toast(t('zipRepackDone'), 'info'))
+        .catch(() => toast(t('zipRepackFailed'), 'error'));
+    }
+    void window.electronAPI?.zipCleanup(pending.tempDir);
+  }, [t, toast]);
+
+  // 转换结束（成功/失败/取消）后清理 zip 临时目录并按需重新打包
+  useEffect(() => {
+    if (state === 'completed' || state === 'batch-completed' || state === 'error') {
+      const outputs = [
+        ...batchResults.map(item => item.outputPath).filter((p): p is string => !!p),
+        ...(result?.outputPath ? [result.outputPath] : [])
+      ];
+      cleanupZipPending(outputs);
+    }
+  }, [state, batchResults, result, cleanupZipPending]);
+
+  const handleResetWithZip = useCallback(() => {
+    cleanupZipPending();
+    handleReset();
+  }, [cleanupZipPending, handleReset]);
+
   const handleClearHistoryWithConfirm = useCallback(() => {
     void confirm(t('dialogConfirmClearHistory'), { title: t('confirmTitle') })
       .then(ok => { if (ok) handleClearHistory(); });
@@ -234,7 +290,12 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
     <>
       {state === 'idle' && (
         <div className="container">
-          <FileDropZone onFilesSelected={handleFilesSelected} />
+          <FileDropZone
+            onFilesSelected={handleFilesSelected}
+            onZipDrop={setZipPath}
+            onOpenZip={() => void openZipImport()}
+            onOpenUrl={() => setUrlModalOpen(true)}
+          />
           <div style={{ textAlign: 'center', marginTop: '18px', fontSize: '12px', color: 'var(--text-muted)' }}>
             <div style={{ marginBottom: '8px' }}>{t('formatSupport')}：{outputFormats.map(f => FORMAT_NAMES[f]).join(' · ')}</div>
             <div>{t('shortcutHint')}</div>
@@ -288,7 +349,7 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
         <div className="container">
           {progress && <ConversionProgress progress={progress} />}
           {queue.length > 0 && (
-            <BatchResultList results={queue} isElectron={isElectron} inProgress onReset={handleReset} />
+            <BatchResultList results={queue} isElectron={isElectron} inProgress onReset={handleResetWithZip} />
           )}
           <div style={{ textAlign: 'center', marginTop: '16px' }}>
             <button className="btn btn-secondary" onClick={handleCancel}>{t('stopConvert')}</button>
@@ -306,7 +367,7 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
             onOpenFile={() => handleOpenFile()}
             onOpenFolder={() => handleOpenFolder()}
             onPreview={() => result.outputPath && setPreviewRequest({ filePath: result.outputPath!, fileName: 'result', comparePath: files[0]?.path })}
-            onReset={handleReset}
+            onReset={handleResetWithZip}
           />
         </div>
       )}
@@ -320,7 +381,7 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
             onOpenFolder={handleOpenFolder}
             onPreview={(filePath, sourcePath) => setPreviewRequest({ filePath, fileName: 'result', comparePath: sourcePath })}
             onRetryFailed={handleRetryFailed}
-            onReset={handleReset}
+            onReset={handleResetWithZip}
           />
         </div>
       )}
@@ -331,7 +392,7 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
             success={false}
             error={result.error}
             isElectron={isElectron}
-            onReset={handleReset}
+            onReset={handleResetWithZip}
           />
         </div>
       )}
@@ -417,6 +478,7 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
         busy={state === 'converting'}
         onAppend={handleGlobalAppend}
         onBusyDrop={handleBusyDrop}
+        onZipDrop={setZipPath}
       />
       <Sidebar
         activeNav={activeNav}
@@ -461,6 +523,12 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
                 onPreview={(filePath, fileName, comparePath) => setPreviewRequest({ filePath, fileName, comparePath })}
                 onRetransform={handleRetransform}
                 onRemove={handleRemoveHistory}
+                onUpdateMeta={(id, patch) =>
+                  void window.electronAPI?.updateHistoryMeta(id, patch).then(entries => setHistoryEntries(entries))}
+                onExport={format =>
+                  void window.electronAPI?.exportHistory(format).then(filePath => {
+                    if (filePath) toast(t('historyExportDone'), 'info');
+                  })}
               />
             </div>
           )}
@@ -471,6 +539,15 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
                   <WatchFolderPanel settings={settings} presets={presets} onSettingsChange={updateSettings} standalone />
                 )}
               </div>
+              {isElectron && (
+                <div className="card">
+                  <ScheduledTasksPanel
+                    settings={settings}
+                    presets={presets}
+                    onSettingsChange={updateSettings}
+                  />
+                </div>
+              )}
               {isElectron && (
                 <div className="card">
                   <HookSettingsPanel
@@ -498,7 +575,7 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
                   onClick={() => { setRedactInitialPath(files[0].path); setRedactOpen(true); }}
                 ><Shield /> {t('redactTitle')}</button>
               )}
-              <button type="button" className="btn btn-secondary btn-sm" onClick={handleReset}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={handleResetWithZip}>
                 <Trash /> {t('clearQueue')}
               </button>
               <button type="button" className="btn btn-primary btn-lg" onClick={handleConvert} disabled={files.length === 0}>
@@ -564,6 +641,15 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
         />
       )}
       {whatsNewOpen && <WhatsNewModal version={appVersion} onClose={() => setWhatsNewOpen(false)} />}
+      {zipPath && (
+        <ZipImportModal
+          zipPath={zipPath}
+          outputFormats={outputFormats}
+          onUseFiles={handleZipUseFiles}
+          onClose={handleZipClose}
+        />
+      )}
+      {urlModalOpen && <UrlConvertModal onClose={() => setUrlModalOpen(false)} />}
     </div>
   );
 };

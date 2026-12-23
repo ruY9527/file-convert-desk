@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { FileInfo, FileFormat } from '../../types';
 import { FORMAT_NAMES, RECOMMENDED_FORMAT, availableTargets, formatFileSize } from '../utils/file';
 import { useTranslation } from '../../i18n/I18nProvider';
-import { ArrowRight, ChevronRight, File, X } from './Icons';
+import { useToast } from './ToastProvider';
+import { Archive, ArrowRight, ChevronRight, File, X } from './Icons';
 
 interface FileListProps {
   files: FileInfo[];
@@ -19,6 +20,7 @@ const FileList: React.FC<FileListProps> = ({
   files, fileSettings, outputFormats, onRemove, onFormatChange, onOutputPathChange, onBulkFormatChange
 }) => {
   const { t } = useTranslation();
+  const { toast } = useToast();
   const [bulkFormat, setBulkFormat] = useState<FileFormat>('pdf');
   const [expandedPaths, setExpandedPaths] = useState<Record<string, boolean>>({});
 
@@ -79,6 +81,17 @@ const FileList: React.FC<FileListProps> = ({
                     <option key={f} value={f}>{FORMAT_NAMES[f]}{f === recommended ? t('recommended') : ''}</option>
                   ))}
                 </select>
+                {file.format === 'eml' && (
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    title={t('emlExportAttachments')}
+                    aria-label={t('emlExportAttachments')}
+                    onClick={() => void window.electronAPI?.emlExportAttachments(file.path)
+                      .then(paths => toast(t('emlAttachmentsCount', { count: paths.length }), 'info'))
+                      .catch(() => toast(t('emlNoAttachments'), 'warning'))}
+                  ><Archive size={15} /></button>
+                )}
                 <button
                   type="button"
                   className={`icon-btn ${expanded || settings.outputPath ? 'active' : ''}`}

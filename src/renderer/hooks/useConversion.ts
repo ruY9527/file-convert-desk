@@ -158,14 +158,16 @@ export function useConversion() {
     setQueue([]);
   }, [settingFor]);
 
-  const appendFiles = useCallback((infos: FileInfo[], raws: File[]) => {
+  const appendFiles = useCallback((infos: FileInfo[], raws: File[], forcedFormat?: FileFormat) => {
     if (infos.length === 0) return;
     setFiles(prev => [...prev, ...infos]);
     setRawFiles(prev => [...prev, ...raws]);
-    setFileSettings(prev => [...prev, ...infos.map(file => settingFor(file.format))]);
+    setFileSettings(prev => [...prev, ...infos.map(file => ({
+      targetFormat: forcedFormat || defaultTargetFormat(file.format, settings.lastTargetFormat)
+    }))]);
     setState('files-selected');
     setResult(null);
-  }, [settingFor]);
+  }, [settings.lastTargetFormat]);
 
   const handleAddMore = useCallback(async () => {
     if (window.electronAPI) {
@@ -762,6 +764,7 @@ export function useConversion() {
     handleAiDiffApply,
     handleAiDiffKeep,
     historyEntries,
+    setHistoryEntries,
     outputFormats,
     presets,
     hiddenInputRef,
