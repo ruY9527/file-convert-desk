@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { FileInfo, FileFormat } from '../../types';
-import { FORMAT_ICONS, FORMAT_NAMES, RECOMMENDED_FORMAT, availableTargets, formatFileSize } from '../utils/file';
+import { FORMAT_NAMES, RECOMMENDED_FORMAT, availableTargets, formatFileSize } from '../utils/file';
 import { useTranslation } from '../../i18n/I18nProvider';
+import { ArrowRight, ChevronRight, File, X } from './Icons';
 
 interface FileListProps {
   files: FileInfo[];
@@ -13,35 +14,40 @@ interface FileListProps {
   onBulkFormatChange: (format: FileFormat) => void;
 }
 
-const FileList: React.FC<FileListProps> = ({ files, fileSettings, outputFormats, onRemove, onFormatChange, onOutputPathChange, onBulkFormatChange }) => {
+/** v2.6 阶段 2：清爽单行文件列表，自定义输出路径按需展开，外层不再包裹 .card */
+const FileList: React.FC<FileListProps> = ({
+  files, fileSettings, outputFormats, onRemove, onFormatChange, onOutputPathChange, onBulkFormatChange
+}) => {
   const { t } = useTranslation();
   const [bulkFormat, setBulkFormat] = useState<FileFormat>('pdf');
+  const [expandedPaths, setExpandedPaths] = useState<Record<string, boolean>>({});
+
+  const togglePath = (id: string) => {
+    setExpandedPaths(prev => ({ ...prev, [id]: !prev[id] }));
+  };
 
   return (
-    <div className="card">
-      <h3 style={{ marginBottom: '16px' }}>{t('selectedFiles')}</h3>
-
-      <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap' }}>
-        <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>{t('bulkSetAll')}</span>
-        <select
-          className="select select-sm"
-          style={{ width: 'auto' }}
-          value={outputFormats.includes(bulkFormat) ? bulkFormat : outputFormats[0]}
-          onChange={(e) => setBulkFormat(e.target.value as FileFormat)}
-        >
-          {outputFormats.map(format => (
-            <option key={format} value={format}>{FORMAT_NAMES[format]}</option>
-          ))}
-        </select>
-        <button
-          type="button"
-          className="btn btn-secondary btn-sm"
-          onClick={() => onBulkFormatChange(bulkFormat)}
-        >
-          {t('applyToAll')}
-        </button>
-        <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{t('bulkSkipHint')}</span>
+    <div className="file-list-panel">
+      <div className="file-list-header">
+        <h3>{t('selectedFiles')}</h3>
+        <div className="file-list-bulk">
+          <span className="file-list-bulk-label">{t('bulkSetAll')}</span>
+          <select
+            className="select select-sm"
+            style={{ width: 'auto' }}
+            value={outputFormats.includes(bulkFormat) ? bulkFormat : outputFormats[0]}
+            onChange={e => setBulkFormat(e.target.value as FileFormat)}
+          >
+            {outputFormats.map(format => (
+              <option key={format} value={format}>{FORMAT_NAMES[format]}</option>
+            ))}
+          </select>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => onBulkFormatChange(bulkFormat)}>
+            {t('applyToAll')}
+          </button>
+        </div>
       </div>
+      <div className="file-list-hint">{t('bulkSkipHint')}</div>
 
       <ul className="file-list">
         {files.map((file, index) => {
@@ -51,61 +57,67 @@ const FileList: React.FC<FileListProps> = ({ files, fileSettings, outputFormats,
           const selectedFormat = availableFormats.includes(settings.targetFormat)
             ? settings.targetFormat
             : availableFormats[0];
+          const expanded = expandedPaths[file.id] === true;
           return (
-            <li key={file.id} className="file-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '8px' }}>
-              <div style={{ display: 'flex', alignItems: 'center' }}>
-                <span className="file-icon">
-                  {FORMAT_ICONS[file.format]}
-                </span>
+            <li key={file.id} className="file-item">
+              <div className="file-row">
+                <span className="file-icon" aria-hidden="true"><File size={16} /></span>
                 <div className="file-info">
-                  <div className="file-name">{file.name}</div>
+                  <div className="file-name" title={file.path}>{file.name}</div>
                   <div className="file-meta">
                     {FORMAT_NAMES[file.format]} · {formatFileSize(file.size)}
                   </div>
                 </div>
-                <div className="file-actions">
-                  <button
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => onRemove(index)}
-                  >
-                    {t('remove')}
-                  </button>
+                <span className="file-arrow" aria-hidden="true"><ArrowRight size={14} /></span>
+                <select
+                  className="select select-sm file-format-select"
+                  value={selectedFormat}
+                  aria-label={`${file.name} ${t('convertTo')}`}
+                  onChange={e => onFormatChange(index, e.target.value as FileFormat)}
+                >
+                  {availableFormats.map(f => (
+                    <option key={f} value={f}>{FORMAT_NAMES[f]}{f === recommended ? t('recommended') : ''}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className={`icon-btn ${expanded || settings.outputPath ? 'active' : ''}`}
+                  title={t('customPath')}
+                  aria-label={t('customPath')}
+                  aria-expanded={expanded}
+                  onClick={() => togglePath(file.id)}
+                >
+                  <ChevronRight size={15} className={expanded ? 'chevron-rotated' : ''} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  title={t('remove')}
+                  aria-label={`${t('remove')} ${file.name}`}
+                  onClick={() => onRemove(index)}
+                >
+                  <X size={15} />
+                </button>
+              </div>
+
+              {expanded ? (
+                <div className="file-row-detail">
+                  <label className="file-path-label">
+                    <span>{t('saveTo')}</span>
+                    <input
+                      className="input input-sm"
+                      type="text"
+                      value={settings.outputPath || ''}
+                      placeholder={t('defaultPath')}
+                      onChange={e => onOutputPathChange(index, e.target.value)}
+                    />
+                  </label>
                 </div>
-              </div>
-
-              <div style={{
-                display: 'flex',
-                gap: '12px',
-                alignItems: 'center',
-                paddingLeft: '36px',
-                fontSize: '13px'
-              }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
-                  {t('convertTo')}
-                  <select
-                    className="select select-sm"
-                    style={{ width: 'auto' }}
-                    value={selectedFormat}
-                    onChange={(e) => onFormatChange(index, e.target.value as FileFormat)}
-                  >
-                    {availableFormats.map(f => (
-                      <option key={f} value={f}>{FORMAT_NAMES[f]}{f === recommended ? t('recommended') : ''}</option>
-                    ))}
-                  </select>
-                </label>
-
-                <label style={{ display: 'flex', alignItems: 'center', gap: '6px', flex: 1 }}>
-                  {t('saveTo')}
-                  <input
-                    className="input input-sm"
-                    type="text"
-                    value={settings.outputPath || ''}
-                    placeholder={t('defaultPath')}
-                    onChange={(e) => onOutputPathChange(index, e.target.value)}
-                    style={{ flex: 1, minWidth: 0 }}
-                  />
-                </label>
-              </div>
+              ) : settings.outputPath ? (
+                <div className="file-path-hint" title={settings.outputPath}>
+                  {t('customPath')}：{settings.outputPath}
+                </div>
+              ) : null}
             </li>
           );
         })}

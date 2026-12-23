@@ -410,7 +410,30 @@ const jaJP: TranslationSchema = {
   hookSelected: 'スクリプト：{path}',
   hookStatusOn: '状態：有効',
   hookStatusOff: '状態：無効（既定）',
-  hookArgs: '引数：[出力パス, 元ファイルパス, 対象形式]'
+  hookArgs: '引数：[出力パス, 元ファイルパス, 対象形式]',
+  clearQueue: 'リストをクリア',
+  historySearch: 'ファイル名またはパスを検索',
+  historyFilterAll: 'すべて',
+  historyNoMatch: '一致する履歴がありません',
+  historyCount: '全 {count} 件',
+  globalDropHint: '離して変換キューにファイルを追加',
+  globalDropBusy: '変換中です。しばらくしてから追加してください',
+  addFolder: 'フォルダーを追加',
+  sidebarCollapse: 'サイドバーを折りたたむ',
+  sidebarExpand: 'サイドバーを展開',
+  shortcutTableTitle: 'ショートカット',
+  shortcutSwitchNav: 'ナビゲーション切替（1〜5）',
+  shortcutSettings: '設定を開く',
+  shortcutToggleSidebar: 'サイドバーの折りたたみ / 展開',
+  shortcutAddFiles: 'ファイルを追加',
+  shortcutStartConvert: '変換を開始',
+  shortcutCloseModal: 'ダイアログを閉じる',
+  timeJustNow: 'たった今',
+  timeMinutesAgo: '{n} 分前',
+  timeHoursAgo: '{n} 時間前',
+  timeDaysAgo: '{n} 日前',
+  settingsSaved: '保存しました',
+  customPath: 'カスタム出力パス'
 };
 
 export default jaJP;

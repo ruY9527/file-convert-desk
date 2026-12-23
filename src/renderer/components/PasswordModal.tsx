@@ -56,10 +56,8 @@ const PasswordModal: React.FC<PasswordModalProps> = ({ fileName, error, onSubmit
           }}
           aria-label={t('passwordPlaceholder')}
           placeholder={t('passwordPlaceholder')}
-          style={{
-            width: '100%', padding: '10px 12px', borderRadius: '6px',
-            border: '1px solid var(--border-default)', fontSize: '14px', marginBottom: '16px'
-          }}
+          className="input"
+          style={{ marginBottom: '16px' }}
         />
         <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end' }}>
           <button className="btn btn-secondary" onClick={onCancel}>{t('passwordCancel')}</button>

@@ -20,22 +20,6 @@ export function getCapabilityOutputFormats(): FileFormat[] {
 export const ACCEPT_EXTENSIONS = '.pdf,.docx,.md,.markdown,.html,.htm,.txt,.rtf,.png,.jpg,.jpeg,.webp,.xlsx,.csv,.pptx,.epub';
 export const UNSUPPORTED_DOC_MESSAGE = '暂不支持旧版 .doc 二进制格式，请先用 Word/WPS 另存为 .docx 后再转换';
 
-export const FORMAT_ICONS: Record<FileFormat, string> = {
-  pdf: '📄',
-  docx: '📝',
-  md: '📋',
-  html: '🌐',
-  txt: '📃',
-  rtf: '📄',
-  png: '🖼️',
-  jpg: '🖼️',
-  webp: '🖼️',
-  xlsx: '📊',
-  csv: '📊',
-  pptx: '📽️',
-  epub: '📖'
-};
-
 export const FORMAT_NAMES: Record<FileFormat, string> = {
   pdf: 'PDF',
   docx: 'DOCX',

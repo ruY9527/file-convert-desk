@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { PdfAnnotation } from '../../converter/pdf-annotate';
 import { useTranslation } from '../../i18n/I18nProvider';
 import { useToast } from './ToastProvider';
@@ -86,7 +86,7 @@ const PdfAnnotateView: React.FC = () => {
     };
   };
 
-  const commitDrag = (event: React.PointerEvent) => {
+  const commitDrag = (_event: React.PointerEvent) => {
     const drag = dragRef.current;
     if (!drag) return;
     dragRef.current = null;

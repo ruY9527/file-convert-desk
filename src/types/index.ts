@@ -207,6 +207,8 @@ export interface AppSettings {
   watchFolders: WatchFolderRule[];
   /** 首页快捷工作台折叠偏好（v2.5 阶段 4） */
   homeQuickPanelCollapsed?: boolean;
+  /** 侧边栏折叠偏好（v2.6 阶段 3，60px 居中图标栏） */
+  sidebarCollapsed?: boolean;
   /** 可选后处理脚本钩子（默认关闭） */
   postProcessHook?: HookConfig;
   windowBounds?: { x: number; y: number; width: number; height: number };
@@ -246,6 +248,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   aiConfig: DEFAULT_AI_CONFIG,
   watchFolders: [],
   homeQuickPanelCollapsed: false,
+  sidebarCollapsed: false,
   postProcessHook: { enabled: false, scriptPath: '' }
 };
 

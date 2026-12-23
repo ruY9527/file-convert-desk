@@ -3,6 +3,7 @@ import { ConversionPreset, HistoryEntry } from '../../types';
 import { LocalStats } from '../../main/local-stats';
 import { useTranslation } from '../../i18n/I18nProvider';
 import { useToast } from './ToastProvider';
+import { Zap } from './Icons';
 
 interface HomeQuickPanelProps {
   collapsed: boolean;
@@ -44,7 +45,7 @@ const HomeQuickPanel: React.FC<HomeQuickPanelProps> = ({
   return (
     <div className="quick-panel" style={{ marginTop: '16px' }}>
       <button type="button" className="quick-panel-header" onClick={onToggleCollapsed} aria-expanded={!collapsed}>
-        <span>⚡ {t('quickPanelTitle')}</span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Zap /> {t('quickPanelTitle')}</span>
         <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{collapsed ? '▸' : '▾'}</span>
       </button>
 

@@ -3,6 +3,8 @@ import { ConversionReport, FileFormat } from '../../types';
 import { useTranslation } from '../../i18n/I18nProvider';
 import type { TranslationKey } from '../../i18n';
 import ConversionReportView from './ConversionReportView';
+import { Alert, Check, Clock, Refresh, X } from './Icons';
+import type { IconProps } from './Icons';
 
 export type QueueStatus = 'pending' | 'converting' | 'success' | 'error' | 'cancelled';
 
@@ -31,12 +33,20 @@ interface BatchResultListProps {
   inProgress?: boolean;
 }
 
-const STATUS_ICON: Record<QueueStatus, string> = {
-  pending: '⏳',
-  converting: '🔄',
-  success: '✅',
-  error: '❌',
-  cancelled: '⏹️'
+const STATUS_ICON: Record<QueueStatus, React.FC<IconProps>> = {
+  pending: Clock,
+  converting: Refresh,
+  success: Check,
+  error: X,
+  cancelled: X
+};
+
+const STATUS_COLOR: Record<QueueStatus, string> = {
+  pending: 'var(--text-muted)',
+  converting: 'var(--color-primary)',
+  success: 'var(--color-success)',
+  error: 'var(--color-error)',
+  cancelled: 'var(--text-muted)'
 };
 
 const STATUS_KEY: Record<QueueStatus, TranslationKey> = {
@@ -77,7 +87,9 @@ const BatchResultList: React.FC<BatchResultListProps> = ({
 
   return (
     <div className="result-card">
-      <div className="result-icon">{failCount === 0 ? '✅' : '⚠️'}</div>
+      <div className="result-icon" style={{ color: failCount === 0 ? 'var(--color-success)' : 'var(--color-warning)' }}>
+        {failCount === 0 ? <Check size={32} /> : <Alert size={32} />}
+      </div>
       <div className="result-text">
         {inProgress ? t('statusConverting') : (cancelledCount > 0 ? t('batchStopped') : t('batchDone'))}
       </div>
@@ -132,7 +144,7 @@ const BatchResultList: React.FC<BatchResultListProps> = ({
                   if (status === 'error') setExpandedIndex(expandedIndex === index ? null : index);
                 }}
               >
-                <span style={{ marginRight: '4px', fontSize: '14px' }}>{STATUS_ICON[status]}</span>
+                <span style={{ display: 'inline-flex', color: STATUS_COLOR[status] }}>{React.createElement(STATUS_ICON[status], { size: 15 })}</span>
                 <span style={{
                   flex: 1,
                   minWidth: 120,

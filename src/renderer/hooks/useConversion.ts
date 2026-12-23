@@ -766,6 +766,7 @@ export function useConversion() {
     presets,
     hiddenInputRef,
     handleFilesSelected,
+    handleAppendFiles: appendFiles,
     handleAddMore,
     handleHiddenInputChange,
     handleRemoveFile,

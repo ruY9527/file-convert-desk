@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ConversionReport } from '../../types';
 import { useTranslation } from '../../i18n/I18nProvider';
 import ConversionReportView from './ConversionReportView';
+import { Check, X } from './Icons';
 
 interface ConversionResultProps {
   success: boolean;
@@ -53,7 +54,7 @@ const ConversionResult: React.FC<ConversionResultProps> = ({
   if (success) {
     return (
       <div className="result-card" role="status" aria-live="polite">
-        <div className="result-icon">✅</div>
+        <div className="result-icon" style={{ color: 'var(--color-success)' }}><Check size={32} /></div>
         <div className="result-text">
           {t('successDone')}
         </div>
@@ -140,7 +141,7 @@ const ConversionResult: React.FC<ConversionResultProps> = ({
 
   return (
     <div className="error-card" role="alert" aria-live="assertive">
-      <div className="error-icon">❌</div>
+      <div className="error-icon" style={{ color: 'var(--color-error)' }}><X size={32} /></div>
       <div className="error-text">
         {error || t('errGeneric')}
       </div>

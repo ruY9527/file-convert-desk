@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getSettings: (): Promise<AppSettings> => ipcRenderer.invoke('get-settings'),
   updateSettings: (patch: Partial<AppSettings>): Promise<AppSettings> => ipcRenderer.invoke('update-settings', patch),
   getLocale: (): Promise<Locale> => ipcRenderer.invoke('get-locale'),
+  getAppVersion: (): Promise<string> => ipcRenderer.invoke('get-app-version'),
   getTheme: (): Promise<{ mode: AppSettings['themeMode']; resolved: 'light' | 'dark' }> =>
     ipcRenderer.invoke('get-theme'),
 

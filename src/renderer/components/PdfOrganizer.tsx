@@ -261,9 +261,9 @@ const PdfOrganizer: React.FC<PdfOrganizerProps> = ({ onDone }) => {
                   </div>
                   <div style={{ fontSize: '11px', marginTop: '4px' }}>#{spec.sourceIndex + 1}</div>
                   <div style={{ display: 'flex', gap: '2px', justifyContent: 'center', marginTop: '4px' }}>
-                    <button type="button" className="btn btn-secondary btn-sm" style={{ padding: '4px 6px' }} onClick={() => rotate(spec.sourceIndex, -90)} title="左旋 90°">↺</button>
-                    <button type="button" className="btn btn-secondary btn-sm" style={{ padding: '4px 6px' }} onClick={() => rotate(spec.sourceIndex, 90)} title="右旋 90°">↻</button>
-                    <button type="button" className="btn btn-secondary btn-sm" style={{ padding: '4px 6px' }} onClick={() => rotate(spec.sourceIndex, 180)} title="旋转 180°">180°</button>
+                    <button type="button" className="btn btn-secondary btn-sm" style={{ padding: '0 6px', fontSize: '11px' }} onClick={() => rotate(spec.sourceIndex, -90)} title="左旋 90°">↺</button>
+                    <button type="button" className="btn btn-secondary btn-sm" style={{ padding: '0 6px', fontSize: '11px' }} onClick={() => rotate(spec.sourceIndex, 90)} title="右旋 90°">↻</button>
+                    <button type="button" className="btn btn-secondary btn-sm" style={{ padding: '0 6px', fontSize: '11px' }} onClick={() => rotate(spec.sourceIndex, 180)} title="旋转 180°">180°</button>
                   </div>
                   <div style={{ marginTop: '4px' }}>
                     <button type="button" className="btn btn-secondary btn-sm" style={{ width: '100%', padding: '4px 6px' }} onClick={() => toggleDeleted(spec.sourceIndex)}>

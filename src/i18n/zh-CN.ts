@@ -409,7 +409,30 @@ const zhCN = {
   hookSelected: '脚本：{path}',
   hookStatusOn: '状态：已启用',
   hookStatusOff: '状态：已关闭（默认）',
-  hookArgs: '调用参数：[输出路径, 源文件路径, 目标格式]'
+  hookArgs: '调用参数：[输出路径, 源文件路径, 目标格式]',
+  clearQueue: '清空列表',
+  historySearch: '搜索文件名或路径',
+  historyFilterAll: '全部',
+  historyNoMatch: '没有匹配的记录',
+  historyCount: '共 {count} 条',
+  globalDropHint: '松开鼠标，添加文件到转换队列',
+  globalDropBusy: '转换进行中，请稍后再添加',
+  addFolder: '添加文件夹',
+  sidebarCollapse: '折叠侧边栏',
+  sidebarExpand: '展开侧边栏',
+  shortcutTableTitle: '快捷键',
+  shortcutSwitchNav: '切换导航（1 ~ 5）',
+  shortcutSettings: '打开设置',
+  shortcutToggleSidebar: '折叠 / 展开侧边栏',
+  shortcutAddFiles: '添加文件',
+  shortcutStartConvert: '开始转换',
+  shortcutCloseModal: '关闭弹窗',
+  timeJustNow: '刚刚',
+  timeMinutesAgo: '{n} 分钟前',
+  timeHoursAgo: '{n} 小时前',
+  timeDaysAgo: '{n} 天前',
+  settingsSaved: '已保存',
+  customPath: '自定义输出路径'
 } as const;
 
 export type TranslationSchema = Record<keyof typeof zhCN, string>;

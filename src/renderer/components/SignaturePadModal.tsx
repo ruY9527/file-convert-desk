@@ -4,6 +4,7 @@ import { useTranslation } from '../../i18n/I18nProvider';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { useToast } from './ToastProvider';
 import { useDialogs } from './DialogProvider';
+import { Alert, Pen } from './Icons';
 
 interface SignaturePadModalProps {
   onSelect: (dataUrl: string, name: string) => void;
@@ -174,14 +175,14 @@ const SignaturePadModal: React.FC<SignaturePadModalProps> = ({ onSelect, onClose
         onMouseDown={e => e.stopPropagation()}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
-          <h3 style={{ flex: 1, margin: 0 }}>✍️ {t('sigPadTitle')}</h3>
+          <h3 style={{ flex: 1, margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}><Pen /> {t('sigPadTitle')}</h3>
           <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>{t('previewClose')}</button>
         </div>
         <div style={{
           background: 'var(--color-warning-bg)', border: '1px solid var(--color-warning-border)',
           borderRadius: '6px', padding: '8px 12px', fontSize: '12px', color: 'var(--color-warning)', marginBottom: '12px'
         }}>
-          ⚠️ {t('sigDisclaimer')}
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Alert /> {t('sigDisclaimer')}</span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '8px', fontSize: '12px' }}>

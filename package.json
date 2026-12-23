@@ -1,6 +1,6 @@
 {
   "name": "file-convert-desk",
-  "version": "1.0.0",
+  "version": "2.6.0",
   "description": "文件转换助手 - 支持PDF/DOCX/Markdown/HTML/TXT格式互转",
   "main": "dist/main/index.js",
   "bin": {

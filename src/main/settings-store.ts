@@ -132,6 +132,7 @@ export function normalizeSettings(raw: unknown): AppSettings {
     aiConfig: normalizeAiConfig(source.aiConfig),
     watchFolders: normalizeWatchFolders(source.watchFolders),
     homeQuickPanelCollapsed: source.homeQuickPanelCollapsed === true,
+    sidebarCollapsed: source.sidebarCollapsed === true,
     postProcessHook: normalizeHookConfig(source.postProcessHook),
     windowBounds: validBounds
   };

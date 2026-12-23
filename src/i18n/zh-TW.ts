@@ -410,7 +410,30 @@ const zhTW: TranslationSchema = {
   hookSelected: '指令碼：{path}',
   hookStatusOn: '狀態：已啟用',
   hookStatusOff: '狀態：已關閉（預設）',
-  hookArgs: '呼叫引數：[輸出路徑, 來源檔案路徑, 目標格式]'
+  hookArgs: '呼叫引數：[輸出路徑, 來源檔案路徑, 目標格式]',
+  clearQueue: '清空清單',
+  historySearch: '搜尋檔案名稱或路徑',
+  historyFilterAll: '全部',
+  historyNoMatch: '沒有符合的紀錄',
+  historyCount: '共 {count} 筆',
+  globalDropHint: '放開滑鼠，加入檔案至轉換佇列',
+  globalDropBusy: '轉換進行中，請稍後再加入',
+  addFolder: '新增資料夾',
+  sidebarCollapse: '收合側邊欄',
+  sidebarExpand: '展開側邊欄',
+  shortcutTableTitle: '快捷鍵',
+  shortcutSwitchNav: '切換導覽（1 ~ 5）',
+  shortcutSettings: '開啟設定',
+  shortcutToggleSidebar: '收合 / 展開側邊欄',
+  shortcutAddFiles: '加入檔案',
+  shortcutStartConvert: '開始轉換',
+  shortcutCloseModal: '關閉視窗',
+  timeJustNow: '剛剛',
+  timeMinutesAgo: '{n} 分鐘前',
+  timeHoursAgo: '{n} 小時前',
+  timeDaysAgo: '{n} 天前',
+  settingsSaved: '已儲存',
+  customPath: '自訂輸出路徑'
 };
 
 export default zhTW;

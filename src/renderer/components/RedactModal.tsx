@@ -3,6 +3,7 @@ import { REDACT_RULE_LABELS, RedactMatch, RedactRuleConfig, RedactRuleKey, isUns
 import { useTranslation } from '../../i18n/I18nProvider';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { useToast } from './ToastProvider';
+import { Shield } from './Icons';
 
 interface RedactModalProps {
   initialFilePath?: string;
@@ -115,7 +116,7 @@ const RedactModal: React.FC<RedactModalProps> = ({ initialFilePath, onClose, onU
         onMouseDown={e => e.stopPropagation()}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
-          <h3 style={{ flex: 1, margin: 0 }}>🛡️ {t('redactTitle')}</h3>
+          <h3 style={{ flex: 1, margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}><Shield /> {t('redactTitle')}</h3>
           <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>{t('previewClose')}</button>
         </div>
 

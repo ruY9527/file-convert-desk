@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { HookConfig } from '../../types';
 import { useTranslation } from '../../i18n/I18nProvider';
 import { useDialogs } from './DialogProvider';
+import { Settings } from './Icons';
 
 interface HookSettingsPanelProps {
   config: HookConfig;
@@ -36,7 +37,7 @@ const HookSettingsPanel: React.FC<HookSettingsPanelProps> = ({ config, onChange 
   return (
     <div className="hook-panel">
       <button type="button" className="quick-panel-header" onClick={() => setOpen(prev => !prev)} aria-expanded={open}>
-        <span>⚙️ {t('hookTitle')}</span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Settings /> {t('hookTitle')}</span>
         <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{open ? '▾' : '▸'}</span>
       </button>
       {open && (

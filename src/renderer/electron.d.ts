@@ -20,6 +20,7 @@ interface ElectronAPI {
   getSettings(): Promise<AppSettings>;
   updateSettings(patch: Partial<AppSettings>): Promise<AppSettings>;
   getLocale(): Promise<Locale>;
+  getAppVersion(): Promise<string>;
   getTheme(): Promise<{ mode: AppSettings['themeMode']; resolved: 'light' | 'dark' }>;
   getPresets(): Promise<ConversionPreset[]>;
   savePreset(data: unknown): Promise<ConversionPreset[]>;
@@ -96,6 +97,8 @@ interface ElectronAPI {
 }
 
 declare global {
+  /** Vite 构建时从 package.json 注入的真实版本号 */
+  const __APP_VERSION__: string;
   interface Window {
     electronAPI?: ElectronAPI;
   }

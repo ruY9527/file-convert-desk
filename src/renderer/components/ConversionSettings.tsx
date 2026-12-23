@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { AppSettings, ConversionPreset, SystemPaths } from '../../types';
 import { renderFilenameTemplate } from '../../converter/filename-template';
 import { useTranslation } from '../../i18n/I18nProvider';
@@ -45,22 +45,18 @@ const THEME_KEYS: { value: AppSettings['pdfTheme']; key: 'themeClean' | 'themeAc
   { value: 'dark-code', key: 'themeDarkCode' }
 ];
 
-const optionButton = (active: boolean): React.CSSProperties => ({
-  padding: '8px 14px',
-  border: '1px solid ' + (active ? 'var(--primary-color)' : 'var(--border-color)'),
-  borderRadius: '6px',
-  background: active ? 'var(--primary-color)' : 'var(--bg-surface)',
-  color: active ? 'var(--text-inverse)' : 'var(--text-color)',
-  cursor: 'pointer',
-  fontSize: '13px'
-});
+const optionClass = (active: boolean): string => `settings-option ${active ? 'selected' : ''}`;
 
-const hintStyle: React.CSSProperties = {
-  fontSize: '12px',
-  color: 'var(--text-muted)',
-  marginTop: '8px',
-  wordBreak: 'break-all'
-};
+/** v2.6 阶段 4：桌面端经典「左标题与说明 / 右控件」对齐行 */
+const SettingsRow: React.FC<{ title: string; desc?: string; children: React.ReactNode }> = ({ title, desc, children }) => (
+  <div className="settings-row">
+    <div className="settings-row-label">
+      <div className="settings-row-title">{title}</div>
+      {desc && <div className="settings-row-desc">{desc}</div>}
+    </div>
+    <div className="settings-row-control">{children}</div>
+  </div>
+);
 
 const ConversionSettings: React.FC<ConversionSettingsProps> = ({
   settings,
@@ -82,6 +78,18 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
   const isElectron = !!window.electronAPI;
   // 未指定 section 时保持全量渲染（兼容旧调用）
   const show = (target: SettingsSection): boolean => !section || section === target;
+  const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (savedTimer.current) clearTimeout(savedTimer.current);
+  }, []);
+
+  /** 轻量静默反馈：合并短时间内的连续改动，避免输入时 Toast 刷屏 */
+  const change = useCallback((patch: Partial<AppSettings>) => {
+    onSettingsChange(patch);
+    if (savedTimer.current) clearTimeout(savedTimer.current);
+    savedTimer.current = setTimeout(() => toast(t('settingsSaved'), 'success'), 700);
+  }, [onSettingsChange, t, toast]);
 
   const outputHint = (() => {
     if (!isElectron) return t('noticeBrowserDownload');
@@ -99,7 +107,7 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
       return;
     }
     const dir = await window.electronAPI.selectOutputDir();
-    if (dir) onSettingsChange({ customOutputDir: dir, outputMode: 'custom' });
+    if (dir) change({ customOutputDir: dir, outputMode: 'custom' });
   };
 
   const presetSection = (
@@ -117,329 +125,308 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
   );
 
   return (
-    <div className="card">
-      {!section && <h3 style={{ marginBottom: '16px' }}>{t('settingsTitle')}</h3>}
+    <div className={`card ${section === 'compact' ? 'settings-compact' : ''}`}>
+      {!section && <h3 style={{ marginBottom: '12px' }}>{t('settingsTitle')}</h3>}
 
       {(show('compact') || show('presets-ai')) && presetSection}
 
       {show('general') && (
-      <>
-      <div className="settings-section">
-        <div className="settings-title">{t('languageTitle')}</div>
-        <div className="settings-group">
-          {LOCALES.map(item => (
-            <button
-              key={item.value}
-              type="button"
-              style={optionButton(settings.locale === item.value)}
-              onClick={() => onSettingsChange({ locale: item.value })}
-            >{item.label}</button>
-          ))}
-        </div>
-      </div>
+        <>
+          <SettingsRow title={t('languageTitle')}>
+            <div className="settings-group">
+              {LOCALES.map(item => (
+                <button
+                  key={item.value}
+                  type="button"
+                  className={optionClass(settings.locale === item.value)}
+                  onClick={() => change({ locale: item.value })}
+                >{item.label}</button>
+              ))}
+            </div>
+          </SettingsRow>
 
-      <div className="settings-section">
-        <div className="settings-title">{t('themeModeTitle')}</div>
-        <div className="settings-group">
-          {(['system', 'light', 'dark'] as const).map(mode => (
-            <button
-              key={mode}
-              type="button"
-              style={optionButton(settings.themeMode === mode)}
-              onClick={() => onSettingsChange({ themeMode: mode })}
-            >
-              {t(mode === 'system' ? 'themeSystem' : mode === 'light' ? 'themeLight' : 'themeDark')}
-            </button>
-          ))}
-        </div>
-        <div style={hintStyle}>{t('themeModeHint')}</div>
-      </div>
+          <SettingsRow title={t('themeModeTitle')} desc={t('themeModeHint')}>
+            <div className="settings-group">
+              {(['system', 'light', 'dark'] as const).map(mode => (
+                <button
+                  key={mode}
+                  type="button"
+                  className={optionClass(settings.themeMode === mode)}
+                  onClick={() => change({ themeMode: mode })}
+                >
+                  {t(mode === 'system' ? 'themeSystem' : mode === 'light' ? 'themeLight' : 'themeDark')}
+                </button>
+              ))}
+            </div>
+          </SettingsRow>
 
-      <div className="settings-section">
-        <div className="settings-title">{t('concurrencyTitle')}</div>
-        <div className="settings-group">
-          {([1, 2, 4] as const).map(value => (
-            <button
-              key={value}
-              type="button"
-              style={optionButton(settings.concurrency === value)}
-              onClick={() => onSettingsChange({ concurrency: value })}
-            >
-              {t(value === 1 ? 'concurrencyLow' : value === 2 ? 'concurrencyStandard' : 'concurrencyHigh')}
-            </button>
-          ))}
-        </div>
-        <div style={hintStyle}>{t('concurrencyHint')}</div>
-      </div>
+          <SettingsRow title={t('concurrencyTitle')} desc={t('concurrencyHint')}>
+            <div className="settings-group">
+              {([1, 2, 4] as const).map(value => (
+                <button
+                  key={value}
+                  type="button"
+                  className={optionClass(settings.concurrency === value)}
+                  onClick={() => change({ concurrency: value })}
+                >
+                  {t(value === 1 ? 'concurrencyLow' : value === 2 ? 'concurrencyStandard' : 'concurrencyHigh')}
+                </button>
+              ))}
+            </div>
+          </SettingsRow>
 
-      {isElectron && (
-        <SystemIntegrationPanel settings={settings} onSettingsChange={onSettingsChange} standalone mode="integration" />
-      )}
-      </>
+          {isElectron && (
+            <SystemIntegrationPanel settings={settings} onSettingsChange={change} standalone mode="integration" />
+          )}
+        </>
       )}
 
       {(show('compact') || show('output')) && (
-      <div className="settings-section">
-        <div className="settings-title">{t('saveLocation')}</div>
-        <div className="settings-group">
-          {OUTPUT_MODE_KEYS.map(mode => (
-            <button
-              key={mode.value}
-              type="button"
-              style={optionButton(settings.outputMode === mode.value)}
-              onClick={() => onSettingsChange({ outputMode: mode.value })}
+        <SettingsRow title={t('saveLocation')} desc={outputHint}>
+          <div className="settings-group">
+            {OUTPUT_MODE_KEYS.map(mode => (
+              <button
+                key={mode.value}
+                type="button"
+                className={optionClass(settings.outputMode === mode.value)}
+                onClick={() => change({ outputMode: mode.value })}
+              >
+                {t(mode.key)}
+              </button>
+            ))}
+          </div>
+          {settings.outputMode === 'custom' && (
+            <div className="settings-row-inline">
+              <input
+                className="input"
+                type="text"
+                value={settings.customOutputDir}
+                onChange={e => change({ customOutputDir: e.target.value })}
+                placeholder={t('chooseFolder')}
+              />
+              <button type="button" className="btn btn-secondary btn-sm" onClick={chooseCustomDir}>
+                {t('chooseFolder')}
+              </button>
+            </div>
+          )}
+        </SettingsRow>
+      )}
+
+      {(show('compact') || show('output')) && (
+        <>
+          <SettingsRow title={t('conflictTitle')} desc={t('conflictHint')}>
+            <select
+              className="select"
+              value={settings.conflictStrategy}
+              onChange={e => change({ conflictStrategy: e.target.value as AppSettings['conflictStrategy'] })}
             >
-              {t(mode.key)}
-            </button>
-          ))}
-        </div>
-        {settings.outputMode === 'custom' && (
-          <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
+              {CONFLICT_KEYS.map(item => (
+                <option key={item.value} value={item.value}>{t(item.key)}</option>
+              ))}
+            </select>
+          </SettingsRow>
+
+          <SettingsRow
+            title={t('filenameTemplateTitle')}
+            desc={`${t('filenameTemplateHint')} · ${t('filenameTemplatePreview')}：${renderFilenameTemplate(
+              settings.filenameTemplate || '{name}',
+              { name: 'report', target: targetFormat, index: 1, date: new Date('2026-12-23') }
+            )}.${targetFormat}`}
+          >
             <input
               className="input"
               type="text"
-              value={settings.customOutputDir}
-              onChange={(e) => onSettingsChange({ customOutputDir: e.target.value })}
-              placeholder={t('chooseFolder')}
-              style={{ flex: 1, minWidth: 0 }}
+              value={settings.filenameTemplate || ''}
+              onChange={e => change({ filenameTemplate: e.target.value })}
+              placeholder="{name}_{index:03d}"
             />
-            <button type="button" className="btn btn-secondary btn-sm" onClick={chooseCustomDir}>
-              {t('chooseFolder')}
-            </button>
-          </div>
-        )}
-        <div style={hintStyle}>{outputHint}</div>
-      </div>
-      )}
-
-      {(show('compact') || show('output')) && (
-      <>
-      <div className="settings-section">
-        <div className="settings-title">{t('conflictTitle')}</div>
-        <select
-          className="select"
-          value={settings.conflictStrategy}
-          onChange={(e) => onSettingsChange({ conflictStrategy: e.target.value as AppSettings['conflictStrategy'] })}
-        >
-          {CONFLICT_KEYS.map(item => (
-            <option key={item.value} value={item.value}>{t(item.key)}</option>
-          ))}
-        </select>
-        <div style={hintStyle}>{t('conflictHint')}</div>
-      </div>
-
-      <div className="settings-section">
-        <div className="settings-title">{t('filenameTemplateTitle')}</div>
-        <input
-          className="input"
-          type="text"
-          value={settings.filenameTemplate || ''}
-          onChange={(e) => onSettingsChange({ filenameTemplate: e.target.value })}
-          placeholder="{name}_{index:03d}"
-        />
-        <div style={hintStyle}>{t('filenameTemplateHint')}</div>
-        <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
-          {t('filenameTemplatePreview')}：
-          {renderFilenameTemplate(
-            settings.filenameTemplate || '{name}',
-            { name: 'report', target: targetFormat, index: 1, date: new Date('2026-12-23') }
-          )}.{targetFormat}
-        </div>
-      </div>
-
-      </>
+          </SettingsRow>
+        </>
       )}
 
       {section === 'compact' && onOpenAllSettings && (
-        <button type="button" className="btn btn-secondary btn-sm" style={{ width: '100%' }} onClick={onOpenAllSettings}>
+        <button type="button" className="btn btn-secondary btn-sm settings-more-btn" onClick={onOpenAllSettings}>
           {t('advancedSettings')} →
         </button>
       )}
 
       {show('output') && (
-      <>
-      <div className="settings-section">
-        <div className="settings-title">{t('folderOutputModeTitle')}</div>
-        <div className="settings-group">
-          {(['flat', 'preserve'] as const).map(mode => (
-            <button
-              key={mode}
-              type="button"
-              style={optionButton(settings.folderOutputMode === mode)}
-              onClick={() => onSettingsChange({ folderOutputMode: mode })}
-            >{t(mode === 'flat' ? 'folderOutputFlat' : 'folderOutputPreserve')}</button>
-          ))}
-        </div>
-      </div>
-
-      <details>
-        <summary style={{ cursor: 'pointer', fontSize: '13px', color: 'var(--text-secondary)' }}>
-          {t('advancedSettings')}
-        </summary>
-
-        <div style={{ paddingTop: '16px' }}>
-          <div className="settings-section">
-            <div className="settings-title">{t('pageSizeTitle')}</div>
+        <>
+          <SettingsRow title={t('folderOutputModeTitle')}>
             <div className="settings-group">
-              {(['A4', 'Letter'] as const).map(size => (
+              {(['flat', 'preserve'] as const).map(mode => (
                 <button
-                  key={size}
+                  key={mode}
                   type="button"
-                  style={optionButton(settings.pageSize === size)}
-                  onClick={() => onSettingsChange({ pageSize: size })}
-                >{size}</button>
+                  className={optionClass(settings.folderOutputMode === mode)}
+                  onClick={() => change({ folderOutputMode: mode })}
+                >{t(mode === 'flat' ? 'folderOutputFlat' : 'folderOutputPreserve')}</button>
               ))}
             </div>
-          </div>
+          </SettingsRow>
 
-          <div className="settings-section">
-            <div className="settings-title">{t('orientationTitle')}</div>
-            <div className="settings-group">
-              {(['portrait', 'landscape'] as const).map(orientation => (
-                <button
-                  key={orientation}
-                  type="button"
-                  style={optionButton(settings.defaultOrientation === orientation)}
-                  onClick={() => onSettingsChange({ defaultOrientation: orientation })}
-                >{t(orientation === 'portrait' ? 'orientationPortrait' : 'orientationLandscape')}</button>
-              ))}
+          <details>
+            <summary style={{ cursor: 'pointer', fontSize: '13px', color: 'var(--text-secondary)', padding: '12px 0' }}>
+              {t('advancedSettings')}
+            </summary>
+
+            <div>
+              <SettingsRow title={t('pageSizeTitle')}>
+                <div className="settings-group">
+                  {(['A4', 'Letter'] as const).map(size => (
+                    <button
+                      key={size}
+                      type="button"
+                      className={optionClass(settings.pageSize === size)}
+                      onClick={() => change({ pageSize: size })}
+                    >{size}</button>
+                  ))}
+                </div>
+              </SettingsRow>
+
+              <SettingsRow title={t('orientationTitle')} desc={t('orientationHint')}>
+                <div className="settings-group">
+                  {(['portrait', 'landscape'] as const).map(orientation => (
+                    <button
+                      key={orientation}
+                      type="button"
+                      className={optionClass(settings.defaultOrientation === orientation)}
+                      onClick={() => change({ defaultOrientation: orientation })}
+                    >{t(orientation === 'portrait' ? 'orientationPortrait' : 'orientationLandscape')}</button>
+                  ))}
+                </div>
+              </SettingsRow>
+
+              <SettingsRow title={t('marginsTitle')}>
+                <div className="settings-group">
+                  {(['narrow', 'normal', 'wide'] as const).map(m => (
+                    <button
+                      key={m}
+                      type="button"
+                      className={optionClass(settings.margins === m)}
+                      onClick={() => change({ margins: m })}
+                    >{t(m === 'narrow' ? 'marginNarrow' : m === 'normal' ? 'marginNormal' : 'marginWide')}</button>
+                  ))}
+                </div>
+              </SettingsRow>
+
+              <SettingsRow title={t('themeTitle')} desc={t('themeHint')}>
+                <div className="settings-group">
+                  {THEME_KEYS.map(item => (
+                    <button
+                      key={item.value}
+                      type="button"
+                      className={optionClass(settings.pdfTheme === item.value)}
+                      onClick={() => change({ pdfTheme: item.value })}
+                    >{t(item.key)}</button>
+                  ))}
+                </div>
+              </SettingsRow>
+
+              <SettingsRow title={t('printHeaderFooterTitle')}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <input type="checkbox" checked={settings.pdfHeaderFooter.enabled}
+                      onChange={e => change({ pdfHeaderFooter: { ...settings.pdfHeaderFooter, enabled: e.target.checked } })} />
+                    {t('printHeaderFooterEnable')}
+                  </label>
+                  {settings.pdfHeaderFooter.enabled && (
+                    <>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '8px' }}>
+                        <label style={{ fontSize: '12px' }}>{t('printHeaderText')}
+                          <input className="input" type="text" value={settings.pdfHeaderFooter.headerText || ''}
+                            onChange={e => change({ pdfHeaderFooter: { ...settings.pdfHeaderFooter, headerText: e.target.value } })}
+                            placeholder="{title} / {date}"
+                            style={{ marginTop: '4px' }} />
+                        </label>
+                        <label style={{ fontSize: '12px' }}>{t('printFooterText')}
+                          <input className="input" type="text" value={settings.pdfHeaderFooter.footerText || ''}
+                            onChange={e => change({ pdfHeaderFooter: { ...settings.pdfHeaderFooter, footerText: e.target.value } })}
+                            placeholder="{date}"
+                            style={{ marginTop: '4px' }} />
+                        </label>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <input type="checkbox" checked={settings.pdfHeaderFooter.showPageNumbers === true}
+                            onChange={e => change({ pdfHeaderFooter: { ...settings.pdfHeaderFooter, showPageNumbers: e.target.checked } })} />
+                          {t('printShowPageNumbers')}
+                        </label>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <input type="checkbox" checked={settings.pdfHeaderFooter.hideOnFirstPage === true}
+                            onChange={e => change({ pdfHeaderFooter: { ...settings.pdfHeaderFooter, hideOnFirstPage: e.target.checked } })} />
+                          {t('printHideOnFirstPage')}
+                        </label>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </SettingsRow>
+
+              <SettingsRow title={t('customCssTitle')} desc={t('customCssHint')}>
+                <textarea className="textarea" value={settings.customCss || ''} rows={3}
+                  onChange={e => change({ customCss: e.target.value })}
+                  placeholder="body { font-size: 12pt; }" />
+              </SettingsRow>
+
+              <SettingsRow title={t('docxStyleTitle')} desc={t('docxStyleHint')}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '8px' }}>
+                  <label style={{ fontSize: '12px' }}>{t('docxFontFamily')}
+                    <select className="select" value={settings.docxStyle.fontFamily || ''}
+                      onChange={e => change({ docxStyle: { ...settings.docxStyle, fontFamily: e.target.value } })}
+                      style={{ marginTop: '4px' }}>
+                      <option value="">{t('docxFontDefault')}</option>
+                      <option value="Microsoft YaHei">微软雅黑</option>
+                      <option value="SimSun">宋体</option>
+                      <option value="SimHei">黑体</option>
+                    </select>
+                  </label>
+                  <label style={{ fontSize: '12px' }}>{t('docxFontSize')}
+                    <input className="input" type="number" min={8} max={36} value={settings.docxStyle.fontSize || 11}
+                      onChange={e => change({ docxStyle: { ...settings.docxStyle, fontSize: Number(e.target.value) } })}
+                      style={{ marginTop: '4px' }} />
+                  </label>
+                  <label style={{ fontSize: '12px' }}>{t('docxLineSpacing')}
+                    <select className="select" value={settings.docxStyle.lineSpacing || 1.5}
+                      onChange={e => change({ docxStyle: { ...settings.docxStyle, lineSpacing: Number(e.target.value) } })}
+                      style={{ marginTop: '4px' }}>
+                      {[1, 1.25, 1.5, 2].map(v => <option key={v} value={v}>{v}x</option>)}
+                    </select>
+                  </label>
+                  <label style={{ fontSize: '12px' }}>{t('docxFirstLineIndent')}
+                    <input className="input" type="number" min={0} max={6} value={settings.docxStyle.firstLineIndentChars || 0}
+                      onChange={e => change({ docxStyle: { ...settings.docxStyle, firstLineIndentChars: Number(e.target.value) } })}
+                      style={{ marginTop: '4px' }} />
+                  </label>
+                </div>
+              </SettingsRow>
+
+              <SettingsRow title={t('postprocessTitle')}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <input type="checkbox" checked={settings.mergeOutputToSinglePdf}
+                      onChange={e => change({ mergeOutputToSinglePdf: e.target.checked })} />
+                    {t('postprocessMergePdf')}
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <input type="checkbox" checked={settings.zipOutputs}
+                      onChange={e => change({ zipOutputs: e.target.checked })} />
+                    {t('postprocessZip')}
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <input type="checkbox" checked={settings.openOutputDirAfterDone}
+                      onChange={e => change({ openOutputDirAfterDone: e.target.checked })} />
+                    {t('postprocessOpenDir')}
+                  </label>
+                </div>
+              </SettingsRow>
             </div>
-            <div style={hintStyle}>{t('orientationHint')}</div>
-          </div>
-
-          <div className="settings-section">
-            <div className="settings-title">{t('marginsTitle')}</div>
-            <div className="settings-group">
-              {(['narrow', 'normal', 'wide'] as const).map(m => (
-                <button
-                  key={m}
-                  type="button"
-                  style={optionButton(settings.margins === m)}
-                  onClick={() => onSettingsChange({ margins: m })}
-                >{t(m === 'narrow' ? 'marginNarrow' : m === 'normal' ? 'marginNormal' : 'marginWide')}</button>
-              ))}
-            </div>
-          </div>
-
-          <div className="settings-section">
-            <div className="settings-title">{t('themeTitle')}</div>
-            <div className="settings-group">
-              {THEME_KEYS.map(item => (
-                <button
-                  key={item.value}
-                  type="button"
-                  style={optionButton(settings.pdfTheme === item.value)}
-                  onClick={() => onSettingsChange({ pdfTheme: item.value })}
-                >{t(item.key)}</button>
-              ))}
-            </div>
-            <div style={hintStyle}>{t('themeHint')}</div>
-          </div>
-
-          <div className="settings-section">
-            <div className="settings-title">{t('printHeaderFooterTitle')}</div>
-            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px' }}>
-              <input type="checkbox" checked={settings.pdfHeaderFooter.enabled}
-                onChange={e => onSettingsChange({ pdfHeaderFooter: { ...settings.pdfHeaderFooter, enabled: e.target.checked } })} />
-              {t('printHeaderFooterEnable')}
-            </label>
-            {settings.pdfHeaderFooter.enabled && (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '8px', marginTop: '8px' }}>
-                <label style={{ fontSize: '12px' }}>{t('printHeaderText')}
-                  <input className="input" type="text" value={settings.pdfHeaderFooter.headerText || ''}
-                    onChange={e => onSettingsChange({ pdfHeaderFooter: { ...settings.pdfHeaderFooter, headerText: e.target.value } })}
-                    placeholder="{title} / {date}"
-                    style={{ marginTop: '4px' }} />
-                </label>
-                <label style={{ fontSize: '12px' }}>{t('printFooterText')}
-                  <input className="input" type="text" value={settings.pdfHeaderFooter.footerText || ''}
-                    onChange={e => onSettingsChange({ pdfHeaderFooter: { ...settings.pdfHeaderFooter, footerText: e.target.value } })}
-                    placeholder="{date}"
-                    style={{ marginTop: '4px' }} />
-                </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px' }}>
-                  <input type="checkbox" checked={settings.pdfHeaderFooter.showPageNumbers === true}
-                    onChange={e => onSettingsChange({ pdfHeaderFooter: { ...settings.pdfHeaderFooter, showPageNumbers: e.target.checked } })} />
-                  {t('printShowPageNumbers')}
-                </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px' }}>
-                  <input type="checkbox" checked={settings.pdfHeaderFooter.hideOnFirstPage === true}
-                    onChange={e => onSettingsChange({ pdfHeaderFooter: { ...settings.pdfHeaderFooter, hideOnFirstPage: e.target.checked } })} />
-                  {t('printHideOnFirstPage')}
-                </label>
-              </div>
-            )}
-          </div>
-
-          <div className="settings-section">
-            <div className="settings-title">{t('customCssTitle')}</div>
-            <textarea className="textarea" value={settings.customCss || ''} rows={3}
-              onChange={e => onSettingsChange({ customCss: e.target.value })}
-              placeholder="body { font-size: 12pt; }" />
-            <div style={hintStyle}>{t('customCssHint')}</div>
-          </div>
-
-          <div className="settings-section">
-            <div className="settings-title">{t('docxStyleTitle')}</div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '8px' }}>
-              <label style={{ fontSize: '12px' }}>{t('docxFontFamily')}
-                <select className="select" value={settings.docxStyle.fontFamily || ''}
-                  onChange={e => onSettingsChange({ docxStyle: { ...settings.docxStyle, fontFamily: e.target.value } })}
-                  style={{ marginTop: '4px' }}>
-                  <option value="">{t('docxFontDefault')}</option>
-                  <option value="Microsoft YaHei">微软雅黑</option>
-                  <option value="SimSun">宋体</option>
-                  <option value="SimHei">黑体</option>
-                </select>
-              </label>
-              <label style={{ fontSize: '12px' }}>{t('docxFontSize')}
-                <input className="input" type="number" min={8} max={36} value={settings.docxStyle.fontSize || 11}
-                  onChange={e => onSettingsChange({ docxStyle: { ...settings.docxStyle, fontSize: Number(e.target.value) } })}
-                  style={{ marginTop: '4px' }} />
-              </label>
-              <label style={{ fontSize: '12px' }}>{t('docxLineSpacing')}
-                <select className="select" value={settings.docxStyle.lineSpacing || 1.5}
-                  onChange={e => onSettingsChange({ docxStyle: { ...settings.docxStyle, lineSpacing: Number(e.target.value) } })}
-                  style={{ marginTop: '4px' }}>
-                  {[1, 1.25, 1.5, 2].map(v => <option key={v} value={v}>{v}x</option>)}
-                </select>
-              </label>
-              <label style={{ fontSize: '12px' }}>{t('docxFirstLineIndent')}
-                <input className="input" type="number" min={0} max={6} value={settings.docxStyle.firstLineIndentChars || 0}
-                  onChange={e => onSettingsChange({ docxStyle: { ...settings.docxStyle, firstLineIndentChars: Number(e.target.value) } })}
-                  style={{ marginTop: '4px' }} />
-              </label>
-            </div>
-            <div style={hintStyle}>{t('docxStyleHint')}</div>
-          </div>
-
-          <div className="settings-section">
-            <div className="settings-title">{t('postprocessTitle')}</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <input type="checkbox" checked={settings.mergeOutputToSinglePdf}
-                  onChange={e => onSettingsChange({ mergeOutputToSinglePdf: e.target.checked })} />
-                {t('postprocessMergePdf')}
-              </label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <input type="checkbox" checked={settings.zipOutputs}
-                  onChange={e => onSettingsChange({ zipOutputs: e.target.checked })} />
-                {t('postprocessZip')}
-              </label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <input type="checkbox" checked={settings.openOutputDirAfterDone}
-                  onChange={e => onSettingsChange({ openOutputDirAfterDone: e.target.checked })} />
-                {t('postprocessOpenDir')}
-              </label>
-            </div>
-          </div>
-        </div>
-      </details>
-      </>
+          </details>
+        </>
       )}
 
       {show('presets-ai') && isElectron && (
-        <AiSettingsPanel settings={settings} onSettingsChange={onSettingsChange} standalone />
+        <AiSettingsPanel settings={settings} onSettingsChange={change} standalone />
       )}
     </div>
   );

@@ -2,13 +2,9 @@ import React, { useState, useCallback, useRef } from 'react';
 import { FileInfo } from '../../types';
 import { useTranslation } from '../../i18n/I18nProvider';
 import { useToast } from './ToastProvider';
-import {
-  ACCEPT_EXTENSIONS,
-  collectFilesFromEntries,
-  createBrowserFileInfo,
-  isUnsupportedDoc,
-  pathsToFileInfos
-} from '../utils/file';
+import { ACCEPT_EXTENSIONS, createBrowserFileInfo, isUnsupportedDoc, pathsToFileInfos } from '../utils/file';
+import { hasDraggedFiles, parseDroppedDataTransfer } from '../utils/drop';
+import { Folder, FolderOpen } from './Icons';
 
 interface FileDropZoneProps {
   onFilesSelected: (files: FileInfo[], rawFiles?: File[]) => void;
@@ -25,6 +21,7 @@ const FileDropZone: React.FC<FileDropZoneProps> = ({ onFilesSelected }) => {
   const handleDragEnter = useCallback((e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    if (!hasDraggedFiles(e.dataTransfer)) return;
     dragCounterRef.current += 1;
     setIsDragging(true);
   }, []);
@@ -41,7 +38,6 @@ const FileDropZone: React.FC<FileDropZoneProps> = ({ onFilesSelected }) => {
     e.stopPropagation();
   }, []);
 
-  /** Electron：按路径扫描（支持文件夹递归）；浏览器：直接用 File 列表 */
   const acceptElectronPaths = useCallback(async (paths: string[]) => {
     const collected: string[] = [];
     const relativeDirs: string[] = [];
@@ -57,7 +53,6 @@ const FileDropZone: React.FC<FileDropZoneProps> = ({ onFilesSelected }) => {
     }
 
     const { infos, skipped } = await pathsToFileInfos(collected);
-    // 按路径回填相对目录（跳过无法读取的文件）
     const relMap = new Map<string, string>();
     collected.forEach((p, i) => relMap.set(p, relativeDirs[i] || ''));
     infos.forEach(info => { info.relativeDir = relMap.get(info.path) || ''; });
@@ -80,38 +75,16 @@ const FileDropZone: React.FC<FileDropZoneProps> = ({ onFilesSelected }) => {
     onFilesSelected(supported.map(createBrowserFileInfo), supported);
   }, [onFilesSelected, t, toast]);
 
-  const acceptFiles = useCallback(async (files: File[]) => {
-    if (!window.electronAPI) {
-      await acceptBrowserFiles(files);
-      return;
-    }
-    const paths = files
-      .map(file => (file as File & { path?: string }).path)
-      .filter((value): value is string => !!value);
-    if (paths.length > 0) await acceptElectronPaths(paths);
-    else await acceptBrowserFiles(files);
-  }, [acceptBrowserFiles, acceptElectronPaths]);
-
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
     dragCounterRef.current = 0;
     setIsDragging(false);
-
-    if (window.electronAPI) {
-      void acceptFiles(Array.from(e.dataTransfer.files));
-      return;
-    }
-
-    const entries = Array.from(e.dataTransfer.items)
-      .map(item => item.webkitGetAsEntry())
-      .filter((entry): entry is FileSystemEntry => !!entry);
-    if (entries.length > 0) {
-      void collectFilesFromEntries(entries).then(acceptBrowserFiles);
-    } else {
-      void acceptBrowserFiles(Array.from(e.dataTransfer.files));
-    }
-  }, [acceptFiles, acceptBrowserFiles]);
+    void parseDroppedDataTransfer(e.dataTransfer, t).then(payload => {
+      payload.warnings.forEach(message => toast(message, 'warning'));
+      if (payload.infos.length > 0) onFilesSelected(payload.infos, payload.raws);
+    });
+  }, [onFilesSelected, t, toast]);
 
   const handleSelectFiles = useCallback(async () => {
     if (window.electronAPI) {
@@ -183,7 +156,9 @@ const FileDropZone: React.FC<FileDropZoneProps> = ({ onFilesSelected }) => {
         style={{ display: 'none' }}
         onChange={handleFolderInputChange}
       />
-      <div className="drop-zone-icon">{isDragging ? '📂' : '📁'}</div>
+      <div className="drop-zone-icon">
+        {isDragging ? <FolderOpen size={40} /> : <Folder size={40} />}
+      </div>
       <div className="drop-zone-text">{isDragging ? t('dropDragging') : t('dropHint')}</div>
       <div className="drop-zone-hint">{t('dropSubHint')}</div>
       <button

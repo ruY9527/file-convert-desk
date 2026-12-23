@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import type { ConversionPreset, FileInfo, HistoryEntry, Locale } from '../types';
+import React, { useCallback, useEffect, useState } from 'react';
+import type { ConversionPreset, FileInfo, HistoryEntry } from '../types';
 import FileDropZone from './components/FileDropZone';
 import FileList from './components/FileList';
 import ConversionSettings from './components/ConversionSettings';
@@ -12,31 +12,31 @@ import PreviewModal from './components/PreviewModal';
 import RedactModal from './components/RedactModal';
 import HomeQuickPanel from './components/HomeQuickPanel';
 import HookSettingsPanel from './components/HookSettingsPanel';
-import { useToast } from './components/ToastProvider';
+import HelpModal from './components/HelpModal';
+import GlobalDropOverlay from './components/GlobalDropOverlay';
+import { useToast, ToastProvider } from './components/ToastProvider';
+import { useDialogs, DialogProvider } from './components/DialogProvider';
 import HistoryView from './components/HistoryView';
 import PdfToolboxView from './components/PdfToolboxView';
-import Sidebar, { NavKey } from './components/Sidebar';
+import Sidebar, { NavKey, NAV_ORDER } from './components/Sidebar';
 import SystemIntegrationPanel from './components/SystemIntegrationPanel';
 import WatchFolderPanel from './components/WatchFolderPanel';
-import { ToastProvider } from './components/ToastProvider';
-import { DialogProvider } from './components/DialogProvider';
+import { Plus, Folder, Shield, Trash } from './components/Icons';
 import { I18nProvider, useTranslation } from '../i18n/I18nProvider';
-import { LOCALES } from '../i18n';
 import { useConversion } from './hooks/useConversion';
-import { ACCEPT_EXTENSIONS, FORMAT_NAMES } from './utils/file';
-
-const CLEAR_ICON = '🗑️';
+import { ACCEPT_EXTENSIONS, FORMAT_NAMES, pathsToFileInfos } from './utils/file';
 
 type SettingsTab = 'general' | 'output' | 'presets-ai' | 'diagnostics';
 
 const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = ({ conversion }) => {
-  const { locale, t } = useTranslation();
+  const { t } = useTranslation();
   const { toast } = useToast();
+  const { confirm } = useDialogs();
   const {
     state, files, fileSettings, settings, systemPaths, updateSettings,
     progress, result, queue, batchResults, passwordRequest, aiDiffRequest,
     handleAiDiffApply, handleAiDiffKeep, historyEntries, outputFormats, presets,
-    hiddenInputRef, handleFilesSelected, handleAddMore, handleHiddenInputChange,
+    hiddenInputRef, handleFilesSelected, handleAppendFiles, handleAddMore, handleHiddenInputChange,
     handleRemoveFile, handleFileFormatChange, handleFileOutputPathChange,
     handleBulkFormatChange, handleConvert, handleCancel, handleRetryFailed,
     handlePasswordSubmit, handlePasswordCancel, handleRemoveHistory,
@@ -48,11 +48,14 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
   const [activeNav, setActiveNav] = useState<NavKey>('convert');
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>('light');
+  const [appVersion, setAppVersion] = useState<string>(__APP_VERSION__);
   const [previewRequest, setPreviewRequest] = useState<{ filePath: string; fileName: string; comparePath?: string } | null>(null);
   const [redactOpen, setRedactOpen] = useState(false);
   const [redactInitialPath, setRedactInitialPath] = useState<string | undefined>(undefined);
   const [helpOpen, setHelpOpen] = useState(false);
   const isElectron = !!window.electronAPI;
+  const sidebarCollapsed = settings.sidebarCollapsed === true;
+  const pendingCount = (state === 'files-selected' || state === 'converting') ? files.length : 0;
 
   // 由 settings.locale 驱动 I18nProvider（在 App 根完成），此处同步主题到 data-theme
   useEffect(() => {
@@ -70,6 +73,10 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
   }, [settings.themeMode]);
 
   useEffect(() => {
+    window.electronAPI?.getAppVersion().then(setAppVersion).catch(() => { /* 保留构建常量版本 */ });
+  }, []);
+
+  useEffect(() => {
     document.documentElement.setAttribute('data-theme', resolvedTheme);
   }, [resolvedTheme]);
 
@@ -79,17 +86,45 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
     if (!isElectron) setResolvedTheme(next);
   };
 
+  const toggleSidebar = useCallback(() => {
+    updateSettings({ sidebarCollapsed: !(settings.sidebarCollapsed === true) });
+  }, [settings.sidebarCollapsed, updateSettings]);
+
+  const closeHelp = useCallback(() => setHelpOpen(false), []);
+
+  // v2.6 全局快捷键：1~5 导航、逗号设置、B 折叠侧边栏、O 添加文件、Enter 转换、Esc 关闭弹窗
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const modifier = event.ctrlKey || event.metaKey;
-      if (modifier && event.key.toLowerCase() === 'o') {
-        event.preventDefault();
-        setActiveNav('convert');
-        void handleAddMore();
-      }
-      if (modifier && event.key === 'Enter') {
-        event.preventDefault();
-        if (activeNav === 'convert' && state === 'files-selected') void handleConvert();
+      const modalOpen = helpOpen || previewRequest !== null || redactOpen || !!passwordRequest;
+      if (modifier && !event.altKey && !modalOpen) {
+        const key = event.key.toLowerCase();
+        if (/^[1-5]$/.test(key)) {
+          event.preventDefault();
+          setActiveNav(NAV_ORDER[Number(key) - 1]);
+          return;
+        }
+        if (key === ',') {
+          event.preventDefault();
+          setActiveNav('settings');
+          return;
+        }
+        if (key === 'b') {
+          event.preventDefault();
+          toggleSidebar();
+          return;
+        }
+        if (key === 'o') {
+          event.preventDefault();
+          setActiveNav('convert');
+          void handleAddMore();
+          return;
+        }
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          if (activeNav === 'convert' && state === 'files-selected') void handleConvert();
+          return;
+        }
       }
       if (event.key === 'Escape') {
         setPreviewRequest(null);
@@ -99,7 +134,8 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [state, activeNav, handleAddMore, handleConvert, handlePasswordCancel]);
+  }, [state, activeNav, handleAddMore, handleConvert, handlePasswordCancel, toggleSidebar,
+    helpOpen, previewRequest, redactOpen, passwordRequest]);
 
   const titleKey: Record<NavKey, 'tabConvert' | 'tabPdfToolbox' | 'tabHistory' | 'navAutomation' | 'navSettings'> = {
     convert: 'tabConvert',
@@ -141,6 +177,42 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
     window.electronAPI.openFile(entry.outputPath).catch(() => toast(t('errNotFound'), 'error'));
   };
 
+  const handleAddFolder = useCallback(async () => {
+    if (!window.electronAPI) return;
+    try {
+      const folder = await window.electronAPI.selectFolder();
+      if (!folder) return;
+      const scan = await window.electronAPI.scanFolder(folder);
+      const { infos, skipped } = await pathsToFileInfos(scan.files);
+      const relMap = new Map<string, string>();
+      scan.files.forEach((p, i) => relMap.set(p, scan.relativeDirs[i] || ''));
+      infos.forEach(info => { info.relativeDir = relMap.get(info.path) || ''; });
+      if (skipped.length > 0) toast(t('errUnsupportedDoc'), 'warning');
+      if (scan.ignoredCount > 0) toast(t('noticeSkipped', { count: scan.ignoredCount }), 'warning');
+      if (scan.truncated) toast(t('noticeTruncated'), 'warning');
+      if (infos.length > 0) {
+        setActiveNav('convert');
+        handleAppendFiles(infos, []);
+      }
+    } catch (error) {
+      console.error('选择文件夹失败:', error);
+    }
+  }, [handleAppendFiles, t, toast]);
+
+  const handleGlobalAppend = useCallback((infos: FileInfo[], raws: File[]) => {
+    setActiveNav('convert');
+    handleAppendFiles(infos, raws);
+  }, [handleAppendFiles]);
+
+  const handleBusyDrop = useCallback(() => {
+    toast(t('globalDropBusy'), 'warning');
+  }, [t, toast]);
+
+  const handleClearHistoryWithConfirm = useCallback(() => {
+    void confirm(t('dialogConfirmClearHistory'), { title: t('confirmTitle') })
+      .then(ok => { if (ok) handleClearHistory(); });
+  }, [confirm, handleClearHistory, t]);
+
   const renderConvertPage = () => (
     <>
       {state === 'idle' && (
@@ -165,7 +237,7 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
       {state === 'files-selected' && (
         <div className="container">
           <div className="workspace-two-col">
-            <div className="card workspace-files" style={{ marginBottom: 0 }}>
+            <div className="workspace-files">
               <FileList
                 files={files}
                 fileSettings={fileSettings}
@@ -282,9 +354,53 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
   };
 
   const showActionBar = activeNav === 'convert' && state === 'files-selected';
+  const topbarSubtitle = activeNav === 'convert' && state === 'files-selected'
+    ? `${t('selectedFiles')} · ${files.length}`
+    : activeNav === 'history' ? t('historyCount', { count: historyEntries.length }) : undefined;
+
+  /** 顶栏只保留当前页最强相关的 1~2 个操作 */
+  const renderTopbarActions = () => {
+    if (activeNav === 'convert' && state === 'idle' && isElectron) {
+      return (
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          title={t('redactTitle')}
+          onClick={() => { setRedactInitialPath(undefined); setRedactOpen(true); }}
+        ><Shield /> {t('redactTitle')}</button>
+      );
+    }
+    if (activeNav === 'convert' && state === 'files-selected') {
+      return (
+        <>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => void handleAddMore()}>
+            <Plus /> {t('addMore')}
+          </button>
+          {isElectron && (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => void handleAddFolder()}>
+              <Folder /> {t('addFolder')}
+            </button>
+          )}
+        </>
+      );
+    }
+    if (activeNav === 'history' && historyEntries.length > 0) {
+      return (
+        <button type="button" className="btn btn-secondary btn-sm" onClick={handleClearHistoryWithConfirm}>
+          <Trash /> {t('historyClear')}
+        </button>
+      );
+    }
+    return null;
+  };
 
   return (
     <div className="app-shell">
+      <GlobalDropOverlay
+        busy={state === 'converting'}
+        onAppend={handleGlobalAppend}
+        onBusyDrop={handleBusyDrop}
+      />
       <Sidebar
         activeNav={activeNav}
         onNavChange={setActiveNav}
@@ -292,35 +408,19 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
         resolvedTheme={resolvedTheme}
         onToggleTheme={toggleTheme}
         onOpenHelp={() => setHelpOpen(true)}
+        collapsed={sidebarCollapsed}
+        onToggleCollapsed={toggleSidebar}
+        pendingCount={pendingCount}
+        appVersion={appVersion}
       />
 
       <div className="app-main">
         <header className="topbar">
-          <h2>{t(titleKey[activeNav])}</h2>
-          <div className="topbar-actions">
-            {isElectron && (
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                title={t('redactTitle')}
-                onClick={() => { setRedactInitialPath(undefined); setRedactOpen(true); }}
-              >
-                🛡️ {t('redactTitle')}
-              </button>
-            )}
-            <select
-              className="select select-sm"
-              style={{ width: 'auto' }}
-              aria-label={t('languageTitle')}
-              value={locale}
-              onChange={e => updateSettings({ locale: e.target.value as Locale })}
-            >
-              {LOCALES.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
-            </select>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={toggleTheme} title={t('themeToggle')}>
-              {resolvedTheme === 'dark' ? '🌙' : '☀️'}
-            </button>
+          <div className="topbar-title">
+            <h2>{t(titleKey[activeNav])}</h2>
+            {topbarSubtitle && <span className="topbar-subtitle">{topbarSubtitle}</span>}
           </div>
+          <div className="topbar-actions">{renderTopbarActions()}</div>
         </header>
 
         <main className="app-content">
@@ -330,13 +430,12 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
             <div className="container">
               <HistoryView
                 entries={historyEntries}
-                locale={locale}
+                locale={settings.locale}
                 onOpenFile={handleOpenFile}
                 onOpenFolder={handleOpenFolder}
                 onPreview={(filePath, fileName, comparePath) => setPreviewRequest({ filePath, fileName, comparePath })}
                 onRetransform={handleRetransform}
                 onRemove={handleRemoveHistory}
-                onClear={handleClearHistory}
               />
             </div>
           )}
@@ -372,15 +471,12 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
                   className="btn btn-secondary btn-sm"
                   title={t('redactTitle')}
                   onClick={() => { setRedactInitialPath(files[0].path); setRedactOpen(true); }}
-                >🛡️ {t('redactTitle')}</button>
+                ><Shield /> {t('redactTitle')}</button>
               )}
               <button type="button" className="btn btn-secondary btn-sm" onClick={handleReset}>
-                {CLEAR_ICON} {t('historyClear')}
+                <Trash /> {t('clearQueue')}
               </button>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => void handleAddMore()}>
-                {t('addMore')}
-              </button>
-              <button type="button" className="btn btn-primary btn-sm" onClick={handleConvert} disabled={files.length === 0}>
+              <button type="button" className="btn btn-primary btn-lg" onClick={handleConvert} disabled={files.length === 0}>
                 {files.length > 1 ? t('batchConvert', { count: files.length }) : t('startConvert')}
               </button>
             </div>
@@ -434,29 +530,7 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
         />
       )}
 
-      {helpOpen && (
-        <div className="modal-overlay" onMouseDown={e => { if (e.target === e.currentTarget) setHelpOpen(false); }}>
-          <div className="modal" role="dialog" aria-modal="true" aria-label={t('helpShortcut')} style={{ maxWidth: '520px' }}>
-            <div className="modal-title">{t('helpShortcut')}</div>
-            <div className="modal-body">
-              <div style={{ marginBottom: '12px' }}>
-                <strong>{t('formatSupport')}</strong>：{outputFormats.map(f => FORMAT_NAMES[f]).join('、')}
-              </div>
-              <div style={{ lineHeight: 1.9 }}>
-                <div><code>Ctrl / ⌘ + O</code> — {t('addMore')}</div>
-                <div><code>Ctrl / ⌘ + Enter</code> — {t('startConvert')}</div>
-                <div><code>Esc</code> — {t('previewClose')}</div>
-              </div>
-              <div style={{ marginTop: '12px', fontSize: '12px', color: 'var(--text-muted)' }}>
-                {t('appSubtitle')}
-              </div>
-            </div>
-            <div className="modal-actions">
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => setHelpOpen(false)}>{t('confirm')}</button>
-            </div>
-          </div>
-        </div>
-      )}
+      {helpOpen && <HelpModal outputFormats={outputFormats} onClose={closeHelp} />}
     </div>
   );
 };

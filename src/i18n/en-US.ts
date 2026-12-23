@@ -410,7 +410,30 @@ const enUS: TranslationSchema = {
   hookSelected: 'Script: {path}',
   hookStatusOn: 'Status: enabled',
   hookStatusOff: 'Status: disabled (default)',
-  hookArgs: 'Arguments: [outputPath, sourcePath, targetFormat]'
+  hookArgs: 'Arguments: [outputPath, sourcePath, targetFormat]',
+  clearQueue: 'Clear list',
+  historySearch: 'Search file name or path',
+  historyFilterAll: 'All',
+  historyNoMatch: 'No matching records',
+  historyCount: '{count} records',
+  globalDropHint: 'Release to add files to the conversion queue',
+  globalDropBusy: 'Conversion in progress, please add files later',
+  addFolder: 'Add folder',
+  sidebarCollapse: 'Collapse sidebar',
+  sidebarExpand: 'Expand sidebar',
+  shortcutTableTitle: 'Shortcuts',
+  shortcutSwitchNav: 'Switch navigation (1–5)',
+  shortcutSettings: 'Open settings',
+  shortcutToggleSidebar: 'Collapse / expand sidebar',
+  shortcutAddFiles: 'Add files',
+  shortcutStartConvert: 'Start conversion',
+  shortcutCloseModal: 'Close dialog',
+  timeJustNow: 'Just now',
+  timeMinutesAgo: '{n} min ago',
+  timeHoursAgo: '{n} hr ago',
+  timeDaysAgo: '{n} days ago',
+  settingsSaved: 'Saved',
+  customPath: 'Custom output path'
 };
 
 export default enUS;

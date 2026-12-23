@@ -442,6 +442,7 @@ ipcMain.handle('get-theme', async (): Promise<{ mode: AppSettings['themeMode']; 
 }));
 
 ipcMain.handle('get-locale', async (): Promise<Locale> => currentLocale);
+ipcMain.handle('get-app-version', async (): Promise<string> => app.getVersion());
 
 ipcMain.handle('get-presets', async (): Promise<ConversionPreset[]> => {
   return listPresets(app.getPath('userData'));
