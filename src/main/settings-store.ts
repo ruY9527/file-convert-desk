@@ -9,6 +9,7 @@ import {
   DEFAULT_AI_CONFIG,
   DEFAULT_SETTINGS,
   FileFormat,
+  HookConfig,
   ImageExportMode,
   Locale,
   OutputMode,
@@ -59,6 +60,14 @@ function normalizeHeaderFooter(raw: unknown): PdfHeaderFooterOptions {
     footerText: typeof source.footerText === 'string' ? source.footerText.slice(0, 300) : undefined,
     showPageNumbers: source.showPageNumbers === true,
     hideOnFirstPage: source.hideOnFirstPage === true
+  };
+}
+
+function normalizeHookConfig(raw: unknown): HookConfig {
+  const source = raw && typeof raw === 'object' ? raw as Partial<HookConfig> : {};
+  return {
+    enabled: source.enabled === true && typeof source.scriptPath === 'string' && source.scriptPath.trim().length > 0,
+    scriptPath: typeof source.scriptPath === 'string' ? source.scriptPath : ''
   };
 }
 
@@ -122,6 +131,8 @@ export function normalizeSettings(raw: unknown): AppSettings {
     openOutputDirAfterDone: source.openOutputDirAfterDone === true,
     aiConfig: normalizeAiConfig(source.aiConfig),
     watchFolders: normalizeWatchFolders(source.watchFolders),
+    homeQuickPanelCollapsed: source.homeQuickPanelCollapsed === true,
+    postProcessHook: normalizeHookConfig(source.postProcessHook),
     windowBounds: validBounds
   };
 }

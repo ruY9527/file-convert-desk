@@ -25,7 +25,11 @@ export function loadPdfJs(): Promise<typeof import('pdfjs-dist')> {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     return Promise.resolve(require('pdfjs-dist') as typeof import('pdfjs-dist'));
   } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code === 'ERR_REQUIRE_ESM') {
+    const code = (error as NodeJS.ErrnoException)?.code;
+    // Jest vm 沙箱的 Error 与外层 realm 不同，不能直接 instanceof Error
+    const message = String((error as { message?: unknown })?.message || '');
+    // Electron 28 内置 Node 18 抛 ERR_REQUIRE_ESM；Jest CJS 沙箱加载 pdf.mjs 抛 import.meta SyntaxError
+    if (code === 'ERR_REQUIRE_ESM' || message.includes('import.meta')) {
       return importEsm<typeof import('pdfjs-dist')>('pdfjs-dist');
     }
     return Promise.reject(error);

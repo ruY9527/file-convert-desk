@@ -1,5 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { AiTask, AppSettings, CompressionPreset, ConversionOptions, ConversionPreset, ConversionProgress, EncryptPdfOptions, FileFormat, FileInfo, FolderScanResult, HistoryEntry, ImagesToPdfOptions, Locale, PageSpec, PdfCompressResult, PdfMetadata, PdfSplitMode, PdfToImageOptions, PdfToImageResult, PdfWatermarkOptions, PreviewContent, SystemPaths, WatchFolderRule } from '../types';
+import { AiTask, AppSettings, CompressionPreset, ConversionOptions, ConversionPreset, ConversionProgress, ConversionResult, EncryptPdfOptions, FileFormat, FileInfo, FolderScanResult, HistoryEntry, ImagesToPdfOptions, Locale, PageSpec, PdfCompressResult, PdfMetadata, PdfSplitMode, PdfToImageOptions, PdfToImageResult, PdfWatermarkOptions, PreviewContent, SystemPaths, WatchFolderRule } from '../types';
+import { RedactMatch, RedactRuleConfig } from '../converter/redact-service';
+import { PdfAnnotation } from '../converter/pdf-annotate';
+import { SignatureItem } from './signature-store';
+import { LocalStats } from './local-stats';
 
 export interface PresetImportResult {
   imported: ConversionPreset[];
@@ -12,6 +16,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   selectFolder: (): Promise<string> => ipcRenderer.invoke('select-folder'),
   scanFolder: (folderPath: string): Promise<FolderScanResult> => ipcRenderer.invoke('scan-folder', folderPath),
   selectOutputDir: (): Promise<string> => ipcRenderer.invoke('select-output-dir'),
+  selectScriptPath: (): Promise<string | undefined> => ipcRenderer.invoke('select-script'),
   getDefaultOutputDir: (): Promise<string> => ipcRenderer.invoke('get-default-output-dir'),
   getSystemPaths: (): Promise<SystemPaths> => ipcRenderer.invoke('get-system-paths'),
   getCapabilities: (): Promise<{
@@ -46,6 +51,32 @@ contextBridge.exposeInMainWorld('electronAPI', {
   showItemInFolder: (filePath: string) => ipcRenderer.invoke('show-item-in-folder', filePath),
 
   readPreviewContent: (filePath: string): Promise<PreviewContent> => ipcRenderer.invoke('read-preview-content', filePath),
+  selectSavePath: (defaultName: string, extensions?: string[]): Promise<string | undefined> =>
+    ipcRenderer.invoke('select-save-path', defaultName, extensions),
+  redactScan: (filePath: string, rules: RedactRuleConfig): Promise<{ text: string; matches: RedactMatch[]; truncated: boolean }> =>
+    ipcRenderer.invoke('redact-scan', filePath, rules),
+  redactApply: (filePath: string, matches: RedactMatch[], outputPath?: string): Promise<string> =>
+    ipcRenderer.invoke('redact-apply', filePath, matches, outputPath),
+
+  editRead: (filePath: string): Promise<{ content: string; truncated: boolean }> =>
+    ipcRenderer.invoke('edit-read', filePath),
+  editSave: (filePath: string, content: string): Promise<void> =>
+    ipcRenderer.invoke('edit-save', filePath, content),
+  editExport: (
+    sourcePath: string, content: string, targetFormat: 'pdf' | 'docx' | 'html', outputPath: string
+  ): Promise<ConversionResult> => ipcRenderer.invoke('edit-export', sourcePath, content, targetFormat, outputPath),
+
+  pdfAnnotate: (inputPath: string, outputPath: string, annotations: PdfAnnotation[]): Promise<string> =>
+    ipcRenderer.invoke('pdf-annotate', inputPath, outputPath, annotations),
+  pdfPageCount: (inputPath: string): Promise<number> => ipcRenderer.invoke('pdf-page-count', inputPath),
+  signatureList: (): Promise<SignatureItem[]> => ipcRenderer.invoke('signature-list'),
+  signatureSave: (name: string, pngDataUrl: string): Promise<SignatureItem> =>
+    ipcRenderer.invoke('signature-save', name, pngDataUrl),
+  signatureImport: (sourcePath: string, name?: string): Promise<SignatureItem> =>
+    ipcRenderer.invoke('signature-import', sourcePath, name),
+  signatureRename: (id: string, name: string): Promise<SignatureItem[]> =>
+    ipcRenderer.invoke('signature-rename', id, name),
+  signatureDelete: (id: string): Promise<SignatureItem[]> => ipcRenderer.invoke('signature-delete', id),
 
   aiSetApiKey: (plainKey: string): Promise<{ saved: boolean; message: string }> =>
     ipcRenderer.invoke('ai-set-api-key', plainKey),
@@ -108,6 +139,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   importBackup: (): Promise<{ ok: boolean; error?: string; backedUpFiles: string[] } | undefined> =>
     ipcRenderer.invoke('import-backup'),
   getHistory: (): Promise<HistoryEntry[]> => ipcRenderer.invoke('get-history'),
+  getLocalStats: (): Promise<LocalStats> => ipcRenderer.invoke('get-local-stats'),
   addHistory: (entry: HistoryEntry): Promise<HistoryEntry[]> => ipcRenderer.invoke('add-history', entry),
   removeHistory: (id: string): Promise<HistoryEntry[]> => ipcRenderer.invoke('remove-history', id),
   clearHistory: (): Promise<HistoryEntry[]> => ipcRenderer.invoke('clear-history'),

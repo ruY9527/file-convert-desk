@@ -139,6 +139,12 @@ export interface DocxStyleOptions {
   firstLineIndentChars?: number;
 }
 
+/** 可选后处理脚本钩子（默认完全关闭，开启需显式风险确认） */
+export interface HookConfig {
+  enabled: boolean;
+  scriptPath: string;
+}
+
 /** 可选 AI 辅助排版配置（默认关闭，关闭时零网络请求） */
 export interface AiConfig {
   enabled: boolean;
@@ -199,6 +205,10 @@ export interface AppSettings {
   openOutputDirAfterDone: boolean;
   aiConfig: AiConfig;
   watchFolders: WatchFolderRule[];
+  /** 首页快捷工作台折叠偏好（v2.5 阶段 4） */
+  homeQuickPanelCollapsed?: boolean;
+  /** 可选后处理脚本钩子（默认关闭） */
+  postProcessHook?: HookConfig;
   windowBounds?: { x: number; y: number; width: number; height: number };
 }
 
@@ -234,7 +244,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   zipOutputs: false,
   openOutputDirAfterDone: false,
   aiConfig: DEFAULT_AI_CONFIG,
-  watchFolders: []
+  watchFolders: [],
+  homeQuickPanelCollapsed: false,
+  postProcessHook: { enabled: false, scriptPath: '' }
 };
 
 /** 系统真实路径，由主进程通过 app.getPath 获取 */

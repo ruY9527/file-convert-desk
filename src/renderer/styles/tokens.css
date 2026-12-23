@@ -39,6 +39,7 @@ html[data-theme='light'] {
   --diff-added-text: #389e0d;
   --diff-removed-text: #cf1322;
   --code-bg: #f6f8fa;
+  --pdf-page-bg: #ffffff;
 }
 
 html[data-theme='dark'] {
@@ -77,6 +78,7 @@ html[data-theme='dark'] {
   --diff-added-text: #95de64;
   --diff-removed-text: #ffa39e;
   --code-bg: #1a1a1a;
+  --pdf-page-bg: #ffffff;
 }
 
 /* 兼容旧变量名，供尚未迁移的组件平滑过渡 */

@@ -85,16 +85,23 @@ export class JobQueue {
   constructor(
     private readonly workerFactory: WorkerFactory,
     private readonly renderPdf: PdfRenderer,
-    options: { maxConcurrency?: number; defaultTimeoutMs?: number; onJobUpdate?: (job: ConversionJob) => void } = {}
+    options: {
+      maxConcurrency?: number;
+      defaultTimeoutMs?: number;
+      onJobUpdate?: (job: ConversionJob) => void;
+      onSuccess?: (job: ConversionJob, result: ConversionResult) => void;
+    } = {}
   ) {
     this.maxConcurrency = options.maxConcurrency ?? 2;
     this.defaultTimeoutMs = options.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.onJobUpdate = options.onJobUpdate;
+    this.onSuccess = options.onSuccess;
     this.ticker = setInterval(() => this.checkTimeouts(), TICK_MS);
     this.ticker.unref?.();
   }
 
   private onJobUpdate?: (job: ConversionJob) => void;
+  private onSuccess?: (job: ConversionJob, result: ConversionResult) => void;
 
   get concurrency(): number {
     return this.maxConcurrency;
@@ -321,6 +328,9 @@ export class JobQueue {
     job.candidatePath = result.candidatePath;
     job.finishedAt = Date.now();
     this.emit(job);
+    if (status === 'completed' && result.success) {
+      try { this.onSuccess?.(job, result); } catch { /* 后处理钩子绝不影响转换结果 */ }
+    }
     this.resolvers.get(job.id)?.(result);
     this.resolvers.delete(job.id);
   }

@@ -1,10 +1,15 @@
 import { AiTask, AppSettings, CompressionPreset, ConversionPreset, ConversionResult, EncryptPdfOptions, FileFormat, FileInfo, FolderScanResult, HistoryEntry, ImagesToPdfOptions, Locale, PageSpec, PdfCompressResult, PdfMetadata, PdfSplitMode, PdfToImageOptions, PdfToImageResult, PdfWatermarkOptions, PreviewContent, ConversionOptions, ConversionProgress, SystemPaths, WatchFolderRule } from '../types';
+import { RedactMatch, RedactRuleConfig } from '../converter/redact-service';
+import { PdfAnnotation } from '../converter/pdf-annotate';
+import { SignatureItem } from '../main/signature-store';
+import { LocalStats } from '../main/local-stats';
 
 interface ElectronAPI {
   selectFiles(): Promise<string[]>;
   selectFolder(): Promise<string>;
   scanFolder(folderPath: string): Promise<FolderScanResult>;
   selectOutputDir(): Promise<string>;
+  selectScriptPath(): Promise<string | undefined>;
   getDefaultOutputDir(): Promise<string>;
   getSystemPaths(): Promise<SystemPaths>;
   getCapabilities(): Promise<{
@@ -31,6 +36,19 @@ interface ElectronAPI {
   openFolder(folderPath: string): Promise<void>;
   showItemInFolder(filePath: string): Promise<void>;
   readPreviewContent(filePath: string): Promise<PreviewContent>;
+  selectSavePath(defaultName: string, extensions?: string[]): Promise<string | undefined>;
+  redactScan(filePath: string, rules: RedactRuleConfig): Promise<{ text: string; matches: RedactMatch[]; truncated: boolean }>;
+  redactApply(filePath: string, matches: RedactMatch[], outputPath?: string): Promise<string>;
+  editRead(filePath: string): Promise<{ content: string; truncated: boolean }>;
+  editSave(filePath: string, content: string): Promise<void>;
+  editExport(sourcePath: string, content: string, targetFormat: 'pdf' | 'docx' | 'html', outputPath: string): Promise<ConversionResult>;
+  pdfAnnotate(inputPath: string, outputPath: string, annotations: PdfAnnotation[]): Promise<string>;
+  pdfPageCount(inputPath: string): Promise<number>;
+  signatureList(): Promise<SignatureItem[]>;
+  signatureSave(name: string, pngDataUrl: string): Promise<SignatureItem>;
+  signatureImport(sourcePath: string, name?: string): Promise<SignatureItem>;
+  signatureRename(id: string, name: string): Promise<SignatureItem[]>;
+  signatureDelete(id: string): Promise<SignatureItem[]>;
   aiSetApiKey(plainKey: string): Promise<{ saved: boolean; message: string }>;
   aiGetStatus(): Promise<{ hasKey: boolean; encryptionAvailable: boolean }>;
   aiTestConnection(): Promise<{ ok: boolean; message: string }>;
@@ -63,6 +81,7 @@ interface ElectronAPI {
   exportBackup(): Promise<string | undefined>;
   importBackup(): Promise<{ ok: boolean; error?: string; backedUpFiles: string[] } | undefined>;
   getHistory(): Promise<HistoryEntry[]>;
+  getLocalStats(): Promise<LocalStats>;
   addHistory(entry: HistoryEntry): Promise<HistoryEntry[]>;
   removeHistory(id: string): Promise<HistoryEntry[]>;
   clearHistory(): Promise<HistoryEntry[]>;

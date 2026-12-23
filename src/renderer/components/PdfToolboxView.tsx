@@ -2,10 +2,11 @@ import React, { useState } from 'react';
 import { CompressionPreset, PdfMetadata, PdfSplitMode, PdfToImageOptions, PdfWatermarkOptions } from '../../types';
 import { useTranslation } from '../../i18n/I18nProvider';
 import PdfOrganizer from './PdfOrganizer';
+import PdfAnnotateView from './PdfAnnotateView';
 
-type SubTab = 'merge' | 'split' | 'watermark' | 'metadata' | 'outline' | 'images' | 'organize' | 'security' | 'pipeline' | 'images-to-pdf' | 'compress' | 'page-numbers' | 'nup';
+type SubTab = 'merge' | 'split' | 'watermark' | 'metadata' | 'outline' | 'images' | 'organize' | 'security' | 'pipeline' | 'images-to-pdf' | 'compress' | 'page-numbers' | 'nup' | 'annotate';
 
-type TabKey = 'pdfMergeTab' | 'pdfSplitTab' | 'pdfWatermarkTab' | 'pdfMetadataTab' | 'pdfOutlineTab' | 'pdfToImagesTab' | 'pdfOrganizerTab' | 'pdfSecurityTab' | 'pdfPipelineTab' | 'pdfImagesToPdfTab' | 'pdfCompressTab' | 'pdfPageNumbersTitle' | 'pdfNUpTitle';
+type TabKey = 'pdfMergeTab' | 'pdfSplitTab' | 'pdfWatermarkTab' | 'pdfMetadataTab' | 'pdfOutlineTab' | 'pdfToImagesTab' | 'pdfOrganizerTab' | 'pdfSecurityTab' | 'pdfPipelineTab' | 'pdfImagesToPdfTab' | 'pdfCompressTab' | 'pdfPageNumbersTitle' | 'pdfNUpTitle' | 'pdfAnnotateTitle';
 
 const MENU_GROUPS: { titleKey: 'toolboxGroupPage' | 'toolboxGroupTransform' | 'toolboxGroupSecurity'; items: { value: SubTab; key: TabKey }[] }[] = [
   {
@@ -29,6 +30,7 @@ const MENU_GROUPS: { titleKey: 'toolboxGroupPage' | 'toolboxGroupTransform' | 't
   {
     titleKey: 'toolboxGroupSecurity',
     items: [
+      { value: 'annotate', key: 'pdfAnnotateTitle' },
       { value: 'watermark', key: 'pdfWatermarkTab' },
       { value: 'page-numbers', key: 'pdfPageNumbersTitle' },
       { value: 'security', key: 'pdfSecurityTab' },
@@ -508,6 +510,8 @@ const PdfToolboxView: React.FC = () => {
       )}
 
       {subTab === 'organize' && <PdfOrganizer />}
+
+      {subTab === 'annotate' && <PdfAnnotateView />}
 
       {subTab === 'security' && (
         <div>

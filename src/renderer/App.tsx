@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import type { Locale } from '../types';
+import type { ConversionPreset, FileInfo, HistoryEntry, Locale } from '../types';
 import FileDropZone from './components/FileDropZone';
 import FileList from './components/FileList';
 import ConversionSettings from './components/ConversionSettings';
@@ -9,6 +9,10 @@ import BatchResultList from './components/BatchResultList';
 import PasswordModal from './components/PasswordModal';
 import AiDiffModal from './components/AiDiffModal';
 import PreviewModal from './components/PreviewModal';
+import RedactModal from './components/RedactModal';
+import HomeQuickPanel from './components/HomeQuickPanel';
+import HookSettingsPanel from './components/HookSettingsPanel';
+import { useToast } from './components/ToastProvider';
 import HistoryView from './components/HistoryView';
 import PdfToolboxView from './components/PdfToolboxView';
 import Sidebar, { NavKey } from './components/Sidebar';
@@ -27,6 +31,7 @@ type SettingsTab = 'general' | 'output' | 'presets-ai' | 'diagnostics';
 
 const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = ({ conversion }) => {
   const { locale, t } = useTranslation();
+  const { toast } = useToast();
   const {
     state, files, fileSettings, settings, systemPaths, updateSettings,
     progress, result, queue, batchResults, passwordRequest, aiDiffRequest,
@@ -44,6 +49,8 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>('light');
   const [previewRequest, setPreviewRequest] = useState<{ filePath: string; fileName: string; comparePath?: string } | null>(null);
+  const [redactOpen, setRedactOpen] = useState(false);
+  const [redactInitialPath, setRedactInitialPath] = useState<string | undefined>(undefined);
   const [helpOpen, setHelpOpen] = useState(false);
   const isElectron = !!window.electronAPI;
 
@@ -116,6 +123,24 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
     onImportPresets: handleImportPresets
   };
 
+  const handlePresetQuickPick = async (preset: ConversionPreset) => {
+    if (!window.electronAPI) return;
+    const paths = await window.electronAPI.selectFiles();
+    if (paths.length === 0) return;
+    const infos: FileInfo[] = [];
+    for (const filePath of paths) {
+      try { infos.push(await window.electronAPI.getFileInfo(filePath)); } catch { /* 跳过失效路径 */ }
+    }
+    if (infos.length === 0) return;
+    handleFilesSelected(infos);
+    handleApplyPreset(preset);
+  };
+
+  const handleHistoryOpen = (entry: HistoryEntry) => {
+    if (!entry.outputPath || !window.electronAPI) return;
+    window.electronAPI.openFile(entry.outputPath).catch(() => toast(t('errNotFound'), 'error'));
+  };
+
   const renderConvertPage = () => (
     <>
       {state === 'idle' && (
@@ -125,6 +150,15 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
             <div style={{ marginBottom: '8px' }}>{t('formatSupport')}：{outputFormats.map(f => FORMAT_NAMES[f]).join(' · ')}</div>
             <div>{t('shortcutHint')}</div>
           </div>
+          {isElectron && (
+            <HomeQuickPanel
+              collapsed={settings.homeQuickPanelCollapsed === true}
+              onToggleCollapsed={() => updateSettings({ homeQuickPanelCollapsed: settings.homeQuickPanelCollapsed !== true })}
+              onPresetPick={preset => void handlePresetQuickPick(preset)}
+              onHistoryOpen={handleHistoryOpen}
+              refreshKey={historyEntries.length}
+            />
+          )}
         </div>
       )}
 
@@ -264,6 +298,16 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
         <header className="topbar">
           <h2>{t(titleKey[activeNav])}</h2>
           <div className="topbar-actions">
+            {isElectron && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                title={t('redactTitle')}
+                onClick={() => { setRedactInitialPath(undefined); setRedactOpen(true); }}
+              >
+                🛡️ {t('redactTitle')}
+              </button>
+            )}
             <select
               className="select select-sm"
               style={{ width: 'auto' }}
@@ -303,6 +347,14 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
                   <WatchFolderPanel settings={settings} presets={presets} onSettingsChange={updateSettings} standalone />
                 )}
               </div>
+              {isElectron && (
+                <div className="card">
+                  <HookSettingsPanel
+                    config={settings.postProcessHook || { enabled: false, scriptPath: '' }}
+                    onChange={next => updateSettings({ postProcessHook: next })}
+                  />
+                </div>
+              )}
             </div>
           )}
           {activeNav === 'settings' && renderSettingsPage()}
@@ -314,6 +366,14 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
               {t('selectedFiles')}：{files.length}
             </div>
             <div className="action-bar-actions">
+              {isElectron && files.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  title={t('redactTitle')}
+                  onClick={() => { setRedactInitialPath(files[0].path); setRedactOpen(true); }}
+                >🛡️ {t('redactTitle')}</button>
+              )}
               <button type="button" className="btn btn-secondary btn-sm" onClick={handleReset}>
                 {CLEAR_ICON} {t('historyClear')}
               </button>
@@ -352,6 +412,25 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
           fileName={previewRequest.fileName}
           comparePath={previewRequest.comparePath}
           onClose={() => setPreviewRequest(null)}
+        />
+      )}
+
+      {redactOpen && (
+        <RedactModal
+          initialFilePath={redactInitialPath}
+          onClose={() => setRedactOpen(false)}
+          onUseAsInput={async outputPath => {
+            try {
+              const info = await window.electronAPI?.getFileInfo(outputPath);
+              if (info) {
+                handleFilesSelected([info]);
+                setActiveNav('convert');
+                setRedactOpen(false);
+              }
+            } catch {
+              // 保持弹窗打开，用户仍可直接打开副本所在目录
+            }
+          }}
         />
       )}
 

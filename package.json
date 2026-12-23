@@ -20,7 +20,7 @@
     "lint": "eslint \"src/**/*.{ts,tsx}\"",
     "lint:fix": "eslint \"src/**/*.{ts,tsx}\" --fix",
     "format:check": "prettier --check \"src/**/*.{ts,tsx}\"",
-    "test": "jest",
+    "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest",
     "test:e2e": "npm run build && ts-node -P tsconfig.e2e.json tests/e2e/electron.e2e.ts",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",

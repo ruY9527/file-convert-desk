@@ -2,7 +2,7 @@ import { app, BrowserWindow, ipcMain, dialog, shell, Menu, Tray, nativeImage, sa
 import * as path from 'path';
 import * as fs from 'fs';
 import { FileConverter, SUPPORTED_EXTENSIONS, detectFormat } from '../converter';
-import { AiTask, AppSettings, CompressionPreset, ConversionOptions, ConversionPreset, EncryptPdfOptions, FolderScanResult, HistoryEntry, ImagesToPdfOptions, Locale, PageSpec, PdfCompressResult, PdfMetadata, PdfSplitMode, PdfToImageOptions, PdfToImageResult, PdfWatermarkOptions, PreviewContent, SystemPaths, WatchFolderRule, createFileInfo } from '../types';
+import { AiTask, AppSettings, CompressionPreset, ConversionOptions, ConversionPreset, ConversionResult, EncryptPdfOptions, FolderScanResult, HistoryEntry, ImagesToPdfOptions, Locale, PageSpec, PdfCompressResult, PdfMetadata, PdfSplitMode, PdfToImageOptions, PdfToImageResult, PdfWatermarkOptions, PreviewContent, SystemPaths, WatchFolderRule, createFileInfo } from '../types';
 import { detectLocale, translate, TranslationKey } from '../i18n';
 import { renderHtmlToPdf } from './pdf-renderer';
 import { loadSettings, saveSettings } from './settings-store';
@@ -27,6 +27,13 @@ import { imagesToPdf } from '../converter/image-to-pdf';
 import { compressPdf } from '../converter/pdf-compressor';
 import { setMermaidRenderer } from '../converter/markdown-rich';
 import { renderMermaidSvg } from './mermaid-renderer';
+import { readTextWithEncoding } from '../converter/text-encoding';
+import { exportRedactedFile, MAX_SCAN_CHARS, RedactMatch, RedactRuleConfig, scanSensitiveText } from '../converter/redact-service';
+import { exportEditedContent, MAX_EDIT_BYTES } from './edit-service';
+import { annotatePdf, PdfAnnotation } from '../converter/pdf-annotate';
+import { deleteSignature, importSignature, listSignatures, renameSignature, saveSignature } from './signature-store';
+import { runPostProcessHook } from './hook-runner';
+import { LocalStats, readLocalStats } from './local-stats';
 
 // 注入隐藏 Chromium 的 Mermaid → SVG 渲染器（不经过 IPC 序列化）
 setMermaidRenderer(renderMermaidSvg);
@@ -60,6 +67,18 @@ const jobQueue = new JobQueue(createWorkerFactory(), renderHtmlToPdf, {
       progress: job.progress,
       message: job.message
     });
+  },
+  onSuccess: (job, result) => {
+    const userDataDir = app.getPath('userData');
+    const hook = loadSettings(userDataDir).postProcessHook;
+    if (!hook?.enabled || !result.outputPath) return;
+    void runPostProcessHook(
+      hook,
+      result.outputPath,
+      job.inputPath,
+      job.options.targetFormat,
+      message => logger.info(userDataDir, message)
+    );
   }
 });
 const miniWindow = new MiniWindow(jobQueue);
@@ -353,6 +372,18 @@ ipcMain.handle('scan-folder', async (_event, folderPath: string): Promise<Folder
   return scanFolder(folderPath);
 });
 
+ipcMain.handle('select-script', async (): Promise<string | undefined> => {
+  const options: OpenDialogOptions = {
+    title: t('hookSelectScript'),
+    properties: ['openFile'],
+    filters: [{ name: t('hookSelectScript'), extensions: ['sh', 'bat', 'cmd', 'ps1', 'py', 'js', 'exe', 'com'] }]
+  };
+  const result = mainWindow
+    ? await dialog.showOpenDialog(mainWindow, options)
+    : await dialog.showOpenDialog(options);
+  return result.filePaths[0];
+});
+
 ipcMain.handle('select-output-dir', async () => {
   const options: OpenDialogOptions = {
     title: t('dialogSelectOutputDir'),
@@ -493,8 +524,90 @@ ipcMain.handle('read-preview-content', async (_event, filePath: string): Promise
   return readPreviewContent(filePath);
 });
 
+/** 另存为文件选择框，供脱敏副本与轻量编辑另存使用 */
+ipcMain.handle('select-save-path', async (
+  _event, defaultName: string, extensions?: string[]
+): Promise<string | undefined> => {
+  const options: SaveDialogOptions = {
+    title: t('dialogSelectSavePath'),
+    defaultPath: defaultName,
+    filters: extensions && extensions.length > 0 ? [{ name: t('dialogSelectFiles'), extensions }] : undefined
+  };
+  const result = mainWindow
+    ? await dialog.showSaveDialog(mainWindow, options)
+    : await dialog.showSaveDialog(options);
+  return result.canceled ? undefined : result.filePath;
+});
+
+/* ========== v2.5 阶段 1：离线隐私脱敏 ========== */
+
+ipcMain.handle('redact-scan', async (
+  _event, filePath: string, rules: RedactRuleConfig
+): Promise<{ text: string; matches: RedactMatch[]; truncated: boolean }> => {
+  const stat = fs.statSync(filePath);
+  if (stat.size > 5 * 1024 * 1024) {
+    throw new Error('文件超过 5 MB 上限，暂不支持文本脱敏扫描');
+  }
+  const text = readTextWithEncoding(filePath);
+  const truncated = text.length > MAX_SCAN_CHARS;
+  return { text: truncated ? text.slice(0, MAX_SCAN_CHARS) : text, matches: scanSensitiveText(text, rules), truncated };
+});
+
+ipcMain.handle('redact-apply', async (
+  _event, filePath: string, matches: RedactMatch[], outputPath?: string
+): Promise<string> => exportRedactedFile(filePath, matches, readTextWithEncoding, outputPath));
+
+/* ========== v2.5 阶段 2：Markdown / 文本轻量编辑与重导出 ========== */
+
+ipcMain.handle('edit-read', async (
+  _event, filePath: string
+): Promise<{ content: string; truncated: boolean }> => {
+  const stat = fs.statSync(filePath);
+  if (stat.size > MAX_EDIT_BYTES) throw new Error('文件超过 10 MB 上限，暂不支持在线编辑');
+  const content = readTextWithEncoding(filePath);
+  return { content, truncated: false };
+});
+
+ipcMain.handle('edit-save', async (_event, filePath: string, content: string): Promise<void> => {
+  if (Buffer.byteLength(content, 'utf-8') > MAX_EDIT_BYTES) throw new Error('内容超过 10 MB 上限，无法保存');
+  fs.writeFileSync(filePath, content, 'utf-8');
+});
+
+ipcMain.handle('edit-export', async (
+  _event, sourcePath: string, content: string, targetFormat: 'pdf' | 'docx' | 'html', outputPath: string
+): Promise<ConversionResult> => exportEditedContent(
+  { sourcePath, content, targetFormat, outputPath },
+  (inputPath, options) => converter.convert(inputPath, options)
+));
+
+/* ========== v2.5 阶段 3：PDF 签名、印章、真实打码与文字标注 ========== */
+
+ipcMain.handle('pdf-annotate', async (
+  _event, inputPath: string, outputPath: string, annotations: PdfAnnotation[]
+): Promise<string> => annotatePdf(inputPath, outputPath, annotations));
+
+ipcMain.handle('pdf-page-count', async (_event, inputPath: string): Promise<number> => {
+  const { PDFDocument } = await import('pdf-lib');
+  return (await PDFDocument.load(fs.readFileSync(inputPath))).getPageCount();
+});
+
+ipcMain.handle('signature-list', async () => listSignatures(app.getPath('userData')));
+ipcMain.handle('signature-save', async (_event, name: string, pngDataUrl: string) =>
+  saveSignature(app.getPath('userData'), name, pngDataUrl));
+ipcMain.handle('signature-import', async (_event, sourcePath: string, name?: string) =>
+  importSignature(app.getPath('userData'), sourcePath, name));
+ipcMain.handle('signature-rename', async (_event, id: string, name: string) =>
+  renameSignature(app.getPath('userData'), id, name));
+ipcMain.handle('signature-delete', async (_event, id: string) =>
+  deleteSignature(app.getPath('userData'), id));
+
 ipcMain.handle('get-history', async (): Promise<HistoryEntry[]> => {
   return loadHistory(app.getPath('userData'));
+});
+
+/** 首页快捷工作台：纯本地统计（零网络请求、零遥测） */
+ipcMain.handle('get-local-stats', async (): Promise<LocalStats> => {
+  return readLocalStats(app.getPath('userData'));
 });
 
 ipcMain.handle('add-history', async (_event, entry: HistoryEntry): Promise<HistoryEntry[]> => {
