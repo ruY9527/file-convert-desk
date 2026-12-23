@@ -1,6 +1,8 @@
 # Dependencies
 node_modules/
 package-lock.json
+# website/ 子工程需提交 lock 文件供 GitHub Actions npm ci 使用
+!website/package-lock.json
 
 # Build output
 dist/
