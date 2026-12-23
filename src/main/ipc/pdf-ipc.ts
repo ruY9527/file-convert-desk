@@ -1,0 +1,148 @@
+/**
+ * PDF 工具领域 IPC：合并/拆分/书签/水印/元数据/整理/转图/图转PDF/压缩/加密/页码/N-up/标注/签名/流水线。
+ */
+import { app, ipcMain } from 'electron';
+import * as fs from 'fs';
+import { renderPdfThumbnails } from '../preview-service';
+import { CompressionPreset, EncryptPdfOptions, ImagesToPdfOptions, PageSpec, PdfCompressResult, PdfMetadata, PdfSplitMode, PdfToImageOptions, PdfToImageResult, PdfWatermarkOptions } from '../../types';
+import {
+  addPageNumbersToPdf, addWatermark, decryptPdf, detectBlankPages, encryptPdf, getPdfMetadata,
+  mergePdfs, nUpPdf, organizePdf, splitPdf, splitPdfByOutline, stripPdfMetadata, updatePdfMetadata
+} from '../../converter/pdf-tools';
+import { renderWatermarkPng } from '../watermark-renderer';
+import { exportPdfToImages } from '../../converter/pdf-image-exporter';
+import { imagesToPdf } from '../../converter/image-to-pdf';
+import { compressPdf } from '../../converter/pdf-compressor';
+import { annotatePdf, PdfAnnotation } from '../../converter/pdf-annotate';
+import { deleteSignature, importSignature, listSignatures, renameSignature, saveSignature } from '../signature-store';
+import { mergeOutputsToSinglePdf, packOutputsToZip } from '../post-process';
+import { runPdfPipeline, PdfPipelineOptions } from '../pdf-pipeline';
+import { IpcContext } from './context';
+import { assertEnum, assertNonEmptyString } from './validate';
+
+export function registerPdfIpc(_ctx: IpcContext): void {
+  /* ========== v2.5 阶段 3：PDF 签名、印章、真实打码与文字标注 ========== */
+
+  ipcMain.handle('pdf-annotate', async (
+    _event, inputPath: string, outputPath: string, annotations: PdfAnnotation[]
+  ): Promise<string> => annotatePdf(inputPath, outputPath, annotations));
+
+  ipcMain.handle('pdf-page-count', async (_event, inputPath: string): Promise<number> => {
+    const { PDFDocument } = await import('pdf-lib');
+    return (await PDFDocument.load(fs.readFileSync(inputPath))).getPageCount();
+  });
+
+  ipcMain.handle('signature-list', async () => listSignatures(app.getPath('userData')));
+  ipcMain.handle('signature-save', async (_event, name: string, pngDataUrl: string) =>
+    saveSignature(app.getPath('userData'), name, pngDataUrl));
+  ipcMain.handle('signature-import', async (_event, sourcePath: string, name?: string) =>
+    importSignature(app.getPath('userData'), sourcePath, name));
+  ipcMain.handle('signature-rename', async (_event, id: string, name: string) =>
+    renameSignature(app.getPath('userData'), id, name));
+  ipcMain.handle('signature-delete', async (_event, id: string) =>
+    deleteSignature(app.getPath('userData'), id));
+
+  /* ========== v1.2 前置补齐 / v2.1 阶段 3：PDF 工具箱 ========== */
+
+  ipcMain.handle('pdf-merge', async (_event, inputPaths: string[], outputPath: string): Promise<string> => {
+    return mergePdfs(inputPaths, outputPath);
+  });
+
+  ipcMain.handle('pdf-split', async (
+    _event, inputPath: string, rangeInput: string, outputDir: string, mode: PdfSplitMode
+  ): Promise<string[]> => {
+    return splitPdf(inputPath, rangeInput, outputDir, mode);
+  });
+
+  ipcMain.handle('pdf-watermark', async (
+    _event, inputPath: string, outputPath: string, options: PdfWatermarkOptions
+  ): Promise<string> => {
+    return addWatermark(inputPath, outputPath, options, renderWatermarkPng);
+  });
+
+  ipcMain.handle('pdf-get-metadata', async (_event, inputPath: string): Promise<PdfMetadata> =>
+    getPdfMetadata(inputPath));
+
+  ipcMain.handle('pdf-update-metadata', async (
+    _event, inputPath: string, outputPath: string, metadata: PdfMetadata
+  ): Promise<string> => updatePdfMetadata(inputPath, outputPath, metadata));
+
+  ipcMain.handle('pdf-strip-metadata', async (
+    _event, inputPath: string, outputPath: string
+  ): Promise<string> => stripPdfMetadata(inputPath, outputPath));
+
+  ipcMain.handle('pdf-split-outline', async (
+    _event, inputPath: string, outputDir: string
+  ): Promise<string[]> => splitPdfByOutline(inputPath, outputDir));
+
+  ipcMain.handle('pdf-to-images', async (
+    _event, options: PdfToImageOptions
+  ): Promise<PdfToImageResult> => exportPdfToImages(options));
+
+  ipcMain.handle('pdf-organize', async (
+    _event, inputPath: string, outputPath: string, pages: PageSpec[]
+  ): Promise<string> => organizePdf(inputPath, outputPath, pages));
+
+  ipcMain.handle('pdf-encrypt', async (
+    _event, inputPath: string, outputPath: string, userPassword: string, options?: EncryptPdfOptions
+  ): Promise<string> => encryptPdf(inputPath, outputPath, userPassword, options));
+
+  /** 解密失败时返回结构化错误码，严禁记录或返回密码本身 */
+  ipcMain.handle('pdf-decrypt', async (
+    _event, inputPath: string, outputPath: string, password: string
+  ): Promise<{ success: boolean; outputPath?: string; code?: string; error?: string }> => {
+    assertNonEmptyString(inputPath, '输入文件路径');
+    assertNonEmptyString(outputPath, '输出文件路径');
+    try {
+      return { success: true, outputPath: await decryptPdf(inputPath, outputPath, password) };
+    } catch (error) {
+      const code = error && typeof error === 'object' && 'code' in error
+        ? String((error as { code: unknown }).code)
+        : undefined;
+      return {
+        success: false,
+        code: code === 'PASSWORD_INCORRECT' || code === 'PASSWORD_REQUIRED' ? code : undefined,
+        error: code ? (error instanceof Error ? error.message : '密码错误') : '文件打不开，可能不是有效的 PDF'
+      };
+    }
+  });
+
+  ipcMain.handle('pdf-thumbnails', async (
+    _event, filePath: string, pageIndices: number[], scale?: number
+  ) => renderPdfThumbnails(filePath, pageIndices, scale));
+
+  ipcMain.handle('postprocess-merge-pdfs', async (_event, outputPaths: string[]): Promise<string> =>
+    mergeOutputsToSinglePdf(outputPaths));
+
+  ipcMain.handle('postprocess-zip', async (_event, outputPaths: string[], zipPath: string): Promise<string> =>
+    packOutputsToZip(outputPaths, zipPath));
+
+  /** 工具箱串联流水线：合并 → 水印 → 加密，自动清理临时文件 */
+  ipcMain.handle('pdf-pipeline', async (_event, options: PdfPipelineOptions) =>
+    runPdfPipeline(options));
+
+  /* ========== v2.3 阶段 1：图片转 PDF 与 PDF 压缩瘦身 ========== */
+
+  ipcMain.handle('images-to-pdf', async (_event, options: ImagesToPdfOptions): Promise<string> =>
+    imagesToPdf(options));
+
+  ipcMain.handle('pdf-compress', async (
+    _event, inputPath: string, outputPath: string, preset: CompressionPreset
+  ): Promise<PdfCompressResult> => compressPdf({
+    inputPath, outputPath,
+    preset: assertEnum(preset, ['light', 'balanced', 'extreme'] as const, '压缩预设')
+  }));
+
+  /* ========== v2.3 阶段 3：PDF 进阶小工具 ========== */
+
+  ipcMain.handle('pdf-detect-blank', async (_event, inputPath: string): Promise<number[]> =>
+    detectBlankPages(inputPath));
+
+  ipcMain.handle('pdf-add-page-numbers', async (
+    _event, inputPath: string, outputPath: string, pageOptions?: Parameters<typeof addPageNumbersToPdf>[2]
+  ): Promise<string> => addPageNumbersToPdf(inputPath, outputPath, pageOptions));
+
+  ipcMain.handle('pdf-nup', async (
+    _event, inputPath: string, outputPath: string, perSheet: 2 | 4
+  ): Promise<string> => nUpPdf(inputPath, outputPath, assertEnum(perSheet, [2, 4] as const, '每页拼版数')));
+}

@@ -67,6 +67,13 @@ export function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+/** 精确到 0.01 MB 的体积格式化（PDF 工具箱、体检报告、首页共用） */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 export function isUnsupportedDoc(filename: string): boolean {
   return /\.doc$/i.test(filename);
 }

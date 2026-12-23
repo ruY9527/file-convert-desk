@@ -34,7 +34,7 @@ describe('v2.6 阶段 1：减法清理与真实 Bug 修复', () => {
     expect(pkg.version).toMatch(/^\d+\.\d+\.\d+$/);
     expect(Number(pkg.version.split('.')[1])).toBeGreaterThanOrEqual(6);
     expect(read('vite.config.ts')).toContain('__APP_VERSION__');
-    expect(read('src/main/index.ts')).toContain("ipcMain.handle('get-app-version'");
+    expect(read('src/main/ipc/system-ipc.ts')).toContain("ipcMain.handle('get-app-version'");
     expect(read('src/main/preload.ts')).toContain('getAppVersion');
     expect(read('src/renderer/electron.d.ts')).toContain('getAppVersion()');
     expect(read('src/renderer/components/Sidebar.tsx')).not.toContain('v2.4.0');

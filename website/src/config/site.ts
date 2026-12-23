@@ -42,6 +42,7 @@ export const FORMATS: FormatInfo[] = [
   { id: 'png', label: 'PNG', ext: '.png', tone: 'sky' },
   { id: 'jpg', label: 'JPG', ext: '.jpg', tone: 'sky' },
   { id: 'webp', label: 'WebP', ext: '.webp', tone: 'sky' },
+  { id: 'eml', label: 'EML', ext: '.eml', tone: 'neutral' },
 ];
 
 export interface SourceCapability {
@@ -156,6 +157,14 @@ export const SOURCE_CAPABILITIES: SourceCapability[] = [
       en: 'WebP is automatically transcoded to JPEG before PDF embedding — no manual pre-processing.',
     },
   },
+  {
+    id: 'eml',
+    targets: ['pdf', 'docx', 'md', 'html', 'txt', 'csv', 'xlsx', 'epub'],
+    note: {
+      zh: '离线解析邮件头、清洗正文与附件清单，正文复用既有转换链路，附件可按需安全导出。',
+      en: 'Offline parsing of headers, cleaned body and attachment list; body reuses the conversion pipeline, attachments can be exported safely on demand.',
+    },
+  },
 ];
 
 export interface MatrixFilter {
@@ -173,13 +182,14 @@ export const MATRIX_FILTERS: MatrixFilter[] = [
   { id: 'pptx', label: { zh: 'PPTX', en: 'PPTX' }, sources: ['pptx'] },
   { id: 'epub', label: { zh: 'EPUB', en: 'EPUB' }, sources: ['epub'] },
   { id: 'image', label: { zh: '图片', en: 'Images' }, sources: ['png', 'jpg', 'webp'] },
+  { id: 'eml', label: { zh: '邮件', en: 'Email' }, sources: ['eml'] },
 ];
 
 const zh = {
   meta: {
     title: '文件转换助手 — 文档格式互转，本就该如此简单',
     description:
-      '100% 离线运行、零外部依赖、13+ 主流格式互转、专业 PDF 工具箱。你的文件永远只留在自己的电脑上。',
+      '100% 离线运行、零外部依赖、14+ 主流格式互转、专业 PDF 工具箱。你的文件永远只留在自己的电脑上。',
   },
   nav: {
     brand: '文件转换助手',
@@ -196,7 +206,7 @@ const zh = {
     menu: '打开导航菜单',
   },
   hero: {
-    badge: 'v2.5 · 完全离线 · MIT 开源',
+    badge: 'v2.9 · 完全离线 · MIT 开源',
     titleLead: '文档格式互转，',
     titleAccent: '本就该如此简单',
     subtitle:
@@ -215,7 +225,7 @@ const zh = {
     items: [
       { value: '100%', label: '离线运行' },
       { value: '0', label: '外部依赖' },
-      { value: '13+', label: '主流格式' },
+      { value: '14+', label: '主流格式' },
       { value: '独立进程', label: '批量不卡顿' },
       { value: 'MIT', label: '开源免费' },
     ],
@@ -227,7 +237,7 @@ const zh = {
     cards: {
       matrix: {
         tag: '全格式互转',
-        title: '一个窗口，打通 13+ 主流格式',
+        title: '一个窗口，打通 14+ 主流格式',
         desc: '基于动态能力表的转换引擎，自动过滤目标格式、逐文件配置、批量队列处理，PDF / DOCX / Markdown / 表格 / PPT / EPUB / 图片自由流转。',
         hint: 'PDF → DOCX → MD → EPUB 一键串联',
       },
@@ -406,7 +416,7 @@ const en: Copy = {
   meta: {
     title: 'File Convert Desk — Document conversion, made effortless',
     description:
-      '100% offline, zero external dependencies, 13+ formats, full PDF toolbox. Your files never leave your computer.',
+      '100% offline, zero external dependencies, 14+ formats, full PDF toolbox. Your files never leave your computer.',
   },
   nav: {
     brand: 'File Convert Desk',
@@ -423,7 +433,7 @@ const en: Copy = {
     menu: 'Toggle navigation menu',
   },
   hero: {
-    badge: 'v2.5 · Fully Offline · MIT Open Source',
+    badge: 'v2.9 · Fully Offline · MIT Open Source',
     titleLead: 'Document conversion, ',
     titleAccent: 'effortlessly simple',
     subtitle:
@@ -442,7 +452,7 @@ const en: Copy = {
     items: [
       { value: '100%', label: 'Offline' },
       { value: '0', label: 'Dependencies' },
-      { value: '13+', label: 'Formats' },
+      { value: '14+', label: 'Formats' },
       { value: 'Isolated', label: 'Smooth batches' },
       { value: 'MIT', label: 'Free & Open' },
     ],
@@ -454,7 +464,7 @@ const en: Copy = {
     cards: {
       matrix: {
         tag: 'Universal Conversion',
-        title: '13+ formats, one clean window',
+        title: '14+ formats, one clean window',
         desc: 'A capability-driven engine that filters valid targets automatically, with per-file settings, batch queues and free-flow between PDF, DOCX, Markdown, sheets, PPT, EPUB and images.',
         hint: 'PDF → DOCX → MD → EPUB in one flow',
       },

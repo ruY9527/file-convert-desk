@@ -1,6 +1,19 @@
 # 文件转换助手
 
-一款跨平台桌面应用，支持 PDF、DOCX、Markdown、HTML、TXT、Excel（.xlsx/.csv）、PPT（.pptx）、EPUB 等常见文档格式之间的相互转换。核心转换 100% 离线运行、无外部系统依赖；可选 AI 辅助排版默认关闭，关闭时零网络请求。旧版二进制 `.doc` 暂不支持，请先另存为 `.docx`。
+一款跨平台桌面应用，支持 PDF、DOCX、Markdown、HTML、TXT、RTF、Excel（.xlsx/.csv）、PPT（.pptx）、EPUB、EML 邮件与 PNG/JPG/WebP 图片等 14 种常见格式之间的相互转换，并内置 PDF 工具箱、文档工具集（字数统计 / 长文拆合 / Diff / 离线 OCR）与自动化工作流。核心转换 100% 离线运行、无外部系统依赖；可选 AI 辅助排版与主动 URL 归档均为显式用户触发，默认关闭、零网络请求。旧版二进制 `.doc` 暂不支持，请先另存为 `.docx`。
+
+## 支持格式矩阵
+
+| 源格式 | 可导出目标 |
+|--------|-----------|
+| PDF | DOCX / MD / HTML / TXT / CSV / XLSX / EPUB / PNG / JPG / WebP |
+| DOCX / MD / HTML / TXT / RTF | PDF / DOCX / MD / HTML / TXT / CSV / XLSX / EPUB |
+| EML 邮件 | PDF / DOCX / MD / HTML / TXT / CSV / XLSX / EPUB |
+| XLSX / CSV | PDF / DOCX / MD / HTML / TXT / CSV / XLSX |
+| PPTX / EPUB | PDF / DOCX / MD / HTML / TXT |
+| PNG / JPG / WebP | PDF（多图批量合成，支持排序与页面尺寸） |
+
+> 具体能力以应用内「转换设置 → 能力表」为准；源格式自动过滤自身并标注推荐目标格式。
 
 ## 功能特性
 
@@ -28,9 +41,13 @@
 - **深色模式**：跟随系统 / 浅色 / 深色三态切换，语义化设计令牌收敛，防启动白屏闪烁；UI 主题与 PDF 打印主题解耦（默认导出仍为白底可打印样式）
 - **进程隔离与统一队列**：`utilityProcess.fork()` 后台 Worker 池接管手动批量、热文件夹与悬浮窗任务，可配置并发 1/2/4、单任务超时与心跳续期、取消任务、Worker 异常退出自动重启
 - **命令行与系统集成**：零重型框架的 `fcd` CLI（`convert` / `batch` / `presets list`、`--json`、退出码 0/1/2）；可选迷你悬浮窗全局快捷键与 Windows 用户级右键菜单（均默认关闭，无需管理员权限）；完整无障碍支持（键盘触发、`aria-live`、模态框焦点陷阱与恢复）
-- **快捷键**：`Ctrl/Cmd + O` 添加文件，`Ctrl/Cmd + Enter` 开始转换，`Esc` 关闭弹窗
-- **完全离线**：核心转换引擎内嵌，无需网络连接
-- **跨平台**：支持 macOS 和 Windows
+- **人因布局与视觉精修（v2.6）**：52px 精简顶栏、统一线性矢量图标与控件高度阶梯、窗口级全局拖拽、侧边栏折叠与队列角标、`Ctrl/Cmd + 1~6` 导航快捷键、历史搜索筛选与相对时间、设置页左右对齐行
+- **文档工具集（v2.7）**：跨格式字数统计（中英混排、预计阅读时长、CSV/MD 导出）、长文按标题/字数/段落安全拆合（不破坏代码块）、文档 Diff（行级 + 词级、忽略空白/空行/大小写、并排/统一视图与 HTML/PDF 报告）、离线 OCR（Tesseract.js WASM、语言包本地导入、低置信度行高亮与「下一处待校对」跳转）；统一收口至侧边栏「文档工具」入口与「查看更新日志」
+- **压缩包与归档（v2.8）**：`.zip` 直拖直转（防 Zip Slip 与解压炸弹、可选重新打包）、`.eml` 邮件离线解析与附件安全导出、网页 URL 离线保存（仅主动提交公开 http/https、阻断内网与登录墙）、PDF 双栏阅读顺序与启发式表格重建、定时归档任务（应用运行期间轮询、退出不留后台进程）；历史支持星标/标签/备注与 CSV/JSON 导出
+- **Pre-3.0 稳定化（v2.9）**：主进程 IPC 按领域拆分、PDF 工具箱与重型面板按需懒加载、Vite 依赖拆包、Electron 安全基线加固（CSP / 导航与外链协议校验 / 沙箱 / 敏感信息防泄漏复核）、`build.files` 瘦身；纯结构重构，零新增业务功能与零行为变更
+- **快捷键**：`Ctrl/Cmd + 1~6` 切换导航，`Ctrl/Cmd + ,` 打开设置，`Ctrl/Cmd + B` 折叠侧边栏，`Ctrl/Cmd + O` 添加文件，`Ctrl/Cmd + Enter` 开始转换，`Esc` 关闭弹窗
+- **完全离线**：核心转换引擎内嵌，无需网络连接；OCR 语言包与 URL 归档均为显式用户触发且不绕过登录/验证码
+- **跨平台**：支持 macOS、Windows 与 Linux（AppImage / deb）
 
 ## 安装
 
@@ -164,7 +181,9 @@ file-convert-desk/
 | highlight.js | ^11.10.0 | ~1.5 MB | 代码语法高亮（v2.3 新增，仅注册常用语言子集） |
 | mermaid | ^11.4.1 | ~83 MB | 流程图渲染（v2.3 新增，仅主进程隐藏 Chromium 按需加载本地 `mermaid.min.js`，不进前端产物） |
 
-前端产物（Vite 构建）：5 个 chunk，JS 合计约 1.71 MB（gzip 约 542 KB），CSS 约 6.55 KB（gzip 约 1.79 KB）。v2.0~v2.3 新增的 `xlsx`、`jszip`、`fast-xml-parser`、`pdf-lib`、`pdf-lib-with-encrypt`、`katex`、`highlight.js`、`mermaid` 均为纯 JS 离线依赖，其中 `xlsx`、`pdf-lib-with-encrypt`、`katex`、`highlight.js`、`mermaid` 均仅在对应操作时按需加载，不进入首屏；CLI 基于 Node 内置 `util.parseArgs`，零额外框架；未引入 `tesseract.js`、`sqlite`、`electron-updater` 等范围外依赖。
+前端产物（Vite 构建，v2.9 拆包与懒加载优化后）：入口首屏 JS 约 196 KB（gzip 约 67 KB，优化前为 538 KB），`react-vendor` 约 142 KB、`markdown-vendor` 约 106 KB、`pdf-vendor` 约 365 KB 按依赖域拆分；`PdfToolboxView`、`DocToolsView`、`HistoryView`、`PreviewModal` 及 PDF 工具箱各子面板均按需懒加载；CSS 约 35 KB（gzip 约 6.6 KB）。`xlsx`、`jszip`、`fast-xml-parser`、`pdf-lib`、`pdf-lib-with-encrypt`、`katex`、`highlight.js`、`mermaid`、`mailparser`、`tesseract.js` 均为纯 JS 离线依赖，仅在对应操作时按需加载，不进入首屏；CLI 基于 Node 内置 `util.parseArgs`，零额外框架。
+
+`electron-builder` 的 `build.files` 已收紧：仅打包 `dist/**/*` 与 `package.json`，排除 `*.map`、`*.d.ts`、`tests/`、`plan/`、`website/`、`coverage/`、`.github/`、`scripts/` 与 `*.test.js`。
 
 CI/CD：`.github/workflows/ci.yml` 在 Windows/macOS 矩阵执行 `typecheck`/`build`/`test`；推送 `v*` Tag 时 `release.yml` 自动打包并生成 `SHA256SUMS.txt`，上传为 Draft Release 待人工确认发布。
 

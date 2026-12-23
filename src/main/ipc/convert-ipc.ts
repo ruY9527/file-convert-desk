@@ -1,0 +1,287 @@
+/**
+ * 转换领域 IPC：转换队列、预览、脱敏、轻量编辑、文档工具、OCR、ZIP/EML/URL 导入。
+ */
+import { app, dialog, ipcMain, OpenDialogOptions, SaveDialogOptions } from 'electron';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { detectFormat } from '../../converter';
+import { createFileInfo } from '../../types';
+import { parseEmlFile, exportEmlAttachments, safeAttachmentName } from '../../converter/eml-converter';
+import { fetchWebPage } from '../url-fetcher';
+import { readPreviewContent } from '../preview-service';
+import {
+  inspectZip, createZipTempDir, cleanupZipTempDir, ZipInspection
+} from '../archive-service';
+import { readTextWithEncoding } from '../../converter/text-encoding';
+import { exportRedactedFile, MAX_SCAN_CHARS, RedactMatch, RedactRuleConfig, scanSensitiveText } from '../../converter/redact-service';
+import { exportEditedContent, MAX_EDIT_BYTES } from '../edit-service';
+import { analyzeDocuments, exportStatsCsv, exportStatsMarkdown } from '../../converter/doc-stats';
+import { splitDocumentFile, mergeDocumentFiles, findAvailableOutputPath, DocSplitMode, MergeOptions } from '../../converter/doc-split-merge';
+import { extractDocText } from '../../converter/doc-text';
+import { diffDocuments, renderDiffReportHtml, DocDiffResult, DiffOptions } from '../../converter/doc-diff';
+import {
+  DEFAULT_OCR_THRESHOLD, DEFAULT_OCR_LANGUAGE, deleteOcrLanguage, importOcrLanguage,
+  listOcrLanguages, OcrResult, OcrRunOptions, runOcr
+} from '../../converter/ocr-service';
+import { renderHtmlToPdf } from '../pdf-renderer';
+import { loadSettings } from '../settings-store';
+import { ConversionOptions, ConversionResult, FileFormat, PreviewContent } from '../../types';
+import { IpcContext } from './context';
+import { assertEnum, assertNonEmptyString, assertObject } from './validate';
+
+/** v2.8：当前活动 .zip 临时解压目录集合，退出前统一清理 */
+const zipTempDirs = new Set<string>();
+export function cleanupAllZipTempDirs(): void {
+  for (const dir of Array.from(zipTempDirs)) cleanupZipTempDir(dir);
+  zipTempDirs.clear();
+}
+
+const getOcrCacheDir = () => path.join(app.getPath('userData'), 'ocr-languages');
+
+export function registerConvertIpc(ctx: IpcContext): void {
+  /* ========== 转换与队列 ========== */
+
+  ipcMain.handle('convert-file', async (_event, inputPath: string, options: ConversionOptions) => {
+    assertNonEmptyString(inputPath, '输入文件路径');
+    assertObject(options, '转换选项');
+    const { jobId, done } = ctx.jobQueue.submit({ source: 'manual', inputPath, options });
+    const result = await done;
+    return { ...result, jobId };
+  });
+
+  ipcMain.handle('job-cancel', async (_event, jobId: string): Promise<boolean> => ctx.jobQueue.cancelJob(jobId));
+  ipcMain.handle('job-status', async (_event, jobId: string) => ctx.jobQueue.getJob(jobId));
+  ipcMain.handle('job-list', async () => ctx.jobQueue.listJobs());
+
+  ipcMain.handle('get-file-info', async (_event, filePath: string) => {
+    try {
+      const stats = fs.statSync(filePath);
+      const format = detectFormat(filePath);
+      return createFileInfo(filePath, path.basename(filePath), format, stats.size);
+    } catch (error) {
+      throw error instanceof Error ? error : new Error('无法读取文件信息');
+    }
+  });
+
+  ipcMain.handle('read-preview-content', async (_event, filePath: string): Promise<PreviewContent> => {
+    return readPreviewContent(filePath);
+  });
+
+  /** 另存为文件选择框，供脱敏副本与轻量编辑另存使用 */
+  ipcMain.handle('select-save-path', async (
+    _event, defaultName: string, extensions?: string[]
+  ): Promise<string | undefined> => {
+    const options: SaveDialogOptions = {
+      title: ctx.t('dialogSelectSavePath'),
+      defaultPath: defaultName,
+      filters: extensions && extensions.length > 0 ? [{ name: ctx.t('dialogSelectFiles'), extensions }] : undefined
+    };
+    const result = ctx.getMainWindow()
+      ? await dialog.showSaveDialog(ctx.getMainWindow()!, options)
+      : await dialog.showSaveDialog(options);
+    return result.canceled ? undefined : result.filePath;
+  });
+
+  /* ========== v2.5 阶段 1：离线隐私脱敏 ========== */
+
+  ipcMain.handle('redact-scan', async (
+    _event, filePath: string, rules: RedactRuleConfig
+  ): Promise<{ text: string; matches: RedactMatch[]; truncated: boolean }> => {
+    const stat = fs.statSync(filePath);
+    if (stat.size > 5 * 1024 * 1024) {
+      throw new Error('文件超过 5 MB 上限，暂不支持文本脱敏扫描');
+    }
+    const text = readTextWithEncoding(filePath);
+    const truncated = text.length > MAX_SCAN_CHARS;
+    return { text: truncated ? text.slice(0, MAX_SCAN_CHARS) : text, matches: scanSensitiveText(text, rules), truncated };
+  });
+
+  ipcMain.handle('redact-apply', async (
+    _event, filePath: string, matches: RedactMatch[], outputPath?: string
+  ): Promise<string> => exportRedactedFile(filePath, matches, readTextWithEncoding, outputPath));
+
+  /* ========== v2.5 阶段 2：Markdown / 文本轻量编辑与重导出 ========== */
+
+  ipcMain.handle('edit-read', async (
+    _event, filePath: string
+  ): Promise<{ content: string; truncated: boolean }> => {
+    const stat = fs.statSync(filePath);
+    if (stat.size > MAX_EDIT_BYTES) throw new Error('文件超过 10 MB 上限，暂不支持在线编辑');
+    const content = readTextWithEncoding(filePath);
+    return { content, truncated: false };
+  });
+
+  ipcMain.handle('edit-save', async (_event, filePath: string, content: string): Promise<void> => {
+    if (Buffer.byteLength(content, 'utf-8') > MAX_EDIT_BYTES) throw new Error('内容超过 10 MB 上限，无法保存');
+    fs.writeFileSync(filePath, content, 'utf-8');
+  });
+
+  ipcMain.handle('edit-export', async (
+    _event, sourcePath: string, content: string, targetFormat: 'pdf' | 'docx' | 'html', outputPath: string
+  ): Promise<ConversionResult> => exportEditedContent(
+    { sourcePath, content, targetFormat, outputPath },
+    (inputPath, options) => ctx.converter.convert(inputPath, options)
+  ));
+
+  /* ========== v2.7 阶段 1：批量字数统计 + 长文档拆合 ========== */
+
+  ipcMain.handle('doc-stats-analyze', async (_event, filePaths: string[]) => {
+    return analyzeDocuments(filePaths);
+  });
+
+  ipcMain.handle('doc-stats-export', async (
+    _event, filePaths: string[], format: 'csv' | 'md', outputPath: string
+  ): Promise<string> => {
+    assertEnum(format, ['csv', 'md'] as const, '导出格式');
+    assertNonEmptyString(outputPath, '输出路径');
+    const summary = await analyzeDocuments(filePaths);
+    const content = format === 'csv' ? exportStatsCsv(summary) : exportStatsMarkdown(summary);
+    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+    fs.writeFileSync(outputPath, content, 'utf-8');
+    return outputPath;
+  });
+
+  ipcMain.handle('doc-split', async (
+    _event, filePath: string, outputDir: string, mode: DocSplitMode
+  ): Promise<string[]> => splitDocumentFile(filePath, outputDir, mode));
+
+  ipcMain.handle('doc-merge', async (
+    _event, filePaths: string[], outputPath: string, options: MergeOptions
+  ): Promise<string> => mergeDocumentFiles(filePaths, outputPath, options));
+
+  /** 跨格式纯文本提取，供文档 Diff 与共享读取使用 */
+  ipcMain.handle('doc-extract-text', async (_event, filePath: string) => extractDocText(filePath));
+
+  /* ========== v2.7 阶段 2：两份文档差异对比 ========== */
+
+  ipcMain.handle('doc-diff', async (
+    _event, leftPath: string, rightPath: string, options: DiffOptions
+  ): Promise<DocDiffResult> => diffDocuments(leftPath, rightPath, options));
+
+  ipcMain.handle('doc-diff-export', async (
+    _event, result: DocDiffResult, leftName: string, rightName: string,
+    format: 'html' | 'pdf', outputPath: string
+  ): Promise<string> => {
+    assertEnum(format, ['html', 'pdf'] as const, '导出格式');
+    assertNonEmptyString(outputPath, '输出路径');
+    const html = renderDiffReportHtml(result, leftName, rightName);
+    if (format === 'html') {
+      fs.writeFileSync(outputPath, html, 'utf-8');
+      return outputPath;
+    }
+    const pdf = await renderHtmlToPdf(html, { targetFormat: 'pdf', margins: 'narrow', pageOrientation: 'landscape' });
+    fs.writeFileSync(outputPath, pdf);
+    return outputPath;
+  });
+
+  /* ========== v2.7 阶段 3：OCR 低置信度校对 ========== */
+
+  ipcMain.handle('ocr-languages-list', async () => listOcrLanguages(getOcrCacheDir()));
+
+  ipcMain.handle('ocr-language-import', async () => {
+    const options: OpenDialogOptions = {
+      title: '导入 OCR 语言包 (.traineddata)',
+      properties: ['openFile'],
+      filters: [{ name: 'Tesseract 语言包', extensions: ['traineddata'] }]
+    };
+    const picked = ctx.getMainWindow()
+      ? await dialog.showOpenDialog(ctx.getMainWindow()!, options)
+      : await dialog.showOpenDialog(options);
+    if (picked.canceled || picked.filePaths.length === 0) return undefined;
+    return importOcrLanguage(getOcrCacheDir(), picked.filePaths[0]);
+  });
+
+  ipcMain.handle('ocr-language-delete', async (_event, code: string) => {
+    deleteOcrLanguage(getOcrCacheDir(), code);
+  });
+
+  ipcMain.handle('ocr-run', async (
+    _event, imagePath: string, options: OcrRunOptions = {}
+  ): Promise<{ result: OcrResult; outputPath: string }> => {
+    const result = await runOcr(imagePath, {
+      ...options,
+      cachePath: getOcrCacheDir(),
+      language: options.language || DEFAULT_OCR_LANGUAGE,
+      threshold: options.threshold ?? DEFAULT_OCR_THRESHOLD
+    });
+    const base = path.basename(imagePath, path.extname(imagePath));
+    const target = findAvailableOutputPath(path.join(path.dirname(imagePath), `${base}-ocr.txt`));
+    fs.writeFileSync(target, result.text, 'utf-8');
+    return { result, outputPath: target };
+  });
+
+  /* ========== v2.8 阶段 1：.zip 压缩包安全解压与直转 ========== */
+
+  ipcMain.handle('inspect-zip', async (_event, zipPath: string): Promise<ZipInspection> => {
+    assertNonEmptyString(zipPath, '压缩包路径');
+    // 每次检查新的压缩包前清理旧的临时目录，避免累积残留
+    cleanupAllZipTempDirs();
+    const tempDir = createZipTempDir();
+    zipTempDirs.add(tempDir);
+    try {
+      return await inspectZip(zipPath, tempDir);
+    } catch (error) {
+      cleanupZipTempDir(tempDir);
+      zipTempDirs.delete(tempDir);
+      throw error;
+    }
+  });
+
+  ipcMain.handle('zip-cleanup', async (_event, tempDir: string): Promise<void> => {
+    cleanupZipTempDir(tempDir);
+    zipTempDirs.delete(tempDir);
+  });
+
+  /* ========== v2.8 阶段 2：.eml 附件导出与主动 URL 离线保存 ========== */
+
+  ipcMain.handle('eml-inspect', async (_event, filePath: string) => {
+    const parsed = await parseEmlFile(filePath);
+    return {
+      subject: parsed.subject,
+      from: parsed.from,
+      to: parsed.to,
+      cc: parsed.cc,
+      date: parsed.date,
+      attachments: parsed.attachments
+    };
+  });
+
+  ipcMain.handle('eml-export-attachments', async (_event, filePath: string): Promise<string[]> => {
+    const base = filePath.slice(0, filePath.length - path.extname(filePath).length);
+    const outDir = `${base}_attachments`;
+    const written = await exportEmlAttachments(filePath, outDir);
+    return written;
+  });
+
+  ipcMain.handle('url-fetch-convert', async (
+    _event, rawUrl: string, targetFormat: FileFormat
+  ): Promise<{ outputPath: string; title: string; bytes: number }> => {
+    assertNonEmptyString(rawUrl, '网页地址');
+    const page = await fetchWebPage(rawUrl);
+    const tempHtml = path.join(os.tmpdir(), `fcd-url-${Date.now()}-${Math.random().toString(36).slice(2)}.html`);
+    fs.writeFileSync(tempHtml, page.html, 'utf-8');
+    try {
+      const titleFile = safeAttachmentName(page.title.replace(/[\\/]/g, '_')).replace(/\.html?$/i, '') || '网页归档';
+      const settings = loadSettings(app.getPath('userData'));
+      const outputDir = settings.outputMode === 'downloads'
+        ? app.getPath('downloads')
+        : settings.outputMode === 'desktop'
+          ? app.getPath('desktop')
+          : settings.customOutputDir || app.getPath('downloads');
+      const result = await ctx.converter.convert(tempHtml, {
+        targetFormat,
+        outputDir,
+        filename: titleFile,
+        conflictStrategy: settings.conflictStrategy,
+        epubMeta: { title: page.title }
+      });
+      if (!result.success || !result.outputPath) {
+        throw new Error(result.error || '网页转换失败');
+      }
+      return { outputPath: result.outputPath, title: page.title, bytes: page.bytes };
+    } finally {
+      try { fs.unlinkSync(tempHtml); } catch { /* 忽略清理失败 */ }
+    }
+  });
+}

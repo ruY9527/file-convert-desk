@@ -1,16 +1,11 @@
 import React, { useState } from 'react';
 import { ConversionReport } from '../../types';
 import { useTranslation } from '../../i18n/I18nProvider';
+import { formatBytes } from '../utils/file';
 
 interface ConversionReportViewProps {
   report: ConversionReport;
   duration?: number;
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 /** 可折叠的转换体检报告：默认收起，不打扰普通用户 */

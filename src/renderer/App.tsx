@@ -8,7 +8,6 @@ import ConversionResult from './components/ConversionResult';
 import BatchResultList from './components/BatchResultList';
 import PasswordModal from './components/PasswordModal';
 import AiDiffModal from './components/AiDiffModal';
-import PreviewModal from './components/PreviewModal';
 import RedactModal from './components/RedactModal';
 import HomeQuickPanel from './components/HomeQuickPanel';
 import HookSettingsPanel from './components/HookSettingsPanel';
@@ -16,12 +15,9 @@ import HelpModal from './components/HelpModal';
 import WhatsNewModal from './components/WhatsNewModal';
 import ZipImportModal from './components/ZipImportModal';
 import UrlConvertModal from './components/UrlConvertModal';
-import DocToolsView from './components/DocToolsView';
 import GlobalDropOverlay from './components/GlobalDropOverlay';
 import { useToast, ToastProvider } from './components/ToastProvider';
 import { useDialogs, DialogProvider } from './components/DialogProvider';
-import HistoryView from './components/HistoryView';
-import PdfToolboxView from './components/PdfToolboxView';
 import Sidebar, { NavKey, NAV_ORDER } from './components/Sidebar';
 import SystemIntegrationPanel from './components/SystemIntegrationPanel';
 import WatchFolderPanel from './components/WatchFolderPanel';
@@ -30,6 +26,12 @@ import { Plus, Folder, Shield, Trash } from './components/Icons';
 import { I18nProvider, useTranslation } from '../i18n/I18nProvider';
 import { useConversion } from './hooks/useConversion';
 import { ACCEPT_EXTENSIONS, FORMAT_NAMES, pathsToFileInfos } from './utils/file';
+
+// 非首屏重型面板按需懒加载，缩短冷启动首屏脚本解析时间
+const PdfToolboxView = React.lazy(() => import('./components/PdfToolboxView'));
+const DocToolsView = React.lazy(() => import('./components/DocToolsView'));
+const HistoryView = React.lazy(() => import('./components/HistoryView'));
+const PreviewModal = React.lazy(() => import('./components/PreviewModal'));
 
 type SettingsTab = 'general' | 'output' | 'presets-ai' | 'diagnostics';
 
@@ -503,6 +505,7 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
         </header>
 
         <main className="app-content">
+          <React.Suspense fallback={<div className="container" style={{ fontSize: '13px', color: 'var(--text-muted)' }}>…</div>}>
           {activeNav === 'convert' && renderConvertPage()}
           {activeNav === 'pdf-toolbox' && <div className="container"><PdfToolboxView /></div>}
           {activeNav === 'doc-tools' && (
@@ -559,6 +562,7 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
             </div>
           )}
           {activeNav === 'settings' && renderSettingsPage()}
+          </React.Suspense>
         </main>
 
         {showActionBar && (
@@ -605,13 +609,15 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
       )}
 
       {previewRequest && (
-        <PreviewModal
-          filePath={previewRequest.filePath}
-          fileName={previewRequest.fileName}
-          comparePath={previewRequest.comparePath}
-          proofreadLowConfidenceLines={previewRequest.proofreadLines}
-          onClose={() => setPreviewRequest(null)}
-        />
+        <React.Suspense fallback={null}>
+          <PreviewModal
+            filePath={previewRequest.filePath}
+            fileName={previewRequest.fileName}
+            comparePath={previewRequest.comparePath}
+            proofreadLowConfidenceLines={previewRequest.proofreadLines}
+            onClose={() => setPreviewRequest(null)}
+          />
+        </React.Suspense>
       )}
 
       {redactOpen && (

@@ -4,6 +4,7 @@ import { LocalStats } from '../../main/local-stats';
 import { useTranslation } from '../../i18n/I18nProvider';
 import { useToast } from './ToastProvider';
 import { Zap } from './Icons';
+import { formatBytes } from '../utils/file';
 
 interface HomeQuickPanelProps {
   collapsed: boolean;
@@ -14,12 +15,6 @@ interface HomeQuickPanelProps {
   onHistoryOpen: (entry: HistoryEntry) => void;
   /** 历史条目数变化时刷新本地统计 */
   refreshKey: number;
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 /** 首页快捷工作台：仅读本地 history.json / presets.json，零网络请求、零遥测 */

@@ -1,0 +1,60 @@
+import React from 'react';
+import FilePickerRow from './FilePickerRow';
+import { PdfToolContext } from './types';
+
+/** PDF 转图片（PNG/JPG、缩放、质量、输出模式、页码范围） */
+const ToImagesPanel: React.FC<{ ctx: PdfToolContext }> = ({ ctx }) => {
+  const { t, busy, pickPdfs, imagesFile, setImagesFile, imageFormat, setImageFormat,
+    imageScale, setImageScale, imageQuality, setImageQuality, imageMode, setImageMode,
+    rangeInput, setRangeInput, handleToImages } = ctx;
+  return (
+    <div>
+      <FilePickerRow t={t} file={imagesFile} onPick={async () => setImagesFile((await pickPdfs(false))[0] || '')} />
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', marginBottom: '10px', fontSize: '12px' }}>
+        <label>
+          {t('pdfToImagesFormat')}
+          <select className="select select-sm" style={{ width: 'auto', marginLeft: '6px' }} value={imageFormat} onChange={e => setImageFormat(e.target.value as 'png' | 'jpg')}>
+            <option value="png">PNG</option>
+            <option value="jpg">JPG</option>
+          </select>
+        </label>
+        <label>
+          {t('pdfToImagesScale')}
+          <select className="select select-sm" style={{ width: 'auto', marginLeft: '6px' }} value={imageScale} onChange={e => setImageScale(Number(e.target.value) as 1.5 | 2 | 3)}>
+            <option value={1.5}>1.5x</option>
+            <option value={2}>2x</option>
+            <option value={3}>3x</option>
+          </select>
+        </label>
+        {imageFormat === 'jpg' && (
+          <label>
+            {t('pdfToImagesQuality')}
+            <input className="input input-sm" type="number" min={60} max={100} value={imageQuality}
+              onChange={e => setImageQuality(Number(e.target.value))}
+              style={{ width: '70px', marginLeft: '6px' }} />
+          </label>
+        )}
+      </div>
+      <div className="settings-group" style={{ marginBottom: '10px' }}>
+        {(['files', 'zip', 'long-image'] as const).map(mode => (
+          <button key={mode} type="button"
+            className={`segment-btn ${imageMode === mode ? 'active' : ''}`}
+            onClick={() => setImageMode(mode)}>
+            {t(mode === 'files' ? 'pdfToImagesModeFiles' : mode === 'zip' ? 'pdfToImagesModeZip' : 'pdfToImagesModeLong')}
+          </button>
+        ))}
+      </div>
+      <input
+        className="input"
+        type="text" value={rangeInput} onChange={e => setRangeInput(e.target.value)}
+        placeholder={t('pdfRangeLabel')}
+        style={{ marginBottom: '10px' }}
+      />
+      <button type="button" className="btn btn-primary" disabled={busy || !imagesFile} onClick={() => void handleToImages()}>
+        {t('pdfToImagesRun')}
+      </button>
+    </div>
+  );
+};
+
+export default ToImagesPanel;

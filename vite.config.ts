@@ -12,7 +12,21 @@ export default defineConfig({
   base: './',
   build: {
     outDir: '../../dist/renderer',
-    emptyOutDir: true
+    emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        /** 按依赖域拆包，消除单一巨型 chunk 并提升浏览器缓存命中率 */
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return;
+          if (/[\\/](react|react-dom|scheduler)[\\/]/.test(id)) return 'react-vendor';
+          if (/[\\/](markdown-it|turndown|linkify-it|mdurl|entities|uc\.micro)[\\/]/.test(id)) {
+            return 'markdown-vendor';
+          }
+          if (/[\\/](katex|highlight\.js)[\\/]/.test(id)) return 'rich-vendor';
+          if (/[\\/]pdfjs-dist[\\/]/.test(id)) return 'pdf-vendor';
+        }
+      }
+    }
   },
   server: {
     port: 5173

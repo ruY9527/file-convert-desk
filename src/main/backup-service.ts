@@ -18,15 +18,19 @@ export interface BackupManifest {
   files: string[];
 }
 
+/** 判断字段名是否为敏感密钥（覆盖大小写与常见变体） */
+function isSecretKey(key: string): boolean {
+  return /(?:api[_-]?key|password|passwd|secret|token)/i.test(key);
+}
+
 /** 递归剔除所有密钥字段，返回深拷贝 */
 export function stripSecrets<T>(value: T): T {
-  const secretKeys = new Set(['apiKeyEncrypted', 'apiKey', 'password', 'userPassword', 'ownerPassword', 'token']);
   const visit = (node: unknown): unknown => {
     if (Array.isArray(node)) return node.map(visit);
     if (node && typeof node === 'object') {
       const out: Record<string, unknown> = {};
       for (const [key, val] of Object.entries(node as Record<string, unknown>)) {
-        if (secretKeys.has(key)) continue;
+        if (isSecretKey(key)) continue;
         out[key] = visit(val);
       }
       return out;

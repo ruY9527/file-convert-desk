@@ -88,6 +88,8 @@ export class MiniWindow {
       resizable: false,
       skipTaskbar: true,
       webPreferences: {
+        sandbox: true,
+        webSecurity: true,
         contextIsolation: true,
         nodeIntegration: false,
         preload: path.join(__dirname, 'mini-preload.js')

@@ -7,6 +7,15 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '2.9.0',
+    date: '2026-12-23',
+    highlights: [
+      'Pre-3.0 稳定化冲刺：主进程 IPC 按领域拆分、PDF 工具箱按需懒加载，冷启动更快、结构更清晰',
+      'Electron 安全基线加固：补齐 CSP、导航与外链协议校验、沙箱隔离与敏感信息防泄漏复核',
+      '构建体积优化：Vite 依赖拆包、非首屏面板懒加载、安装包排除规则收紧（零业务功能变更）'
+    ]
+  },
+  {
     version: '2.8.0',
     date: '2026-12-23',
     highlights: [
