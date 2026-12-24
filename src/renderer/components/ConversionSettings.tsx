@@ -190,6 +190,17 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
             </label>
           </SettingsRow>
 
+          <SettingsRow title={t('notifyEnableTitle')} desc={t('notifyEnableHint')}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px' }}>
+              <input
+                type="checkbox"
+                checked={settings.notifyOnBatchComplete !== false}
+                onChange={e => change({ notifyOnBatchComplete: e.target.checked })}
+              />
+              {t('notifyEnableTitle')}
+            </label>
+          </SettingsRow>
+
           {isElectron && (
             <SystemIntegrationPanel settings={settings} onSettingsChange={change} standalone mode="integration" />
           )}

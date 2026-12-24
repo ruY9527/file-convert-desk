@@ -1,0 +1,9 @@
+{
+  "id": "image-size-guard",
+  "name": "导出图片体积巡检",
+  "version": "1.0.0",
+  "apiVersion": "1",
+  "kind": "post-processor",
+  "entry": "index.js",
+  "description": "当存在同名 *_assets/ 目录时巡检超过 2MB 的图片并通过 logger 输出告警，不修改任何文件"
+}

@@ -52,7 +52,9 @@
 - **Pre-3.0 稳定化（v2.9）**：主进程 IPC 按领域拆分、PDF 工具箱与重型面板按需懒加载、Vite 依赖拆包、Electron 安全基线加固（CSP / 导航与外链协议校验 / 沙箱 / 敏感信息防泄漏复核）、`build.files` 瘦身；纯结构重构，零新增业务功能与零行为变更
 - **正式稳定版与开放生态（v3.0）**：全新安装 3 步引导（语言 → 主题 → 默认保存位置，可跳过，老用户不打扰）；项目级「一键构建」工作区（`mtimeMs + size` 增量复跑、强制全量重跑、`.fcd-project.json` 导入导出）；轻量本地插件机制（默认禁用、显式信任、超时/异常隔离、安全模式一键禁用，见 `docs/PLUGIN_GUIDE.md`）；可选本地回环 API（默认关闭、仅 `127.0.0.1` + 加密 Bearer Token）；内置可搜索的离线使用手册；Windows Portable 便携版与 macOS 多架构分发
 - **全场景新格式矩阵扩展（v3.1）**：字幕 `.srt/.vtt` 时间轴偏移与文稿合并；`.svg` 安全清洗后 1x~4x 光栅化 / 矢量 PDF 与 PNG/JPG/WebP/BMP 互转；`.opml` ↔ Markdown 与 `.ics/.vcf` 中文解码直出表格；`.odt/.ods/.odp` 零重型依赖离线读取（超大重复空列保护）；JSON/YAML/XML/TSV/CSV 互转、深度受限对象数组展平与表格反导 JSON/YAML
-- **快捷键**：`Ctrl/Cmd + 1~6` 切换导航，`Ctrl/Cmd + ,` 打开设置，`Ctrl/Cmd + B` 折叠侧边栏，`Ctrl/Cmd + O` 添加文件，`Ctrl/Cmd + Enter` 开始转换，`Esc` 关闭弹窗
+- **全局任务中心与防重复转换（v3.2）**：可视化队列抽屉与侧栏状态胶囊、暂停/恢复/置顶/重试/清理；`mtimeMs + size` 指纹强去重与近期已完成软提醒，后台来源严格静默去重
+- **极速触达与本地 MCP 生态（v3.3）**：`Ctrl/Cmd + K` 命令面板（中文 / 英文 / 拼音首字母直达任意功能）；3 个官方示范插件（`plugins-examples/`，默认不启用）；默认关闭、白名单保护的本地 MCP Server（`fcd mcp`，7 个原子工具 + 一键复制客户端配置）；批量完成聚合通知与 Windows Jump List / macOS Dock 快捷入口
+- **快捷键**：`Ctrl/Cmd + K` 打开命令面板，`Ctrl/Cmd + 1~6` 切换导航，`Ctrl/Cmd + ,` 打开设置，`Ctrl/Cmd + B` 折叠侧边栏，`Ctrl/Cmd + O` 添加文件，`Ctrl/Cmd + Enter` 开始转换，`Esc` 关闭弹窗
 - **完全离线**：核心转换引擎内嵌，无需网络连接；OCR 语言包与 URL 归档均为显式用户触发且不绕过登录/验证码
 - **跨平台**：支持 macOS、Windows 与 Linux（AppImage / deb）
 

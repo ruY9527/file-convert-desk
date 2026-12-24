@@ -6,14 +6,14 @@ const root = process.cwd();
 const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf-8');
 
 describe('v3.0.0 正式版四阶段契约与交付自检', () => {
-  test('版本号四语言与文档全面对齐为 3.1.0', () => {
+  test('版本号四语言与文档全面对齐', () => {
     const pkg = JSON.parse(read('package.json'));
-    expect(pkg.version).toBe('3.1.0');
-    expect(read('src/renderer/config/release-notes.ts')).toContain("version: '3.1.0'");
+    const minor = pkg.version.split('.').slice(0, 2).join('.');
+    expect(read('src/renderer/config/release-notes.ts')).toContain(`version: '${pkg.version}'`);
     expect(read('src/renderer/config/release-notes.ts')).toContain("version: '3.0.0'");
-    expect(read('CHANGELOG.md')).toContain('## v3.1.0');
-    expect(read('README.md')).toContain('v3.1');
-    expect(read('website/src/config/site.ts')).toContain('v3.1 · 完全离线');
+    expect(read('CHANGELOG.md')).toContain(`## v${pkg.version}`);
+    expect(read('README.md')).toContain(`v${minor}`);
+    expect(read('website/src/config/site.ts')).toContain(`v${minor} · 完全离线`);
     for (const locale of LOCALES) expect(getMissingKeys(locale.value)).toEqual([]);
   });
 

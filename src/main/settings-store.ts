@@ -12,6 +12,8 @@ import {
   HookConfig,
   ImageExportMode,
   Locale,
+  McpConfig,
+  DEFAULT_MCP_CONFIG,
   OutputMode,
   PageOrientation,
   PdfHeaderFooterOptions,
@@ -110,6 +112,17 @@ function normalizeScheduledTasks(raw: unknown): ScheduledTaskRule[] {
     .filter(rule => rule.inputDir && rule.outputDir);
 }
 
+function normalizeMcpConfig(raw: unknown): McpConfig {
+  const source = (raw && typeof raw === 'object' ? raw : {}) as Partial<McpConfig>;
+  const dirs = Array.isArray(source.allowedDirs)
+    ? Array.from(new Set(source.allowedDirs.filter((d): d is string => typeof d === 'string' && d.trim().length > 0)))
+    : [];
+  return {
+    enabled: source.enabled === true,
+    allowedDirs: dirs.slice(0, 50)
+  };
+}
+
 /** 容错归一化：损坏字段一律回退默认值，避免坏 JSON 让应用无法启动 */
 export function normalizeSettings(raw: unknown): AppSettings {
   const source = (raw && typeof raw === 'object' ? raw : {}) as Partial<AppSettings>;
@@ -162,6 +175,8 @@ export function normalizeSettings(raw: unknown): AppSettings {
     postProcessHook: normalizeHookConfig(source.postProcessHook),
     onboardingCompleted: source.onboardingCompleted === true,
     warnDuplicateCompleted: source.warnDuplicateCompleted !== false,
+    mcpConfig: source.mcpConfig ? normalizeMcpConfig(source.mcpConfig) : { ...DEFAULT_MCP_CONFIG, allowedDirs: [] },
+    notifyOnBatchComplete: source.notifyOnBatchComplete !== false,
     windowBounds: validBounds
   };
 }

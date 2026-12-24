@@ -20,10 +20,21 @@ const NUpPanel = React.lazy(() => import('./pdf-tools/NUpPanel'));
 const PdfOrganizer = React.lazy(() => import('./PdfOrganizer'));
 const PdfAnnotateView = React.lazy(() => import('./PdfAnnotateView'));
 
+interface PdfToolboxViewProps {
+  /** v3.3 命令面板直达子标签（受控） */
+  subTab?: SubTab;
+  onSubTabChange?: (next: SubTab) => void;
+}
+
 /** PDF 工具箱：合并、拆分/提取、水印（v2.1 阶段 3 扩展元数据与书签拆分） */
-const PdfToolboxView: React.FC = () => {
+const PdfToolboxView: React.FC<PdfToolboxViewProps> = ({ subTab: controlledSubTab, onSubTabChange }) => {
   const { t } = useTranslation();
-  const [subTab, setSubTab] = useState<SubTab>('merge');
+  const [localSubTab, setLocalSubTab] = useState<SubTab>('merge');
+  const subTab = controlledSubTab ?? localSubTab;
+  const setSubTab = (next: SubTab) => {
+    setLocalSubTab(next);
+    onSubTabChange?.(next);
+  };
   const [mergeFiles, setMergeFiles] = useState<string[]>([]);
   const [splitFile, setSplitFile] = useState('');
   const [rangeInput, setRangeInput] = useState('');

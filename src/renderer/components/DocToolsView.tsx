@@ -5,19 +5,24 @@ import DocSplitMergeView from './DocSplitMergeView';
 import DocDiffView from './DocDiffView';
 import OcrView from './OcrView';
 
-type DocToolsTab = 'diff' | 'split' | 'stats' | 'ocr';
+export type DocToolsTab = 'diff' | 'split' | 'stats' | 'ocr';
 
 interface DocToolsViewProps {
   /** 打开预览校对态（复用 PreviewModal 编辑模式） */
   onOpenProofread: (filePath: string, fileName: string, lowConfidenceLines: number[]) => void;
   /** 全局拖拽进入的路径 */
   externalPaths?: string[];
+  /** v3.3 命令面板直达子标签（受控） */
+  tab?: DocToolsTab;
+  onTabChange?: (next: DocToolsTab) => void;
 }
 
 /** v2.7 阶段 4：侧边栏「文档工具」统一入口，聚合对比 / 拆合 / 字数统计 / OCR 校对 */
-const DocToolsView: React.FC<DocToolsViewProps> = ({ onOpenProofread, externalPaths }) => {
+const DocToolsView: React.FC<DocToolsViewProps> = ({ onOpenProofread, externalPaths, tab: controlledTab, onTabChange }) => {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<DocToolsTab>('diff');
+  const [localTab, setLocalTab] = useState<DocToolsTab>('diff');
+  const tab = controlledTab ?? localTab;
+  const setTab = (next: DocToolsTab) => { setLocalTab(next); onTabChange?.(next); };
 
   const tabs: { key: DocToolsTab; label: string }[] = [
     { key: 'diff', label: t('docToolsTabDiff') },

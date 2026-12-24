@@ -1,8 +1,8 @@
-import { app, BrowserWindow, Menu, Tray, nativeTheme } from 'electron';
+import { app, BrowserWindow, nativeTheme, Tray } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
 import { FileConverter } from '../converter';
-import { Locale, AppSettings } from '../types';
+import { Locale } from '../types';
 import { detectLocale, translate, TranslationKey } from '../i18n';
 import { loadSettings, saveSettings, getSettingsPath } from './settings-store';
 import { loadLocalApiState } from './local-api';
@@ -22,6 +22,12 @@ import {
 import { IpcContext } from './ipc/context';
 import { getCurrentAppDatasInfo } from './ipc/system-ipc';
 import { resolveAppIcon } from './app-icon';
+import type { BatchEvent } from './notification-aggregator';
+import type { NotificationAggregator } from './notification-aggregator';
+import {
+  applyStartupOptions, applyThemeMode, createAppTray, createBatchNotifier, navKeyFromArgv,
+  refreshTrayMenu, setupShellShortcuts, setupThemeSync, ShortcutNavKey
+} from './shell-integration';
 
 // 注入隐藏 Chromium 的 Mermaid → SVG 渲染器（不经过 IPC 序列化）
 setMermaidRenderer(renderMermaidSvg);
@@ -33,6 +39,24 @@ if (process.env.FCD_USER_DATA) {
 
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
+let batchNotifier: NotificationAggregator | null = null;
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) app.quit();
+let pendingNav: ShortcutNavKey | null = null;
+
+/** 单实例快捷入口：已有窗口时聚焦并切换页面，否则暂存至窗口创建后应用 */
+function applyNav(key: ShortcutNavKey): void {
+  if (!mainWindow) { pendingNav = key; return; }
+  mainWindow.show();
+  mainWindow.focus();
+  mainWindow.webContents.send('shell-nav', key);
+}
+
+app.on('second-instance', (_event, commandLine) => {
+  const nav = navKeyFromArgv(commandLine);
+  if (nav) applyNav(nav);
+  else { mainWindow?.show(); mainWindow?.focus(); }
+});
 // 在任何写盘（initializeLocale 等）之前捕获启动瞬间 settings.json 是否存在，供全新安装判定
 const hadSettingsAtStartup = fs.existsSync(getSettingsPath(app.getPath('userData')));
 const converter = new FileConverter(renderHtmlToPdf);
@@ -42,6 +66,10 @@ const jobQueue = new JobQueue(createWorkerFactory(), renderHtmlToPdf, {
     if (job.source === 'mini-window') {
       miniWindow.pushProgress({ progress: job.progress, message: job.message });
       return;
+    }
+    // v3.3 阶段 4：终态事件进入 1500ms 聚合窗口（manual / watch-folder / scheduler / project）
+    if (job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled') {
+      batchNotifier?.record({ jobId: job.id, status: job.status, source: job.source } as BatchEvent);
     }
     if (job.source !== 'manual') return;
     mainWindow?.webContents.send('conversion-progress', {
@@ -76,40 +104,19 @@ function initializeLocale(): Locale {
 
 let currentLocale: Locale = 'zh-CN';
 const t = (key: TranslationKey, params?: Record<string, string | number>) => translate(currentLocale, key, params);
-
-function refreshTrayMenu(): void {
-  if (!tray || tray.isDestroyed()) return;
-  tray.setToolTip(t('appTitle'));
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label: t('trayShow'), click: () => { mainWindow?.show(); mainWindow?.focus(); } },
-    { type: 'separator' },
-    { label: t('trayQuit'), click: () => app.quit() }
-  ]));
-}
+batchNotifier = createBatchNotifier({
+  t,
+  getUserData: () => app.getPath('userData'),
+  getMainWindow: () => mainWindow
+});
 
 function createTray(): void {
   if (tray && !tray.isDestroyed()) return;
-  const icon = resolveAppIcon().resize({ width: 16, height: 16 });
-  tray = new Tray(icon);
-  tray.setToolTip(t('appTitle'));
-  tray.on('double-click', () => { mainWindow?.show(); mainWindow?.focus(); });
-  refreshTrayMenu();
+  tray = createAppTray({ t, resolveIcon: resolveAppIcon, getMainWindow: () => mainWindow });
 }
 
-/** 将 UI 主题模式同步到 Electron nativeTheme 并向渲染进程推送解析后的主题 */
-function applyThemeMode(mode: AppSettings['themeMode']): void {
-  nativeTheme.themeSource = mode;
-  const resolved = nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
-  mainWindow?.webContents.send('theme-changed', { mode, resolved });
-}
-
-nativeTheme.on('updated', () => {
-  const mode = loadSettings(app.getPath('userData')).themeMode;
-  mainWindow?.webContents.send('theme-changed', {
-    mode,
-    resolved: nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
-  });
-});
+const getThemeMode = () => loadSettings(app.getPath('userData')).themeMode;
+setupThemeSync({ getThemeMode, getMainWindow: () => mainWindow });
 
 function createWindow() {
   const userDataDir = app.getPath('userData');
@@ -150,6 +157,11 @@ function createWindow() {
 
   mainWindow.once('ready-to-show', () => {
     mainWindow?.show();
+    if (pendingNav) {
+      const nav = pendingNav;
+      pendingNav = null;
+      applyNav(nav);
+    }
   });
 
   mainWindow.on('close', () => {
@@ -171,8 +183,8 @@ const ipcContext: IpcContext = {
   getLocale: () => currentLocale,
   setLocale: locale => { currentLocale = locale; },
   t,
-  applyThemeMode,
-  refreshTrayMenu,
+  applyThemeMode: mode => applyThemeMode(mode, () => mainWindow),
+  refreshTrayMenu: () => refreshTrayMenu(tray, t, () => mainWindow),
   startScheduler: rules => startScheduler(ipcContext, rules),
   hadSettingsAtStartup: () => hadSettingsAtStartup
 };
@@ -180,6 +192,7 @@ const ipcContext: IpcContext = {
 const localApiManager = registerAllIpc(ipcContext);
 
 app.whenReady().then(() => {
+  if (!gotSingleInstanceLock) return;
   logger.info(app.getPath('userData'), `app started v${app.getVersion()} platform=${process.platform} arch=${process.arch}`);
   // 启动时创建并探测默认保存目录 datas；不可写时输出平滑降级到 downloads
   getCurrentAppDatasInfo();
@@ -203,23 +216,11 @@ app.whenReady().then(() => {
   if (loadLocalApiState(app.getPath('userData')).enabled) void localApiManager.start();
   createWindow();
   createTray();
-
-  // 可选系统集成：恢复迷你悬浮窗快捷键
+  setupShellShortcuts({ t, onNav: applyNav });
   const settings = loadSettings(app.getPath('userData'));
-  if (settings.miniWindowShortcut) {
-    const res = miniWindow.setShortcut(settings.miniWindowShortcut);
-    if (!res.ok) mainWindow?.webContents.send('mini-shortcut-status', res);
-  }
-  // Windows 右键菜单传入的文件路径：--convert "<path>"
-  const convertIndex = process.argv.indexOf('--convert');
-  if (convertIndex >= 0 && process.argv[convertIndex + 1]) {
-    const input = process.argv[convertIndex + 1];
-    jobQueue.submit({
-      source: 'manual',
-      inputPath: input,
-      options: { targetFormat: settings.lastTargetFormat, conflictStrategy: settings.conflictStrategy }
-    });
-  }
+  applyStartupOptions({ argv: process.argv, settings, jobQueue, miniWindow, getMainWindow: () => mainWindow });
+  const startupNav = navKeyFromArgv(process.argv);
+  if (startupNav) applyNav(startupNav);
 });
 
 app.on('will-quit', () => {
@@ -231,6 +232,7 @@ app.on('before-quit', () => {
   scheduler.stop();
   void localApiManager.stop();
   jobQueue.shutdown();
+  batchNotifier?.dispose();
   cleanupAllZipTempDirs();
 });
 

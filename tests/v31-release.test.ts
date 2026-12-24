@@ -29,14 +29,14 @@ describe('v3.1.0 全量注册、能力表与 UI/i18n/文档契约', () => {
     return p;
   };
 
-  test('版本 3.1.0 全面对齐，四语言无缺键', () => {
+  test('版本全面对齐，四语言无缺键', () => {
     const pkg = JSON.parse(read('package.json'));
-    expect(pkg.version).toBe('3.1.0');
+    const minor = pkg.version.split('.').slice(0, 2).join('.');
     expect(pkg.dependencies.yaml).toBeDefined();
     expect(read('src/renderer/config/release-notes.ts')).toContain("version: '3.1.0'");
     expect(read('CHANGELOG.md')).toContain('## v3.1.0');
     expect(read('README.md')).toContain('v3.1');
-    expect(read('website/src/config/site.ts')).toContain('v3.1 · 完全离线');
+    expect(read('website/src/config/site.ts')).toContain(`v${minor} · 完全离线`);
     for (const locale of LOCALES) expect(getMissingKeys(locale.value)).toEqual([]);
   });
 

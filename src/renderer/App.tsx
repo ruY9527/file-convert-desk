@@ -27,9 +27,13 @@ import ScheduledTasksPanel from './components/ScheduledTasksPanel';
 import ProjectBuildPanel from './components/ProjectBuildPanel';
 import PluginsPanel from './components/PluginsPanel';
 import LocalApiPanel from './components/LocalApiPanel';
+import McpPanel from './components/McpPanel';
 import DocsModal from './components/DocsModal';
 import TaskCenterDrawer from './components/TaskCenterDrawer';
 import DuplicateConfirmModal from './components/DuplicateConfirmModal';
+import CommandPalette from './components/CommandPalette';
+import { buildCommandRegistry, SettingsTabKey } from './components/command-registry';
+import type { SubTab } from './components/pdf-tools/types';
 import type { FileDuplicateBadge } from './components/FileList';
 import { Plus, Folder, Shield, Trash } from './components/Icons';
 import { I18nProvider, useTranslation } from '../i18n/I18nProvider';
@@ -43,7 +47,7 @@ const DocToolsView = React.lazy(() => import('./components/DocToolsView'));
 const HistoryView = React.lazy(() => import('./components/HistoryView'));
 const PreviewModal = React.lazy(() => import('./components/PreviewModal'));
 
-type SettingsTab = 'general' | 'output' | 'presets-ai' | 'plugins' | 'diagnostics';
+type SettingsTab = SettingsTabKey;
 
 const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = ({ conversion }) => {
   const { t } = useTranslation();
@@ -65,6 +69,9 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
 
   const [activeNav, setActiveNav] = useState<NavKey>('convert');
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
+  const [pdfSubTab, setPdfSubTab] = useState<SubTab>('merge');
+  const [docToolsTab, setDocToolsTab] = useState<'diff' | 'split' | 'stats' | 'ocr'>('diff');
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>('light');
   const [appVersion, setAppVersion] = useState<string>(__APP_VERSION__);
   const [previewRequest, setPreviewRequest] = useState<{ filePath: string; fileName: string; comparePath?: string; proofreadLines?: number[] } | null>(null);
@@ -196,13 +203,38 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
     updateSettings({ sidebarCollapsed: !(settings.sidebarCollapsed === true) });
   }, [settings.sidebarCollapsed, updateSettings]);
 
+  // v3.3 阶段 4：聚合通知点击展开任务中心；Jump List / Dock 单实例快捷跳转
+  useEffect(() => {
+    if (!window.electronAPI) return;
+    window.electronAPI.onOpenTaskCenter(() => openTaskCenter());
+    window.electronAPI.onShellNav(key => {
+      if (key === 'tasks') openTaskCenter();
+      else if (key === 'redact') {
+        setActiveNav('convert');
+        setRedactInitialPath(undefined);
+        setRedactOpen(true);
+      } else setActiveNav(key);
+    });
+    return () => {
+      window.electronAPI?.removeOpenTaskCenterListener();
+      window.electronAPI?.removeShellNavListener();
+    };
+  }, [openTaskCenter]);
+
   const closeHelp = useCallback(() => setHelpOpen(false), []);
+  const closePalette = useCallback(() => setPaletteOpen(false), []);
 
   // v2.6 全局快捷键：1~5 导航、逗号设置、B 折叠侧边栏、O 添加文件、Enter 转换、Esc 关闭弹窗
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const modifier = event.ctrlKey || event.metaKey;
-      const modalOpen = helpOpen || whatsNewOpen || onboardingOpen || docsOpen || previewRequest !== null || redactOpen || !!passwordRequest || taskCenterOpen || duplicatePending !== null;
+      // v3.3 阶段 1：全局 Ctrl/Cmd + K 命令面板（输入框内与其他弹窗之上均可用）
+      if (modifier && !event.altKey && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setPaletteOpen(open => !open);
+        return;
+      }
+      const modalOpen = helpOpen || whatsNewOpen || onboardingOpen || docsOpen || previewRequest !== null || redactOpen || !!passwordRequest || taskCenterOpen || duplicatePending !== null || paletteOpen;
       if (modifier && !event.altKey && !modalOpen) {
         const key = event.key.toLowerCase();
         if (/^[1-6]$/.test(key)) {
@@ -243,7 +275,7 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [state, activeNav, handleAddMore, handleConvert, handlePasswordCancel, toggleSidebar,
-    helpOpen, whatsNewOpen, onboardingOpen, docsOpen, previewRequest, redactOpen, passwordRequest, taskCenterOpen, duplicatePending]);
+    helpOpen, whatsNewOpen, onboardingOpen, docsOpen, previewRequest, redactOpen, passwordRequest, taskCenterOpen, duplicatePending, paletteOpen]);
 
   const titleKey: Record<NavKey, 'tabConvert' | 'tabPdfToolbox' | 'navDocTools' | 'tabHistory' | 'navAutomation' | 'navSettings'> = {
     convert: 'tabConvert',
@@ -307,6 +339,35 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
       console.error('选择文件夹失败:', error);
     }
   }, [handleAppendFiles, t, toast]);
+
+  // v3.3 阶段 1：完整命令注册表（动态最近文件、预设与队列状态随渲染实时更新）
+  const paletteCommands = useMemo(() => buildCommandRegistry({
+    t,
+    resolvedTheme,
+    queuePaused: jobSnapshot.paused,
+    historyEntries,
+    presets,
+    onAddFiles: () => { setActiveNav('convert'); void handleAddMore(); },
+    onAddFolder: () => void handleAddFolder(),
+    onOpenTaskCenter: openTaskCenter,
+    onOpenRedact: () => { setRedactInitialPath(undefined); setRedactOpen(true); },
+    onToggleTheme: toggleTheme,
+    onOpenHelp: () => setHelpOpen(true),
+    onOpenDocs: () => setDocsOpen(true),
+    onOpenWhatsNew: () => setWhatsNewOpen(true),
+    onToggleSidebar: toggleSidebar,
+    onOpenAutomation: () => setActiveNav('automation'),
+    onPdfSubTab: tab => { setPdfSubTab(tab); setActiveNav('pdf-toolbox'); },
+    onDocToolsTab: tab => { setDocToolsTab(tab); setActiveNav('doc-tools'); },
+    onQueuePause: () => void jobActions.pause(),
+    onQueueResume: () => void jobActions.resume(),
+    onQueueCancelPending: () => void jobActions.cancelPending(),
+    onQueueClearFinished: () => void jobActions.clearFinished(),
+    onSettingsTab: tab => { setSettingsTab(tab); setActiveNav('settings'); },
+    onOpenRecentFile: handleHistoryOpen,
+    onApplyPreset: preset => void handlePresetQuickPick(preset)
+  }), [t, resolvedTheme, jobSnapshot.paused, historyEntries, presets, handleAddMore,
+    handleAddFolder, openTaskCenter, toggleTheme, toggleSidebar, jobActions, handleHistoryOpen, handlePresetQuickPick]);
 
   const handleGlobalAppend = useCallback((infos: FileInfo[], raws: File[]) => {
     setActiveNav('convert');
@@ -493,6 +554,7 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
       { key: 'output', label: t('settingsTabOutput') },
       { key: 'presets-ai', label: t('settingsTabPresetsAi') },
       { key: 'plugins', label: t('pluginTitle') },
+      { key: 'mcp', label: t('mcpTitle') },
       { key: 'diagnostics', label: t('settingsTabDiagnostics') }
     ];
     return (
@@ -512,6 +574,7 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
         {settingsTab === 'output' && <ConversionSettings {...settingsProps} section="output" />}
         {settingsTab === 'presets-ai' && <ConversionSettings {...settingsProps} section="presets-ai" />}
         {settingsTab === 'plugins' && <PluginsPanel />}
+        {settingsTab === 'mcp' && <McpPanel settings={settings} onSettingsChange={updateSettings} />}
         {settingsTab === 'diagnostics' && (
           <>
             {isElectron && (
@@ -604,10 +667,16 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
         <main className="app-content">
           <React.Suspense fallback={<div className="container" style={{ fontSize: '13px', color: 'var(--text-muted)' }}>…</div>}>
           {activeNav === 'convert' && renderConvertPage()}
-          {activeNav === 'pdf-toolbox' && <div className="container"><PdfToolboxView /></div>}
+          {activeNav === 'pdf-toolbox' && (
+            <div className="container">
+              <PdfToolboxView subTab={pdfSubTab} onSubTabChange={setPdfSubTab} />
+            </div>
+          )}
           {activeNav === 'doc-tools' && (
             <div className="container">
               <DocToolsView
+                tab={docToolsTab}
+                onTabChange={setDocToolsTab}
                 onOpenProofread={(filePath, fileName, proofreadLines) =>
                   setPreviewRequest({ filePath, fileName, proofreadLines })}
               />
@@ -769,6 +838,12 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
       {urlModalOpen && <UrlConvertModal onClose={() => setUrlModalOpen(false)} />}
       {taskCenterOpen && (
         <TaskCenterDrawer snapshot={jobSnapshot} actions={jobActions} onClose={closeTaskCenter} />
+      )}
+      {paletteOpen && (
+        <CommandPalette
+          commands={paletteCommands}
+          onClose={closePalette}
+        />
       )}
       {duplicatePending && (
         <DuplicateConfirmModal

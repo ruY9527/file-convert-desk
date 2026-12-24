@@ -1,0 +1,9 @@
+{
+  "id": "sha256-checksum",
+  "name": "SHA-256 存证校验文件",
+  "version": "1.0.0",
+  "apiVersion": "1",
+  "kind": "post-processor",
+  "entry": "index.js",
+  "description": "每次转换成功后使用 Node 内置 crypto 生成与 sha256sum 兼容的 <output>.sha256 校验文件"
+}

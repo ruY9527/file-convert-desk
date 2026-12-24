@@ -7,10 +7,10 @@ const read = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf
 describe('v2.9 阶段 4：文档/官网对齐与 QA 清单', () => {
   test('package.json / README / CHANGELOG / website / release-notes 版本一致', () => {
     const pkg = JSON.parse(read('package.json'));
-    expect(pkg.version).toBe('3.1.0');
+    const minor = pkg.version.split('.').slice(0, 2).join('.');
     const site = read('website/src/config/site.ts');
-    expect(site).toContain('v3.1 · 完全离线 · MIT 开源');
-    expect(site).toContain('v3.1 · Fully Offline · MIT Open Source');
+    expect(site).toContain(`v${minor} · 完全离线 · MIT 开源`);
+    expect(site).toContain(`v${minor} · Fully Offline · MIT Open Source`);
     expect(read('CHANGELOG.md')).toContain('## v3.0.0');
     expect(read('CHANGELOG.md')).toContain('## v2.9.0');
     expect(read('src/renderer/config/release-notes.ts')).toContain("version: '3.0.0'");

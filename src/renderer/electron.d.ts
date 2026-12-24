@@ -81,6 +81,8 @@ interface ElectronAPI {
   localApiStatus(): Promise<import('../main/local-api').LocalApiStatus>;
   localApiSetEnabled(enabled: boolean, port?: number): Promise<import('../main/local-api').LocalApiStatus>;
   localApiRegenerateToken(): Promise<import('../main/local-api').LocalApiStatus>;
+  mcpGetClientConfig(): Promise<string>;
+  mcpCopyClientConfig(): Promise<boolean>;
   pluginList(): Promise<import('../types/plugin').PluginDescriptor[]>;
   pluginSetEnabled(id: string, enabled: boolean): Promise<import('../types/plugin').PluginDescriptor[]>;
   pluginDisableAll(): Promise<import('../types/plugin').PluginDescriptor[]>;
@@ -148,6 +150,10 @@ interface ElectronAPI {
   onContextMenuStatus(callback: (status: { ok: boolean; message: string }) => void): void;
   onJobsSnapshot(callback: (snapshot: JobQueueSnapshot) => void): void;
   removeJobsSnapshotListener(): void;
+  onOpenTaskCenter(callback: () => void): void;
+  removeOpenTaskCenterListener(): void;
+  onShellNav(callback: (key: 'convert' | 'pdf-toolbox' | 'tasks' | 'redact') => void): void;
+  removeShellNavListener(): void;
 }
 
 declare global {

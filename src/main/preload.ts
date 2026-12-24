@@ -134,6 +134,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   localApiRegenerateToken: (): Promise<import('../main/local-api').LocalApiStatus> =>
     ipcRenderer.invoke('local-api-regenerate-token'),
 
+  // v3.3 阶段 3：本地 MCP Server 配置与一键复制
+  mcpGetClientConfig: (): Promise<string> => ipcRenderer.invoke('mcp-get-client-config'),
+  mcpCopyClientConfig: (): Promise<boolean> => ipcRenderer.invoke('mcp-copy-client-config'),
+
   pluginList: (): Promise<import('../types/plugin').PluginDescriptor[]> => ipcRenderer.invoke('plugin-list'),
   pluginSetEnabled: (id: string, enabled: boolean): Promise<import('../types/plugin').PluginDescriptor[]> =>
     ipcRenderer.invoke('plugin-set-enabled', id, enabled),
@@ -258,5 +262,19 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   removeJobsSnapshotListener: () => {
     ipcRenderer.removeAllListeners('jobs-snapshot');
+  },
+
+  // v3.3 阶段 4：聚合通知点击展开任务中心 / Jump List & Dock 快捷导航
+  onOpenTaskCenter: (callback: () => void) => {
+    ipcRenderer.on('open-task-center', () => callback());
+  },
+  removeOpenTaskCenterListener: () => {
+    ipcRenderer.removeAllListeners('open-task-center');
+  },
+  onShellNav: (callback: (key: 'convert' | 'pdf-toolbox' | 'tasks' | 'redact') => void) => {
+    ipcRenderer.on('shell-nav', (_, key) => callback(key));
+  },
+  removeShellNavListener: () => {
+    ipcRenderer.removeAllListeners('shell-nav');
   }
 });

@@ -1,0 +1,397 @@
+/**
+ * v3.3 阶段 3：可选本地 MCP Server（标准换行分隔 JSON-RPC 2.0 stdio，零重型依赖）。
+ * 安全铁律：
+ * 1. 默认 enabled: false、allowedDirs: []，绝不因启动 CLI 自动放行任何路径；
+ * 2. 涉及文件路径的工具调用必须经 path.resolve 严格落在白名单目录内（Windows 大小写不敏感、
+ *    防 .. 穿越与软链越界）；白名单为空或越界一律拒绝并返回明确错误；
+ * 3. 仅 stdio 通信，不监听任何端口、不发起网络请求、不落敏感到日志。
+ */
+import * as fs from 'fs';
+import * as path from 'path';
+import * as readline from 'readline';
+import { FileConverter } from '../converter';
+import { getCapabilityTable, createAdapterRegistry, getOutputFormats } from '../converter/adapters';
+import { analyzeDocuments } from '../converter/doc-stats';
+import { diffDocuments } from '../converter/doc-diff';
+import { splitPdf } from '../converter/pdf-tools';
+import { applyRedactions, RedactRuleConfig, scanSensitiveText } from '../converter/redact-service';
+import { FileFormat } from '../types';
+import { listPresets } from './preset-store';
+
+export const MCP_PROTOCOL_VERSION = '2024-11-05';
+export const MCP_SERVER_NAME = 'file-convert-desk';
+export const MCP_MAX_LINE_BYTES = 256 * 1024;
+
+/** MCP redact_text 默认启用全部内置脱敏规则（.opt-in 语义由调用方按需覆盖） */
+export const DEFAULT_MCP_REDACT_RULES: RedactRuleConfig = {
+  phone: true, 'id-card': true, email: true, 'bank-card': true, ip: true
+};
+
+export interface McpToolDefinition {
+  name: string;
+  description: string;
+  inputSchema: { type: 'object'; properties: Record<string, unknown>; required?: string[] };
+}
+
+export const MCP_TOOLS: McpToolDefinition[] = [
+  {
+    name: 'convert_document',
+    description: '将白名单目录内的文档转换为目标格式，输出到白名单目录内',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        inputPath: { type: 'string', description: '白名单目录内的源文件绝对路径' },
+        targetFormat: { type: 'string', description: '目标格式，如 pdf / docx / md / html / txt / xlsx / csv' },
+        outputDir: { type: 'string', description: '可选：白名单目录内的输出目录' },
+        presetId: { type: 'string', description: '可选：预设 ID' },
+        pageRanges: { type: 'string', description: '可选：PDF 页码范围，如 1-3, 5' }
+      },
+      required: ['inputPath', 'targetFormat']
+    }
+  },
+  {
+    name: 'get_document_stats',
+    description: '统计白名单目录内文档的字数、字符数、段落与预计阅读时长',
+    inputSchema: {
+      type: 'object',
+      properties: { inputPath: { type: 'string', description: '白名单目录内的文件绝对路径' } },
+      required: ['inputPath']
+    }
+  },
+  {
+    name: 'extract_pdf_pages',
+    description: '按页码范围提取或拆分白名单目录内的 PDF 页面',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        inputPath: { type: 'string', description: '白名单目录内的 PDF 路径' },
+        pageRanges: { type: 'string', description: '页码范围，如 1-3, 5' },
+        outputDir: { type: 'string', description: '白名单目录内的输出目录' },
+        mode: { type: 'string', enum: ['extract-single', 'split-multiple'], description: '提取合并或逐页拆分' }
+      },
+      required: ['inputPath', 'pageRanges', 'outputDir']
+    }
+  },
+  {
+    name: 'redact_text',
+    description: '纯内存脱敏文本（手机号/身份证/邮箱/银行卡/IP/自定义），不写盘、不回传原始敏感内容',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        text: { type: 'string', description: '待脱敏文本' },
+        rules: { type: 'object', description: '可选：启用的规则开关，如 { "phone": true, "email": true }' }
+      },
+      required: ['text']
+    }
+  },
+  {
+    name: 'diff_documents',
+    description: '对比白名单目录内两份文档的行级差异，返回摘要与前 50 条差异行',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        leftPath: { type: 'string', description: '左侧文件绝对路径' },
+        rightPath: { type: 'string', description: '右侧文件绝对路径' }
+      },
+      required: ['leftPath', 'rightPath']
+    }
+  },
+  {
+    name: 'list_presets',
+    description: '列出可用转换预设（无需参数，不访问文件系统路径）',
+    inputSchema: { type: 'object', properties: {} }
+  },
+  {
+    name: 'list_supported_formats',
+    description: '返回动态能力表（输入格式到目标格式列表）',
+    inputSchema: { type: 'object', properties: {} }
+  }
+];
+
+export interface JsonRpcRequest {
+  jsonrpc: '2.0';
+  id?: string | number | null;
+  method?: string;
+  params?: Record<string, unknown>;
+}
+
+export interface JsonRpcResponse {
+  jsonrpc: '2.0';
+  id: string | number | null;
+  result?: unknown;
+  error?: { code: number; message: string };
+}
+
+export interface McpToolDeps {
+  userDataDir: string;
+  isEnabled: () => boolean;
+  getAllowedDirs: () => string[];
+  version?: string;
+  converter?: FileConverter;
+}
+
+export class McpSecurityError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'McpSecurityError';
+  }
+}
+
+function caseFold(p: string): string {
+  return process.platform === 'win32' ? p.toLowerCase() : p;
+}
+
+export function isPathContained(child: string, parent: string): boolean {
+  const sep = process.platform === 'win32' ? '\\' : path.sep;
+  const c = caseFold(child);
+  const p = caseFold(parent);
+  return c === p || c.startsWith(p.endsWith(sep) ? p : p + sep);
+}
+
+function resolvePath(target: string): string {
+  return process.platform === 'win32' ? path.win32.resolve(target) : path.resolve(target);
+}
+
+const isContained = isPathContained;
+
+/**
+ * 严格校验路径是否落在白名单目录内。
+ * - 词法层面：path.resolve 归一化后严格前缀匹配（自动阻断 .. 穿越与同前缀误判，如 /a/b2 不属于 /a/b）；
+ * - 真实路径层面：对已存在路径用 fs.realpathSync 复核，阻断软链/ junction 越界；
+ * - 目标尚不存在（如输出文件）时，向上找到最近存在的父目录做 realpath 复核。
+ */
+export function isPathInAllowedDirs(targetPath: string, allowedDirs: string[]): boolean {
+  if (typeof targetPath !== 'string' || !targetPath.trim() || targetPath.includes('\0')) return false;
+  if (!Array.isArray(allowedDirs) || allowedDirs.length === 0) return false;
+  const resolved = resolvePath(targetPath);
+  for (const dir of allowedDirs) {
+    if (typeof dir !== 'string' || !dir.trim() || dir.includes('\0')) continue;
+    const allowed = resolvePath(dir);
+    if (!isContained(resolved, allowed)) continue;
+    try {
+      const realAllowed = fs.realpathSync(allowed);
+      const realTarget = fs.realpathSync(resolved);
+      if (isContained(realTarget, realAllowed)) return true;
+    } catch {
+      // 目标可能尚不存在：校验最近存在的祖先目录的真实路径
+      let cursor = path.dirname(resolved);
+      try {
+        const realAllowed = fs.realpathSync(allowed);
+        for (;;) {
+          try {
+            const realParent = fs.realpathSync(cursor);
+            if (isContained(realParent, realAllowed)) return true;
+            break;
+          } catch {
+            const next = path.dirname(cursor);
+            if (next === cursor) break;
+            cursor = next;
+          }
+        }
+      } catch {
+        // 白名单目录本身不存在则不放行
+      }
+    }
+  }
+  return false;
+}
+
+/** 白名单校验失败时抛出明确错误 */
+export function assertAllowedPath(targetPath: string, allowedDirs: string[]): string {
+  if (!Array.isArray(allowedDirs) || allowedDirs.length === 0) {
+    throw new McpSecurityError('拒绝访问：MCP 白名单目录为空，请先在「设置 → 本地服务 / MCP」添加允许目录');
+  }
+  if (!isPathInAllowedDirs(targetPath, allowedDirs)) {
+    throw new McpSecurityError('拒绝访问：路径不在 MCP 白名单目录内（已阻止 .. 穿越或软链越界）');
+  }
+  return resolvePath(targetPath);
+}
+
+function stringArg(args: Record<string, unknown>, key: string): string {
+  const value = args[key];
+  if (typeof value !== 'string' || !value.trim()) throw new Error(`缺少必需字符串参数：${key}`);
+  return value;
+}
+
+function toolSuccess(payload: unknown): { content: { type: 'text'; text: string }[]; isError: boolean } {
+  return { content: [{ type: 'text', text: JSON.stringify(payload) }], isError: false };
+}
+
+/** 执行单个 MCP 工具（已由调用方验证 enabled） */
+export async function callMcpTool(name: string, args: Record<string, unknown>, deps: McpToolDeps): Promise<unknown> {
+  const allowedDirs = deps.getAllowedDirs();
+  const converter = deps.converter || new FileConverter();
+  const outputFormats = getOutputFormats(converter.adapters);
+
+  switch (name) {
+    case 'convert_document': {
+      const inputPath = assertAllowedPath(stringArg(args, 'inputPath'), allowedDirs);
+      const targetFormat = stringArg(args, 'targetFormat') as FileFormat;
+      if (!outputFormats.includes(targetFormat)) throw new Error(`不支持的目标格式：${targetFormat}`);
+      const outputDir = typeof args.outputDir === 'string' && args.outputDir.trim()
+        ? assertAllowedPath(args.outputDir, allowedDirs) : undefined;
+      const presetId = typeof args.presetId === 'string' ? args.presetId : undefined;
+      const preset = presetId ? listPresets(deps.userDataDir).find(p => p.id === presetId) : undefined;
+      if (presetId && !preset) throw new Error(`找不到预设：${presetId}`);
+      const result = await converter.convert(inputPath, {
+        ...(preset?.options || {}),
+        targetFormat,
+        outputDir,
+        pageRanges: typeof args.pageRanges === 'string' ? args.pageRanges : undefined,
+        conflictStrategy: 'auto-number'
+      });
+      return toolSuccess({ success: result.success, outputPath: result.outputPath, error: result.error });
+    }
+    case 'get_document_stats': {
+      const inputPath = assertAllowedPath(stringArg(args, 'inputPath'), allowedDirs);
+      const summary = await analyzeDocuments([inputPath]);
+      return toolSuccess({ item: summary.items[0], totals: summary.totals });
+    }
+    case 'extract_pdf_pages': {
+      const inputPath = assertAllowedPath(stringArg(args, 'inputPath'), allowedDirs);
+      const pageRanges = stringArg(args, 'pageRanges');
+      const outputDir = assertAllowedPath(stringArg(args, 'outputDir'), allowedDirs);
+      const mode = args.mode === 'split-multiple' ? 'split-multiple' : 'extract-single';
+      const outputs = await splitPdf(inputPath, pageRanges, outputDir, mode);
+      return toolSuccess({ outputs });
+    }
+    case 'redact_text': {
+      const text = stringArg(args, 'text');
+      const rules = (args.rules && typeof args.rules === 'object'
+        ? args.rules : DEFAULT_MCP_REDACT_RULES) as RedactRuleConfig;
+      const matches = scanSensitiveText(text, rules);
+      const redactedText = applyRedactions(text, matches);
+      // 仅返回规则/位置/替换长度，绝不回传原始敏感片段
+      return toolSuccess({
+        redactedText,
+        matches: matches.map(m => ({ rule: m.rule, start: m.start, end: m.end, replacement: m.replacement }))
+      });
+    }
+    case 'diff_documents': {
+      const leftPath = assertAllowedPath(stringArg(args, 'leftPath'), allowedDirs);
+      const rightPath = assertAllowedPath(stringArg(args, 'rightPath'), allowedDirs);
+      const result = await diffDocuments(leftPath, rightPath);
+      return toolSuccess({
+        summary: result.summary,
+        truncated: result.truncated,
+        leftLineCount: result.leftLineCount,
+        rightLineCount: result.rightLineCount,
+        lines: result.lines.slice(0, 50)
+      });
+    }
+    case 'list_presets': {
+      return toolSuccess({ presets: listPresets(deps.userDataDir) });
+    }
+    case 'list_supported_formats': {
+      return toolSuccess({ capabilities: getCapabilityTable(createAdapterRegistry()) });
+    }
+    default:
+      throw new Error(`未知工具：${name}`);
+  }
+}
+
+/** 处理单条 JSON-RPC 2.0 消息；通知类消息返回 null */
+export async function handleMcpRequest(request: unknown, deps: McpToolDeps): Promise<JsonRpcResponse | null> {
+  if (!request || typeof request !== 'object') {
+    return { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } };
+  }
+  const req = request as JsonRpcRequest;
+  const id = req.id === undefined ? null : req.id;
+  if (req.jsonrpc !== '2.0' || typeof req.method !== 'string') {
+    return { jsonrpc: '2.0', id, error: { code: -32600, message: 'Invalid Request' } };
+  }
+
+  switch (req.method) {
+    case 'initialize':
+      return {
+        jsonrpc: '2.0', id,
+        result: {
+          protocolVersion: MCP_PROTOCOL_VERSION,
+          capabilities: { tools: {} },
+          serverInfo: { name: MCP_SERVER_NAME, version: deps.version || '3.3.0' }
+        }
+      };
+    case 'notifications/initialized':
+      return null;
+    case 'ping':
+      return { jsonrpc: '2.0', id, result: {} };
+    case 'tools/list':
+      return { jsonrpc: '2.0', id, result: { tools: MCP_TOOLS } };
+    case 'tools/call': {
+      const params = req.params || {};
+      const name = typeof params.name === 'string' ? params.name : '';
+      const args = params.arguments && typeof params.arguments === 'object'
+        ? params.arguments as Record<string, unknown> : {};
+      if (!deps.isEnabled()) {
+        return toolFailureResponse(id, '拒绝执行：本地 MCP Server 未启用，请先在「设置 → 本地服务 / MCP」打开开关');
+      }
+      try {
+        const result = await callMcpTool(name, args, deps);
+        return { jsonrpc: '2.0', id, result };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return toolFailureResponse(id, message);
+      }
+    }
+    default:
+      return { jsonrpc: '2.0', id, error: { code: -32601, message: `Method not found: ${req.method}` } };
+  }
+}
+
+function toolFailureResponse(id: string | number | null, message: string): JsonRpcResponse {
+  return {
+    jsonrpc: '2.0', id,
+    result: { content: [{ type: 'text', text: message }], isError: true }
+  };
+}
+
+/** stdio 传输：逐行读取 JSON-RPC 请求并逐行写回响应 */
+export async function runMcpStdio(
+  deps: McpToolDeps,
+  input: NodeJS.ReadableStream = process.stdin,
+  output: NodeJS.WritableStream = process.stdout
+): Promise<number> {
+  const rl = readline.createInterface({ input, crlfDelay: Infinity });
+  for await (const line of rl) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (Buffer.byteLength(trimmed, 'utf-8') > MCP_MAX_LINE_BYTES) {
+      output.write(`${JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Request too large' } })}\n`);
+      continue;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      output.write(`${JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } })}\n`);
+      continue;
+    }
+    const response = await handleMcpRequest(parsed, deps);
+    if (response) output.write(`${JSON.stringify(response)}\n`);
+  }
+  return 0;
+}
+
+/** 一键复制用的 MCP 客户端配置 JSON（自动填入可执行路径与子命令） */
+export interface McpClientConfig {
+  mcpServers: Record<string, { command: string; args: string[]; env?: Record<string, string> }>;
+}
+
+export function buildMcpClientConfig(options: {
+  execPath?: string;
+  cliPath?: string;
+  /** 是否在 Electron 运行时（需 ELECTRON_RUN_AS_NODE=1 让 Electron 以纯 Node 方式跑 CLI） */
+  electronRuntime?: boolean;
+  packaged?: boolean;
+} = {}): McpClientConfig {
+  const execPath = options.execPath || process.execPath;
+  const cliPath = options.cliPath || path.resolve(__dirname, '../cli/index.js');
+  const entry: McpClientConfig['mcpServers'][string] = {
+    command: execPath,
+    args: [cliPath, 'mcp']
+  };
+  if (options.electronRuntime || options.packaged) {
+    entry.env = { ELECTRON_RUN_AS_NODE: '1' };
+  }
+  return { mcpServers: { [MCP_SERVER_NAME]: entry } };
+}

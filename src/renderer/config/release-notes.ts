@@ -7,6 +7,24 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '3.3.0',
+    date: '2026-12-24',
+    highlights: [
+      'Ctrl/Cmd + K 全局命令面板：中文 / 英文 / 拼音首字母模糊搜索，1 秒直达任意 PDF 子工具、文档工具、任务中心、设置与最近文件',
+      '3 个官方示范插件：简繁互转、sha256sum 存证校验文件、图片体积巡检（独立 plugins-examples/，默认不启用）',
+      '默认关闭、白名单保护的本地 MCP Server：7 个原子工具，一键复制客户端配置 JSON，越界路径一律拒绝',
+      '批量完成聚合系统通知（1500ms 合并为 1 条）与 Windows Jump List / macOS Dock 快捷入口'
+    ]
+  },
+  {
+    version: '3.2.0',
+    date: '2026-12-24',
+    highlights: [
+      '全局任务中心：可视化队列抽屉、侧栏状态胶囊、暂停/恢复/置顶/重试/清理与来源徽章',
+      '防重复转换：mtimeMs + size 指纹强去重与近期已完成软提醒，后台来源严格静默去重'
+    ]
+  },
+  {
     version: '3.1.0',
     date: '2026-12-24',
     highlights: [

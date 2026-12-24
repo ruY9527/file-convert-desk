@@ -1,0 +1,9 @@
+{
+  "id": "zh-conv",
+  "name": "简繁中文常用字互转",
+  "version": "1.0.0",
+  "apiVersion": "1",
+  "kind": "post-processor",
+  "entry": "index.js",
+  "description": "对 .txt / .md / .html 输出做轻量纯 JS 常用字简繁互转（默认简→繁，可在 config.json 或环境变量配置方向）"
+}

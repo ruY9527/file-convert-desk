@@ -7,6 +7,8 @@ import { SUPPORTED_EXTENSIONS, detectFormat } from '../converter';
 import { ConversionOptions, ConversionPreset, FileFormat } from '../types';
 import { listPresets } from '../main/preset-store';
 import { scanFolder } from '../main/folder-scanner';
+import { runMcpStdio } from '../main/mcp-server';
+import { loadSettings } from '../main/settings-store';
 
 export interface CliRunOptions {
   userDataDir?: string;
@@ -49,6 +51,16 @@ export async function runCli(argv: string[], options: CliRunOptions = {}): Promi
   const log = options.stderr || (() => {});
   const [command, ...rest] = argv;
   const converter = new FileConverter();
+
+  // v3.3 阶段 3：fcd mcp——标准换行分隔 JSON-RPC 2.0 stdio 服务（默认关闭 + 白名单保护）
+  if (command === 'mcp') {
+    const code = await runMcpStdio({
+      userDataDir,
+      isEnabled: () => loadSettings(userDataDir).mcpConfig.enabled === true,
+      getAllowedDirs: () => loadSettings(userDataDir).mcpConfig.allowedDirs || []
+    });
+    return { exitCode: code === 0 ? 0 : 1, stdout: '' };
+  }
 
   try {
     const parsed = parseArgs({
@@ -161,10 +173,11 @@ export async function runCli(argv: string[], options: CliRunOptions = {}): Promi
   }
 }
 
-/** CLI 入口：stdout 只输出结果，进度与错误走 stderr */
+/** CLI 入口：stdout 只输出结果，进度与错误走 stderr；mcp 子命令独占 stdio 不追加换行 */
 export async function main(): Promise<void> {
-  const result = await runCli(process.argv.slice(2));
-  process.stdout.write(`${result.stdout}\n`);
+  const argv = process.argv.slice(2);
+  const result = await runCli(argv);
+  if (argv[0] !== 'mcp' && result.stdout) process.stdout.write(`${result.stdout}\n`);
   process.exitCode = result.exitCode;
 }
 

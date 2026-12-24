@@ -259,8 +259,20 @@ export interface AppSettings {
   onboardingCompleted?: boolean;
   /** v3.2：是否对「近期已完成且未修改」文件弹出软提醒（进行中强去重始终保留） */
   warnDuplicateCompleted?: boolean;
+  /** v3.3 阶段 3：本地 MCP Server 配置（默认关闭且默认空白名单） */
+  mcpConfig: McpConfig;
+  /** v3.3 阶段 4：批量完成聚合系统通知（默认开启） */
+  notifyOnBatchComplete?: boolean;
   windowBounds?: { x: number; y: number; width: number; height: number };
 }
+
+/** v3.3 阶段 3：本地 MCP Server 安全配置 */
+export interface McpConfig {
+  enabled: boolean;
+  allowedDirs: string[];
+}
+
+export const DEFAULT_MCP_CONFIG: McpConfig = { enabled: false, allowedDirs: [] };
 
 export const DEFAULT_AI_CONFIG: AiConfig = {
   enabled: false,
@@ -300,7 +312,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   sidebarCollapsed: false,
   postProcessHook: { enabled: false, scriptPath: '' },
   onboardingCompleted: false,
-  warnDuplicateCompleted: true
+  warnDuplicateCompleted: true,
+  mcpConfig: { ...DEFAULT_MCP_CONFIG, allowedDirs: [] },
+  notifyOnBatchComplete: true
 };
 
 /** 系统真实路径，由主进程通过 app.getPath 获取 */
