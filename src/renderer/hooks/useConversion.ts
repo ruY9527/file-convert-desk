@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useRef, ChangeEvent } from 'react';
+import type { DuplicateCheckResult } from '../../main/duplicate-check';
 import {
   AppSettings,
   ConversionOptions,
@@ -55,6 +56,13 @@ interface AiDiffRequest {
   resolve: (accepted: boolean) => void;
 }
 
+/** v3.2：转换提交前重复检测弹窗所需上下文 */
+export interface DuplicatePending {
+  checks: DuplicateCheckResult[];
+  items: BatchResultItem[];
+  contexts: QueueContext[];
+}
+
 const AI_TEXT_EXTENSIONS = ['.md', '.markdown', '.txt', '.html', '.htm', '.csv'];
 
 const STATUS_LABEL: Record<QueueStatus, string> = {
@@ -80,6 +88,7 @@ export function useConversion() {
   const [batchResults, setBatchResults] = useState<BatchResultItem[]>([]);
   const [passwordRequest, setPasswordRequest] = useState<PasswordRequest | null>(null);
   const [aiDiffRequest, setAiDiffRequest] = useState<AiDiffRequest | null>(null);
+  const [duplicatePending, setDuplicatePending] = useState<DuplicatePending | null>(null);
   const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([]);
   const [fileSettings, setFileSettings] = useState<{ targetFormat: FileFormat; outputPath?: string }[]>([]);
   const [outputFormats, setOutputFormats] = useState<FileFormat[]>(getCapabilityOutputFormats());
@@ -347,6 +356,25 @@ export function useConversion() {
     }
   }, [settings.aiConfig, requestAiDiff]);
 
+  /** v3.2：统一构造转换选项，供实际转换与重复检测共用，确保 dedupKey 一致 */
+  const buildConversionOptions = useCallback((context: QueueContext, index: number): ConversionOptions => ({
+    targetFormat: context.targetFormat,
+    outputDir: context.outputPath ? undefined : resolveOutputDir(),
+    outputPath: context.outputPath || undefined,
+    conflictStrategy: settings.conflictStrategy,
+    pageSize: settings.pageSize,
+    margins: settings.margins,
+    pdfTheme: settings.pdfTheme,
+    pageOrientation: settings.defaultOrientation,
+    filenameTemplate: settings.filenameTemplate || undefined,
+    fileIndex: index + 1,
+    relativeDir: context.file.relativeDir,
+    folderOutputMode: settings.folderOutputMode,
+    pdfHeaderFooter: settings.pdfHeaderFooter,
+    customCss: settings.customCss || undefined,
+    docxStyle: settings.docxStyle
+  }), [resolveOutputDir, settings]);
+
   /** 并发执行队列（默认 2），逐项更新状态；取消后未开始项标记为已取消 */
   const runQueue = useCallback(async (
     items: BatchResultItem[],
@@ -385,23 +413,7 @@ export function useConversion() {
         try {
           let converted: { success: boolean; outputPath?: string; error?: string; code?: string; report?: ConversionReport };
           if (window.electronAPI) {
-            const options: ConversionOptions = {
-              targetFormat: context.targetFormat,
-              outputDir: context.outputPath ? undefined : resolveOutputDir(),
-              outputPath: context.outputPath || undefined,
-              conflictStrategy: settings.conflictStrategy,
-              pageSize: settings.pageSize,
-              margins: settings.margins,
-              pdfTheme: settings.pdfTheme,
-              pageOrientation: settings.defaultOrientation,
-              filenameTemplate: settings.filenameTemplate || undefined,
-              fileIndex: index + 1,
-              relativeDir: context.file.relativeDir,
-              folderOutputMode: settings.folderOutputMode,
-              pdfHeaderFooter: settings.pdfHeaderFooter,
-              customCss: settings.customCss || undefined,
-              docxStyle: settings.docxStyle
-            };
+            const options = buildConversionOptions(context, index);
             converted = await convertWithConfirm(context.file.path, options);
 
             if (converted.code === 'PASSWORD_REQUIRED' || converted.code === 'PASSWORD_INCORRECT') {
@@ -505,7 +517,9 @@ export function useConversion() {
             status: item.success ? 'success' : 'error',
             error: item.error,
             duration: item.duration,
-            createdAt: new Date().toISOString()
+            createdAt: new Date().toISOString(),
+            sourceMtimeMs: context.file.mtimeMs,
+            sourceSize: context.file.size
           });
         } catch (err) {
           console.error('记录历史失败:', err);
@@ -541,11 +555,27 @@ export function useConversion() {
     }
 
     finish(finalResults);
-  }, [resolveOutputDir, settings, convertWithConfirm, requestPassword, runAiPostProcess, refreshHistory, finish, t]);
+  }, [buildConversionOptions, settings, convertWithConfirm, requestPassword, runAiPostProcess, refreshHistory, finish, t]);
+
+  /** v3.2：真正启动转换（供前置重复检测通过后调用） */
+  const startConvert = useCallback(async (
+    items: BatchResultItem[], contexts: QueueContext[]
+  ) => {
+    convertingRef.current = true;
+    setState('converting');
+    setResult(null);
+    setBatchResults([]);
+    setQueue(items);
+    setProgress({ status: 'reading', progress: 0, message: t('statusPending') });
+    try {
+      await runQueue(items, contexts);
+    } finally {
+      convertingRef.current = false;
+    }
+  }, [runQueue, t]);
 
   const handleConvert = useCallback(async () => {
     if (files.length === 0 || convertingRef.current) return;
-    convertingRef.current = true;
     updateSettings({ lastTargetFormat: targetFormat });
 
     const items: BatchResultItem[] = files.map((file, index) => ({
@@ -563,17 +593,56 @@ export function useConversion() {
       outputPath: (fileSettings[index] || {}).outputPath
     }));
 
-    setState('converting');
-    setResult(null);
-    setBatchResults([]);
-    setQueue(items);
-    setProgress({ status: 'reading', progress: 0, message: t('statusPending') });
-    try {
-      await runQueue(items, contexts);
-    } finally {
-      convertingRef.current = false;
+    // v3.2：提交前批量重复检测（进行中强提醒始终保留，近期已完成软提醒受设置开关控制）
+    if (window.electronAPI) {
+      try {
+        const checks = await window.electronAPI.jobsCheckDuplicates(
+          contexts.map((context, index) => ({
+            inputPath: context.file.path,
+            targetFormat: context.targetFormat,
+            options: buildConversionOptions(context, index)
+          }))
+        );
+        const warnCompleted = settings.warnDuplicateCompleted !== false;
+        const relevant = checks.filter(check =>
+          check.status === 'active' || (warnCompleted && check.status === 'recent-completed')
+        );
+        if (relevant.length > 0) {
+          setDuplicatePending({ checks: relevant, items, contexts });
+          return;
+        }
+      } catch (err) {
+        console.error('重复检测失败，按正常流程提交:', err);
+      }
     }
-  }, [files, rawFiles, fileSettings, targetFormat, runQueue, updateSettings]);
+
+    await startConvert(items, contexts);
+  }, [files, rawFiles, fileSettings, targetFormat, buildConversionOptions, settings.warnDuplicateCompleted, startConvert, updateSettings]);
+
+  /** v3.2：处理重复弹窗选择（跳过重复项 / 全部强制转换） */
+  const resolveDuplicate = useCallback((
+    action: 'skip' | 'force',
+    dontWarnCompleted: boolean
+  ) => {
+    const pending = duplicatePending;
+    setDuplicatePending(null);
+    if (!pending) return;
+    if (dontWarnCompleted) updateSettings({ warnDuplicateCompleted: false });
+    if (action === 'force') {
+      void startConvert(pending.items, pending.contexts);
+      return;
+    }
+    const duplicatePaths = new Set(pending.checks.map(check => check.inputPath));
+    const keptItems = pending.items.filter(item => !item.sourcePath || !duplicatePaths.has(item.sourcePath));
+    const keptContexts = pending.contexts.filter(ctx => !duplicatePaths.has(ctx.file.path));
+    if (keptItems.length === 0) {
+      toast(t('dupAllSkipped'), 'info');
+      return;
+    }
+    void startConvert(keptItems, keptContexts);
+  }, [duplicatePending, updateSettings, startConvert, toast, t]);
+
+  const closeDuplicate = useCallback(() => setDuplicatePending(null), []);
 
   const handleCancel = useCallback(() => {
     if (!cancelRef.current) {
@@ -785,6 +854,9 @@ export function useConversion() {
     handleFileOutputPathChange,
     handleBulkFormatChange,
     handleConvert,
+    duplicatePending,
+    resolveDuplicate,
+    closeDuplicate,
     handleCancel,
     handleRetryFailed,
     handlePasswordSubmit,

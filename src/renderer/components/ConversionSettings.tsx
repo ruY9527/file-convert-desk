@@ -179,6 +179,17 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
             </div>
           </SettingsRow>
 
+          <SettingsRow title={t('warnDuplicateCompletedTitle')} desc={t('warnDuplicateCompletedHint')}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px' }}>
+              <input
+                type="checkbox"
+                checked={settings.warnDuplicateCompleted !== false}
+                onChange={e => change({ warnDuplicateCompleted: e.target.checked })}
+              />
+              {t('warnDuplicateCompletedTitle')}
+            </label>
+          </SettingsRow>
+
           {isElectron && (
             <SystemIntegrationPanel settings={settings} onSettingsChange={change} standalone mode="integration" />
           )}

@@ -4,6 +4,8 @@ import { RedactMatch, RedactRuleConfig } from '../converter/redact-service';
 import { PdfAnnotation } from '../converter/pdf-annotate';
 import { SignatureItem } from './signature-store';
 import { LocalStats } from './local-stats';
+import type { JobQueueSnapshot } from './job-queue';
+import type { DuplicateCheckItem, DuplicateCheckResult } from './duplicate-check';
 
 export interface PresetImportResult {
   imported: ConversionPreset[];
@@ -44,6 +46,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
   jobCancel: (jobId: string): Promise<boolean> => ipcRenderer.invoke('job-cancel', jobId),
   jobStatus: (jobId: string): Promise<unknown> => ipcRenderer.invoke('job-status', jobId),
   jobList: (): Promise<unknown[]> => ipcRenderer.invoke('job-list'),
+
+  // v3.2：全局任务队列与防重复转换
+  jobsList: (): Promise<JobQueueSnapshot> => ipcRenderer.invoke('jobs-list'),
+  jobsCheckDuplicates: (items: DuplicateCheckItem[]): Promise<DuplicateCheckResult[]> =>
+    ipcRenderer.invoke('jobs-check-duplicates', items),
+  jobsCancel: (jobId: string): Promise<boolean> => ipcRenderer.invoke('jobs-cancel', jobId),
+  jobsMoveFront: (jobId: string): Promise<boolean> => ipcRenderer.invoke('jobs-move-front', jobId),
+  jobsRetry: (jobId: string): Promise<boolean> => ipcRenderer.invoke('jobs-retry', jobId),
+  jobsPause: (): Promise<void> => ipcRenderer.invoke('jobs-pause'),
+  jobsResume: (): Promise<void> => ipcRenderer.invoke('jobs-resume'),
+  jobsCancelPending: (): Promise<number> => ipcRenderer.invoke('jobs-cancel-pending'),
+  jobsClearFinished: (): Promise<number> => ipcRenderer.invoke('jobs-clear-finished'),
 
   getFileInfo: (filePath: string): Promise<FileInfo> =>
     ipcRenderer.invoke('get-file-info', filePath),
@@ -237,5 +251,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   onContextMenuStatus: (callback: (status: { ok: boolean; message: string }) => void) => {
     ipcRenderer.on('context-menu-status', (_, status) => callback(status));
+  },
+
+  onJobsSnapshot: (callback: (snapshot: JobQueueSnapshot) => void) => {
+    ipcRenderer.on('jobs-snapshot', (_, snapshot) => callback(snapshot));
+  },
+  removeJobsSnapshotListener: () => {
+    ipcRenderer.removeAllListeners('jobs-snapshot');
   }
 });

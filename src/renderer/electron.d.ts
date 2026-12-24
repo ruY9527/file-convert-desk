@@ -3,6 +3,8 @@ import { RedactMatch, RedactRuleConfig } from '../converter/redact-service';
 import { PdfAnnotation } from '../converter/pdf-annotate';
 import { SignatureItem } from '../main/signature-store';
 import { LocalStats } from '../main/local-stats';
+import type { JobQueueSnapshot } from '../main/job-queue';
+import type { DuplicateCheckItem, DuplicateCheckResult } from '../main/duplicate-check';
 
 interface ElectronAPI {
   selectFiles(): Promise<string[]>;
@@ -33,6 +35,15 @@ interface ElectronAPI {
   jobCancel(jobId: string): Promise<boolean>;
   jobStatus(jobId: string): Promise<unknown>;
   jobList(): Promise<unknown[]>;
+  jobsList(): Promise<JobQueueSnapshot>;
+  jobsCheckDuplicates(items: DuplicateCheckItem[]): Promise<DuplicateCheckResult[]>;
+  jobsCancel(jobId: string): Promise<boolean>;
+  jobsMoveFront(jobId: string): Promise<boolean>;
+  jobsRetry(jobId: string): Promise<boolean>;
+  jobsPause(): Promise<void>;
+  jobsResume(): Promise<void>;
+  jobsCancelPending(): Promise<number>;
+  jobsClearFinished(): Promise<number>;
   getFileInfo(filePath: string): Promise<FileInfo>;
   openFile(filePath: string): Promise<void>;
   openFolder(folderPath: string): Promise<void>;
@@ -135,6 +146,8 @@ interface ElectronAPI {
   removeThemeChangedListener(): void;
   onMiniShortcutStatus(callback: (status: { ok: boolean; message: string }) => void): void;
   onContextMenuStatus(callback: (status: { ok: boolean; message: string }) => void): void;
+  onJobsSnapshot(callback: (snapshot: JobQueueSnapshot) => void): void;
+  removeJobsSnapshotListener(): void;
 }
 
 declare global {

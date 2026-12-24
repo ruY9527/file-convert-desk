@@ -50,6 +50,7 @@ const jobQueue = new JobQueue(createWorkerFactory(), renderHtmlToPdf, {
       message: job.message
     });
   },
+  onSnapshot: snapshot => { mainWindow?.webContents.send('jobs-snapshot', snapshot); },
   onSuccess: (job, result) => {
     if (result.outputPath) {
       dispatchPostProcess(app.getPath('userData'), job.inputPath, result.outputPath, job.options.targetFormat);

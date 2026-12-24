@@ -31,6 +31,8 @@ export interface FileInfo {
   size: number;
   /** 批量扫文件夹时相对于所选根目录的子目录（v2.2 阶段 1） */
   relativeDir?: string;
+  /** 源文件最后修改时间（v3.2 防重复：用于近期已完成软提醒指纹校验） */
+  mtimeMs?: number;
 }
 
 export function createFileInfo(path: string, name: string, format: FileFormat, size: number): FileInfo {
@@ -255,6 +257,8 @@ export interface AppSettings {
   scheduledTasks?: ScheduledTaskRule[];
   /** 3 步首次引导是否已完成（v3.0 阶段 1）：老用户升级后不弹，仅全新安装触发 */
   onboardingCompleted?: boolean;
+  /** v3.2：是否对「近期已完成且未修改」文件弹出软提醒（进行中强去重始终保留） */
+  warnDuplicateCompleted?: boolean;
   windowBounds?: { x: number; y: number; width: number; height: number };
 }
 
@@ -295,7 +299,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   homeQuickPanelCollapsed: false,
   sidebarCollapsed: false,
   postProcessHook: { enabled: false, scriptPath: '' },
-  onboardingCompleted: false
+  onboardingCompleted: false,
+  warnDuplicateCompleted: true
 };
 
 /** 系统真实路径，由主进程通过 app.getPath 获取 */
@@ -347,6 +352,9 @@ export interface HistoryEntry {
   tags?: string[];
   /** 用户备注（v2.8） */
   note?: string;
+  /** v3.2：源文件指纹（正则化 mtimeMs + size），旧记录缺失时不触发软拦截 */
+  sourceMtimeMs?: number;
+  sourceSize?: number;
 }
 
 /** 转换预设 */
@@ -508,6 +516,8 @@ export interface ConversionResult {
   candidatePath?: string;
   /** 转换质量体检报告（默认折叠，不打扰普通用户） */
   report?: ConversionReport;
+  /** v3.2：后台自动化静默去重命中时返回，调用方据此跳过历史与通知 */
+  skippedAsDuplicate?: boolean;
 }
 
 export interface ConversionProgress {

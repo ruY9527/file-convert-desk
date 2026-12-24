@@ -63,7 +63,15 @@ async function handleWatchFile(ctx: IpcContext, ruleId: string, filePath: string
   const startedAt = Date.now();
   const fileName = path.basename(filePath);
   try {
-    const result = await ctx.jobQueue.submit({ source: 'watch-folder', inputPath: filePath, options }).done;
+    let sourceFingerprint: { mtimeMs: number; size: number } | undefined;
+    try {
+      const stat = fs.statSync(filePath);
+      sourceFingerprint = { mtimeMs: stat.mtimeMs, size: stat.size };
+    } catch { /* 源文件已被移走时仍交由队列报错 */ }
+    const result = await ctx.jobQueue.submit({
+      source: 'watch-folder', inputPath: filePath, options, sourceFingerprint
+    }).done;
+    if (result.skippedAsDuplicate) return; // 后台静默去重：不写历史、不弹通知
     addHistory(userDataDir, {
       id: `${Date.now()}-watch-${Math.random().toString(36).slice(2, 8)}`,
       sourcePath: filePath,
@@ -75,7 +83,9 @@ async function handleWatchFile(ctx: IpcContext, ruleId: string, filePath: string
       error: result.error,
       duration: Date.now() - startedAt,
       createdAt: new Date().toISOString(),
-      schemaVersion: 2
+      schemaVersion: 2,
+      sourceMtimeMs: sourceFingerprint?.mtimeMs,
+      sourceSize: sourceFingerprint?.size
     });
     if (result.success) {
       notify(ctx.t('watcherNotifySuccess', { name: fileName }), result.outputPath || '');

@@ -161,6 +161,7 @@ export function normalizeSettings(raw: unknown): AppSettings {
     lastSeenVersion: typeof source.lastSeenVersion === 'string' ? source.lastSeenVersion.slice(0, 40) : undefined,
     postProcessHook: normalizeHookConfig(source.postProcessHook),
     onboardingCompleted: source.onboardingCompleted === true,
+    warnDuplicateCompleted: source.warnDuplicateCompleted !== false,
     windowBounds: validBounds
   };
 }

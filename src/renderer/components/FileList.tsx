@@ -5,6 +5,10 @@ import { useTranslation } from '../../i18n/I18nProvider';
 import { useToast } from './ToastProvider';
 import { Archive, ArrowRight, ChevronRight, File, X } from './Icons';
 
+export type FileDuplicateBadge =
+  | { kind: 'active'; progress: number }
+  | { kind: 'completed'; hint?: string };
+
 interface FileListProps {
   files: FileInfo[];
   fileSettings: { targetFormat: FileFormat; outputPath?: string }[];
@@ -13,11 +17,15 @@ interface FileListProps {
   onFormatChange: (index: number, format: FileFormat) => void;
   onOutputPathChange: (index: number, path: string) => void;
   onBulkFormatChange: (format: FileFormat) => void;
+  /** v3.2：按文件路径索引的队列中 / 已转过状态徽章 */
+  fileBadges?: Record<string, FileDuplicateBadge>;
+  onOpenTaskCenter?: () => void;
 }
 
 /** v2.6 阶段 2：清爽单行文件列表，自定义输出路径按需展开，外层不再包裹 .card */
 const FileList: React.FC<FileListProps> = ({
-  files, fileSettings, outputFormats, onRemove, onFormatChange, onOutputPathChange, onBulkFormatChange
+  files, fileSettings, outputFormats, onRemove, onFormatChange, onOutputPathChange, onBulkFormatChange,
+  fileBadges = {}, onOpenTaskCenter
 }) => {
   const { t } = useTranslation();
   const { toast } = useToast();
@@ -60,6 +68,7 @@ const FileList: React.FC<FileListProps> = ({
             ? settings.targetFormat
             : availableFormats[0];
           const expanded = expandedPaths[file.id] === true;
+          const badge = fileBadges[file.path];
           return (
             <li key={file.id} className="file-item">
               <div className="file-row">
@@ -67,7 +76,20 @@ const FileList: React.FC<FileListProps> = ({
                 <div className="file-info">
                   <div className="file-name" title={file.path}>{file.name}</div>
                   <div className="file-meta">
-                    {FORMAT_NAMES[file.format]} · {formatFileSize(file.size)}
+                    <span>{FORMAT_NAMES[file.format]} · {formatFileSize(file.size)}</span>
+                    {badge && (badge.kind === 'active' ? (
+                      <button
+                        type="button"
+                        className="file-dup-badge queued"
+                        onClick={onOpenTaskCenter}
+                        title={t('dupBadgeQueued', { percent: badge.progress })}
+                      >{t('dupBadgeQueued', { percent: badge.progress })}</button>
+                    ) : (
+                      <span
+                        className="file-dup-badge converted"
+                        title={badge.hint || t('dupBadgeConverted')}
+                      >{t('dupBadgeConverted')}</span>
+                    ))}
                   </div>
                 </div>
                 <span className="file-arrow" aria-hidden="true"><ArrowRight size={14} /></span>

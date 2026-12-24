@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { DuplicateCheckResult } from '../main/duplicate-check';
 import type { ConversionPreset, FileFormat, FileInfo, HistoryEntry } from '../types';
 import FileDropZone from './components/FileDropZone';
 import FileList from './components/FileList';
@@ -27,9 +28,13 @@ import ProjectBuildPanel from './components/ProjectBuildPanel';
 import PluginsPanel from './components/PluginsPanel';
 import LocalApiPanel from './components/LocalApiPanel';
 import DocsModal from './components/DocsModal';
+import TaskCenterDrawer from './components/TaskCenterDrawer';
+import DuplicateConfirmModal from './components/DuplicateConfirmModal';
+import type { FileDuplicateBadge } from './components/FileList';
 import { Plus, Folder, Shield, Trash } from './components/Icons';
 import { I18nProvider, useTranslation } from '../i18n/I18nProvider';
 import { useConversion } from './hooks/useConversion';
+import { useJobQueue } from './hooks/useJobQueue';
 import { ACCEPT_EXTENSIONS, FORMAT_NAMES, pathsToFileInfos } from './utils/file';
 
 // 非首屏重型面板按需懒加载，缩短冷启动首屏脚本解析时间
@@ -50,7 +55,8 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
     handleAiDiffApply, handleAiDiffKeep, historyEntries, setHistoryEntries, outputFormats, presets,
     hiddenInputRef, handleFilesSelected, handleAppendFiles, handleAddMore, handleHiddenInputChange,
     handleRemoveFile, handleFileFormatChange, handleFileOutputPathChange,
-    handleBulkFormatChange, handleConvert, handleCancel, handleRetryFailed,
+    handleBulkFormatChange, handleConvert, duplicatePending, resolveDuplicate, closeDuplicate,
+    handleCancel, handleRetryFailed,
     handlePasswordSubmit, handlePasswordCancel, handleRemoveHistory,
     handleClearHistory, handleRetransform, handleOpenFile, handleOpenFolder,
     handleReset, handleApplyPreset, handleSavePreset, handleRenamePreset,
@@ -74,6 +80,61 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
   const isElectron = !!window.electronAPI;
   const sidebarCollapsed = settings.sidebarCollapsed === true;
   const pendingCount = (state === 'files-selected' || state === 'converting') ? files.length : 0;
+  const {
+    snapshot: jobSnapshot, actions: jobActions,
+    drawerOpen: taskCenterOpen, openDrawer: openTaskCenter, closeDrawer: closeTaskCenter
+  } = useJobQueue();
+
+  // v3.2：FileList 行尾徽章——实时队列中进度来自 jobs-snapshot，已转过来自 jobs-check-duplicates
+  const [fileDupChecks, setFileDupChecks] = useState<DuplicateCheckResult[]>([]);
+  useEffect(() => {
+    if (!window.electronAPI || files.length === 0) {
+      setFileDupChecks([]);
+      return;
+    }
+    let cancelled = false;
+    window.electronAPI.jobsCheckDuplicates(
+      files.map((file, index) => ({
+        inputPath: file.path,
+        targetFormat: (fileSettings[index] || { targetFormat: settings.lastTargetFormat }).targetFormat
+      }))
+    ).then(res => { if (!cancelled) setFileDupChecks(res); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [files, fileSettings, settings.lastTargetFormat]);
+
+  const fileBadges = useMemo<Record<string, FileDuplicateBadge>>(() => {
+    const badges: Record<string, FileDuplicateBadge> = {};
+    const key = (p: string, fmt: string) => `${p.replace(/\\/g, '/').toLowerCase()}|${fmt}`;
+    const activeByKey = new Map<string, number>();
+    for (const job of jobSnapshot.jobs) {
+      if (job.status !== 'running' && job.status !== 'pending') continue;
+      const k = key(job.inputPath, job.options.targetFormat);
+      activeByKey.set(k, Math.max(activeByKey.get(k) ?? 0, job.progress));
+    }
+    files.forEach((file, index) => {
+      const fmt = (fileSettings[index] || { targetFormat: settings.lastTargetFormat }).targetFormat;
+      const k = key(file.path, fmt);
+      const progress = activeByKey.get(k);
+      if (progress !== undefined) {
+        badges[file.path] = { kind: 'active', progress };
+      } else if (settings.warnDuplicateCompleted !== false) {
+        const norm = file.path.replace(/\\/g, '/').toLowerCase();
+        const hit = fileDupChecks.find(check =>
+          check.status === 'recent-completed' &&
+          check.inputPath.replace(/\\/g, '/').toLowerCase() === norm
+        );
+        if (hit) {
+          badges[file.path] = {
+            kind: 'completed',
+            hint: hit.recentEntry?.outputPath
+              ? `${t('dupBadgeConverted')} · ${hit.recentEntry.outputPath}`
+              : undefined
+          };
+        }
+      }
+    });
+    return badges;
+  }, [files, fileSettings, settings.lastTargetFormat, settings.warnDuplicateCompleted, jobSnapshot.jobs, fileDupChecks, t]);
 
   // 由 settings.locale 驱动 I18nProvider（在 App 根完成），此处同步主题到 data-theme
   useEffect(() => {
@@ -141,7 +202,7 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const modifier = event.ctrlKey || event.metaKey;
-      const modalOpen = helpOpen || whatsNewOpen || onboardingOpen || docsOpen || previewRequest !== null || redactOpen || !!passwordRequest;
+      const modalOpen = helpOpen || whatsNewOpen || onboardingOpen || docsOpen || previewRequest !== null || redactOpen || !!passwordRequest || taskCenterOpen || duplicatePending !== null;
       if (modifier && !event.altKey && !modalOpen) {
         const key = event.key.toLowerCase();
         if (/^[1-6]$/.test(key)) {
@@ -182,7 +243,7 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [state, activeNav, handleAddMore, handleConvert, handlePasswordCancel, toggleSidebar,
-    helpOpen, whatsNewOpen, onboardingOpen, docsOpen, previewRequest, redactOpen, passwordRequest]);
+    helpOpen, whatsNewOpen, onboardingOpen, docsOpen, previewRequest, redactOpen, passwordRequest, taskCenterOpen, duplicatePending]);
 
   const titleKey: Record<NavKey, 'tabConvert' | 'tabPdfToolbox' | 'navDocTools' | 'tabHistory' | 'navAutomation' | 'navSettings'> = {
     convert: 'tabConvert',
@@ -349,6 +410,8 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
                 onFormatChange={handleFileFormatChange}
                 onOutputPathChange={handleFileOutputPathChange}
                 onBulkFormatChange={handleBulkFormatChange}
+                fileBadges={fileBadges}
+                onOpenTaskCenter={openTaskCenter}
               />
             </div>
             <div className="workspace-config">
@@ -525,6 +588,8 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
         onToggleCollapsed={toggleSidebar}
         pendingCount={pendingCount}
         appVersion={appVersion}
+        jobSnapshot={jobSnapshot}
+        onOpenTaskCenter={openTaskCenter}
       />
 
       <div className="app-main">
@@ -702,6 +767,18 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
         />
       )}
       {urlModalOpen && <UrlConvertModal onClose={() => setUrlModalOpen(false)} />}
+      {taskCenterOpen && (
+        <TaskCenterDrawer snapshot={jobSnapshot} actions={jobActions} onClose={closeTaskCenter} />
+      )}
+      {duplicatePending && (
+        <DuplicateConfirmModal
+          checks={duplicatePending.checks}
+          onClose={closeDuplicate}
+          onViewCenter={() => { closeDuplicate(); openTaskCenter(); }}
+          onSkip={dontWarn => resolveDuplicate('skip', dontWarn)}
+          onForce={dontWarn => resolveDuplicate('force', dontWarn)}
+        />
+      )}
     </div>
   );
 };

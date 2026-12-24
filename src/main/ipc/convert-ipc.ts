@@ -26,6 +26,8 @@ import {
 } from '../../converter/ocr-service';
 import { renderHtmlToPdf } from '../pdf-renderer';
 import { loadSettings } from '../settings-store';
+import { loadHistory } from '../history-store';
+import { checkDuplicates, DuplicateCheckItem, DuplicateCheckResult } from '../duplicate-check';
 import { ConversionOptions, ConversionResult, FileFormat, PreviewContent } from '../../types';
 import { IpcContext } from './context';
 import { getAppDatasInfo } from './system-ipc';
@@ -55,11 +57,47 @@ export function registerConvertIpc(ctx: IpcContext): void {
   ipcMain.handle('job-status', async (_event, jobId: string) => ctx.jobQueue.getJob(jobId));
   ipcMain.handle('job-list', async () => ctx.jobQueue.listJobs());
 
+  /* ========== v3.2：全局任务队列可视化与防重复检测 ========== */
+
+  ipcMain.handle('jobs-list', async () => ctx.jobQueue.getSnapshot());
+  ipcMain.handle('jobs-check-duplicates', async (
+    _event, items: DuplicateCheckItem[]
+  ): Promise<DuplicateCheckResult[]> => {
+    return checkDuplicates(Array.isArray(items) ? items : [], {
+      findActiveDuplicate: key => ctx.jobQueue.findActiveDuplicate(key),
+      history: loadHistory(app.getPath('userData'))
+    });
+  });
+  ipcMain.handle('jobs-cancel', async (_event, jobId: string): Promise<boolean> => {
+    assertNonEmptyString(jobId, '任务 ID');
+    return ctx.jobQueue.cancelJob(jobId);
+  });
+  ipcMain.handle('jobs-move-front', async (_event, jobId: string): Promise<boolean> => {
+    assertNonEmptyString(jobId, '任务 ID');
+    return ctx.jobQueue.movePendingToFront(jobId);
+  });
+  ipcMain.handle('jobs-retry', async (_event, jobId: string): Promise<boolean> => {
+    assertNonEmptyString(jobId, '任务 ID');
+    const job = ctx.jobQueue.getJob(jobId);
+    if (!job) return false;
+    ctx.jobQueue.submit({
+      source: job.source,
+      inputPath: job.inputPath,
+      options: job.options,
+      sourceFingerprint: job.sourceFingerprint
+    }, { allowDuplicate: true });
+    return true;
+  });
+  ipcMain.handle('jobs-pause', async (): Promise<void> => ctx.jobQueue.pause());
+  ipcMain.handle('jobs-resume', async (): Promise<void> => ctx.jobQueue.resume());
+  ipcMain.handle('jobs-cancel-pending', async (): Promise<number> => ctx.jobQueue.cancelAllPending());
+  ipcMain.handle('jobs-clear-finished', async (): Promise<number> => ctx.jobQueue.clearFinished());
+
   ipcMain.handle('get-file-info', async (_event, filePath: string) => {
     try {
       const stats = fs.statSync(filePath);
       const format = detectFormat(filePath);
-      return createFileInfo(filePath, path.basename(filePath), format, stats.size);
+      return { ...createFileInfo(filePath, path.basename(filePath), format, stats.size), mtimeMs: stats.mtimeMs };
     } catch (error) {
       throw error instanceof Error ? error : new Error('无法读取文件信息');
     }

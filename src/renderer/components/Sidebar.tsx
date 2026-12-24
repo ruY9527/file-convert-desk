@@ -1,4 +1,5 @@
 import React from 'react';
+import type { JobQueueSnapshot } from '../../main/job-queue';
 import { useTranslation } from '../../i18n/I18nProvider';
 import {
   Convert, Toolbox, DocTools, History, Zap, Settings, Sun, Moon, Help, PanelLeft
@@ -18,6 +19,9 @@ interface SidebarProps {
   onToggleCollapsed: () => void;
   pendingCount: number;
   appVersion: string;
+  /** v3.2：全局任务队列快照，驱动底部常驻迷你状态胶囊 */
+  jobSnapshot: JobQueueSnapshot;
+  onOpenTaskCenter: () => void;
 }
 
 const NAV_ITEMS: {
@@ -35,10 +39,24 @@ const NAV_ITEMS: {
 
 const Sidebar: React.FC<SidebarProps> = ({
   activeNav, onNavChange, themeMode, resolvedTheme, onToggleTheme, onOpenHelp,
-  collapsed, onToggleCollapsed, pendingCount, appVersion
+  collapsed, onToggleCollapsed, pendingCount, appVersion, jobSnapshot, onOpenTaskCenter
 }) => {
   const { t } = useTranslation();
   const collapseLabel = collapsed ? t('sidebarExpand') : t('sidebarCollapse');
+  const { jobs, paused, counts } = jobSnapshot;
+  const running = jobs.filter(job => job.status === 'running');
+  const avgPercent = running.length > 0
+    ? Math.round(running.reduce((sum, job) => sum + job.progress, 0) / running.length)
+    : 0;
+  const busy = counts.running > 0 || counts.pending > 0;
+  const hasFailed = counts.failed > 0;
+  const pillText = paused
+    ? t('sidebarTaskPaused', { count: counts.pending })
+    : counts.running > 0
+      ? t('sidebarTaskRunning', { count: counts.running, percent: avgPercent })
+      : counts.pending > 0
+        ? `${t('taskCenterPending')} ${counts.pending}`
+        : t('sidebarTaskCenter');
 
   return (
     <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
@@ -88,6 +106,22 @@ const Sidebar: React.FC<SidebarProps> = ({
       </nav>
 
       <div className="sidebar-footer">
+        <button
+          type="button"
+          className={`sidebar-task-pill ${collapsed ? 'centered' : ''} ${busy && !paused ? 'busy' : ''} ${paused ? 'paused' : ''}`}
+          onClick={onOpenTaskCenter}
+          title={collapsed ? pillText : undefined}
+          aria-label={pillText}
+        >
+          <span className="sidebar-task-pill-icon" aria-hidden="true"><Convert size={15} /></span>
+          {!collapsed && <span className="sidebar-task-pill-text">{pillText}</span>}
+          {hasFailed && <span className="sidebar-task-fail-dot" title={t('sidebarTaskFailedDot')} />}
+          {busy && !paused && (
+            <span className="sidebar-task-pill-bar" aria-hidden="true">
+              <span style={{ width: `${avgPercent}%` }} />
+            </span>
+          )}
+        </button>
         <button
           type="button"
           className={`sidebar-theme-toggle ${collapsed ? 'centered' : ''}`}
