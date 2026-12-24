@@ -2,7 +2,7 @@ import type { TranslationSchema } from './zh-CN';
 
 const enUS: TranslationSchema = {
   appTitle: 'File Convert Desk',
-  appSubtitle: 'Easily convert PDF, Word, Excel, PPT, Markdown, HTML, TXT, EPUB and more',
+  appSubtitle: 'Convert PDF, Office, ODF, subtitles, images, OPML/ICS/VCF and JSON/YAML/XML — 28 formats',
   tabConvert: 'Convert',
   tabHistory: 'History',
   tabPdfToolbox: 'PDF Toolbox',

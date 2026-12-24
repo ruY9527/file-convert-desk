@@ -42,7 +42,21 @@ export const FORMATS: FormatInfo[] = [
   { id: 'png', label: 'PNG', ext: '.png', tone: 'sky' },
   { id: 'jpg', label: 'JPG', ext: '.jpg', tone: 'sky' },
   { id: 'webp', label: 'WebP', ext: '.webp', tone: 'sky' },
+  { id: 'svg', label: 'SVG', ext: '.svg', tone: 'sky' },
+  { id: 'bmp', label: 'BMP', ext: '.bmp', tone: 'sky' },
   { id: 'eml', label: 'EML', ext: '.eml', tone: 'neutral' },
+  { id: 'srt', label: 'SRT', ext: '.srt', tone: 'indigo' },
+  { id: 'vtt', label: 'VTT', ext: '.vtt', tone: 'indigo' },
+  { id: 'opml', label: 'OPML', ext: '.opml', tone: 'indigo' },
+  { id: 'ics', label: 'ICS', ext: '.ics', tone: 'indigo' },
+  { id: 'vcf', label: 'VCF', ext: '.vcf', tone: 'indigo' },
+  { id: 'odt', label: 'ODT', ext: '.odt', tone: 'emerald' },
+  { id: 'ods', label: 'ODS', ext: '.ods', tone: 'emerald' },
+  { id: 'odp', label: 'ODP', ext: '.odp', tone: 'emerald' },
+  { id: 'json', label: 'JSON', ext: '.json', tone: 'neutral' },
+  { id: 'yaml', label: 'YAML', ext: '.yaml', tone: 'neutral' },
+  { id: 'xml', label: 'XML', ext: '.xml', tone: 'neutral' },
+  { id: 'tsv', label: 'TSV', ext: '.tsv', tone: 'emerald' },
 ];
 
 export interface SourceCapability {
@@ -103,18 +117,18 @@ export const SOURCE_CAPABILITIES: SourceCapability[] = [
   },
   {
     id: 'xlsx',
-    targets: ['pdf', 'docx', 'md', 'html', 'txt', 'csv'],
+    targets: ['pdf', 'docx', 'md', 'html', 'txt', 'csv', 'json', 'yaml', 'xml', 'tsv'],
     note: {
-      zh: '多 Sheet 分节导出，DOCX 生成原生表格，宽表格推荐横向 PDF 排版。',
-      en: 'Multi-sheet sections, native DOCX tables, and landscape PDF layout recommended for wide sheets.',
+      zh: '多 Sheet 分节导出，DOCX 生成原生表格；以首行作键反导 JSON / YAML / XML / TSV。',
+      en: 'Multi-sheet sections and native DOCX tables; reverse-export to JSON / YAML / XML / TSV using the first row as keys.',
     },
   },
   {
     id: 'csv',
-    targets: ['pdf', 'docx', 'md', 'html', 'txt', 'xlsx'],
+    targets: ['pdf', 'docx', 'md', 'html', 'txt', 'xlsx', 'json', 'yaml', 'xml', 'tsv'],
     note: {
-      zh: '编码自动检测防 GBK 乱码，自动识别分隔符与表头。',
-      en: 'Automatic encoding detection prevents GBK mojibake; delimiters and headers are detected for you.',
+      zh: '编码自动检测防 GBK 乱码，自动识别分隔符与表头，可反导 JSON / YAML。',
+      en: 'Automatic encoding and delimiter detection; reverse-export to JSON / YAML and more.',
     },
   },
   {
@@ -135,26 +149,26 @@ export const SOURCE_CAPABILITIES: SourceCapability[] = [
   },
   {
     id: 'png',
-    targets: ['pdf'],
+    targets: ['jpg', 'webp', 'bmp', 'pdf'],
     note: {
-      zh: '与 JPG / WebP 一起批量合成为单个 PDF，支持拖拽排序、页面尺寸与旋转。',
-      en: 'Batch-combines with JPG / WebP into a single PDF, with drag ordering, page size and rotation.',
+      zh: '与 JPG / WebP / BMP 互转（可调质量、透明转白底），也可批量合成为单个 PDF。',
+      en: 'Convert to/from JPG / WebP / BMP (quality & white background) or batch-combine into a single PDF.',
     },
   },
   {
     id: 'jpg',
-    targets: ['pdf'],
+    targets: ['png', 'webp', 'bmp', 'pdf'],
     note: {
-      zh: '可设置 JPG 质量与适应原图 / A4 / Letter，自动适配横竖方向。',
-      en: 'Configurable JPG quality and fit-to-original / A4 / Letter with automatic orientation.',
+      zh: '互转 PNG / WebP / BMP，可设置质量与最大宽度等比缩放，支持合成为 PDF。',
+      en: 'Convert to PNG / WebP / BMP with configurable quality and max width, or combine into a PDF.',
     },
   },
   {
     id: 'webp',
-    targets: ['pdf'],
+    targets: ['png', 'jpg', 'bmp', 'pdf'],
     note: {
-      zh: 'WebP 自动转码为 JPEG 后嵌入 PDF，无需手动预处理。',
-      en: 'WebP is automatically transcoded to JPEG before PDF embedding — no manual pre-processing.',
+      zh: 'WebP 与 PNG / JPG / BMP 互转，或自动转码后嵌入 PDF。',
+      en: 'Convert WebP to/from PNG / JPG / BMP, or transcode automatically when embedding into PDF.',
     },
   },
   {
@@ -163,6 +177,118 @@ export const SOURCE_CAPABILITIES: SourceCapability[] = [
     note: {
       zh: '离线解析邮件头、清洗正文与附件清单，正文复用既有转换链路，附件可按需安全导出。',
       en: 'Offline parsing of headers, cleaned body and attachment list; body reuses the conversion pipeline, attachments can be exported safely on demand.',
+    },
+  },
+  {
+    id: 'srt',
+    targets: ['vtt', 'txt', 'md', 'docx', 'pdf', 'html'],
+    note: {
+      zh: 'SRT ↔ VTT 时间轴精确转换，支持整体偏移并钳位 >= 0；可去时间轴按句末标点合并为逐字稿。',
+      en: 'Exact SRT ↔ VTT timing with clamped offset (>= 0); strip timestamps and merge cues into readable transcripts.',
+    },
+  },
+  {
+    id: 'vtt',
+    targets: ['srt', 'txt', 'md', 'docx', 'pdf', 'html'],
+    note: {
+      zh: '解析 WEBVTT 头与内联样式标签，支持转换为 SRT 或导出 TXT / MD / DOCX / PDF 文稿。',
+      en: 'Parses WEBVTT headers and inline tags; export to SRT or clean TXT / MD / DOCX / PDF transcripts.',
+    },
+  },
+  {
+    id: 'svg',
+    targets: ['png', 'jpg', 'webp', 'bmp', 'pdf'],
+    note: {
+      zh: '渲染前严格清洗 <script>、事件属性与外链（防 XSS/SSRF），支持 1x~4x 缩放与白底，或矢量 PDF。',
+      en: 'Strips scripts, event handlers and external links before rendering; 1x~4x raster or crisp vector PDF.',
+    },
+  },
+  {
+    id: 'bmp',
+    targets: ['png', 'jpg', 'webp', 'pdf'],
+    note: {
+      zh: '纯 JS 24/32 位 BMP 编解码，与 PNG / JPG / WebP 互转，无需外部工具。',
+      en: 'Pure-JS 24/32-bit BMP encode/decode; convert to/from PNG / JPG / WebP offline.',
+    },
+  },
+  {
+    id: 'opml',
+    targets: ['md', 'html', 'pdf', 'docx', 'txt'],
+    note: {
+      zh: '递归解析大纲树，支持缩进列表或 H1-H6 标题双向互转，兼容 XMind / 幕布 / RSS 导入。',
+      en: 'Recursive outline tree with bidirectional indented-list / H1-H6 heading conversion.',
+    },
+  },
+  {
+    id: 'ics',
+    targets: ['csv', 'xlsx', 'html', 'pdf'],
+    note: {
+      zh: '离线解析 VEVENT 日程（折行与转义还原），导出标题、时间、地点与备注表格。',
+      en: 'Offline VEVENT parsing with unfolded lines and escaping; export title, time, location and notes.',
+    },
+  },
+  {
+    id: 'vcf',
+    targets: ['csv', 'xlsx', 'html', 'pdf'],
+    note: {
+      zh: '离线解析 vCard 通讯录，支持多号码与 QUOTED-PRINTABLE UTF-8 中文解码。',
+      en: 'Offline vCard parsing with multi-phone support and QUOTED-PRINTABLE UTF-8 decoding.',
+    },
+  },
+  {
+    id: 'odt',
+    targets: ['docx', 'pdf', 'md', 'html', 'txt'],
+    note: {
+      zh: '复用 jszip + 安全 XML 解析，提取标题/段落/列表/表格后走既有 HTML 输出链路。',
+      en: 'Reuses jszip + safe XML parsing to extract headings, paragraphs, lists and tables.',
+    },
+  },
+  {
+    id: 'ods',
+    targets: ['xlsx', 'csv', 'md', 'html', 'pdf', 'json', 'yaml', 'xml', 'tsv'],
+    note: {
+      zh: '多工作表离线读取，忽略行尾空重复列并限制单行最多 256 列防 number-columns-repeated OOM。',
+      en: 'Multi-sheet offline reading with trailing empty repeat-column stripping and a 256-column safety cap.',
+    },
+  },
+  {
+    id: 'odp',
+    targets: ['md', 'html', 'pdf', 'docx', 'txt'],
+    note: {
+      zh: '按 draw:page 顺序提取幻灯片文本与演讲者备注，复用演示文稿输出链路。',
+      en: 'Extracts slide text and speaker notes in draw:page order using the presentation pipeline.',
+    },
+  },
+  {
+    id: 'json',
+    targets: ['yaml', 'xml', 'tsv', 'csv', 'xlsx', 'md', 'html', 'pdf'],
+    note: {
+      zh: 'Pretty / 压缩互转；深度上限 8 层的 flattenObject 将嵌套对象数组展平为规范表格。',
+      en: 'Pretty / compact conversion; depth-capped (8) flattenObject turns nested object arrays into clean tables.',
+    },
+  },
+  {
+    id: 'yaml',
+    targets: ['json', 'xml', 'tsv', 'csv', 'xlsx', 'md', 'html', 'pdf'],
+    note: {
+      zh: '按需动态加载轻量 yaml 包，限制别名展开，互转 JSON / XML / 表格。',
+      en: 'On-demand lightweight yaml loading with alias limits; convert to/from JSON / XML / tables.',
+    },
+  },
+  {
+    id: 'xml',
+    targets: ['json', 'yaml', 'tsv', 'csv', 'xlsx', 'md', 'html', 'pdf'],
+    note: {
+      zh: '复用安全 XML 解析并禁用 DTD / 外部实体防 XXE，互转结构化数据与表格。',
+      en: 'Safe XML parsing with DTD / external entities disabled (anti-XXE); convert to data and tables.',
+    },
+  },
+  {
+    id: 'tsv',
+    targets: ['json', 'yaml', 'xml', 'csv', 'xlsx', 'md', 'html', 'pdf'],
+    note: {
+      zh: '显式制表符分隔解析，编码自动检测，以首行作键反导 JSON / YAML。',
+      en: 'Explicit tab-delimited parsing with encoding detection and first-row-as-keys export to JSON / YAML.',
     },
   },
 ];
@@ -178,18 +304,21 @@ export const MATRIX_FILTERS: MatrixFilter[] = [
   { id: 'pdf', label: { zh: 'PDF', en: 'PDF' }, sources: ['pdf'] },
   { id: 'word', label: { zh: 'Word / RTF', en: 'Word / RTF' }, sources: ['docx', 'rtf'] },
   { id: 'markdown', label: { zh: 'Markdown', en: 'Markdown' }, sources: ['md', 'html', 'txt'] },
-  { id: 'sheet', label: { zh: '表格', en: 'Sheets' }, sources: ['xlsx', 'csv'] },
+  { id: 'sheet', label: { zh: '表格与数据', en: 'Sheets & Data' }, sources: ['xlsx', 'csv', 'tsv', 'json', 'yaml', 'xml'] },
   { id: 'pptx', label: { zh: 'PPTX', en: 'PPTX' }, sources: ['pptx'] },
   { id: 'epub', label: { zh: 'EPUB', en: 'EPUB' }, sources: ['epub'] },
-  { id: 'image', label: { zh: '图片', en: 'Images' }, sources: ['png', 'jpg', 'webp'] },
+  { id: 'image', label: { zh: '图片与矢量', en: 'Images & SVG' }, sources: ['png', 'jpg', 'webp', 'svg', 'bmp'] },
   { id: 'eml', label: { zh: '邮件', en: 'Email' }, sources: ['eml'] },
+  { id: 'subtitle', label: { zh: '字幕', en: 'Subtitles' }, sources: ['srt', 'vtt'] },
+  { id: 'outline', label: { zh: '大纲 / 日程 / 名片', en: 'Outline / PIM' }, sources: ['opml', 'ics', 'vcf'] },
+  { id: 'odf', label: { zh: 'OpenDocument', en: 'OpenDocument' }, sources: ['odt', 'ods', 'odp'] },
 ];
 
 const zh = {
   meta: {
     title: '文件转换助手 — 文档格式互转，本就该如此简单',
     description:
-      '100% 离线运行、零外部依赖、14+ 主流格式互转、专业 PDF 工具箱。你的文件永远只留在自己的电脑上。',
+      '100% 离线运行、零外部依赖、28 种主流格式互转、专业 PDF 工具箱。你的文件永远只留在自己的电脑上。',
   },
   nav: {
     brand: '文件转换助手',
@@ -206,11 +335,11 @@ const zh = {
     menu: '打开导航菜单',
   },
   hero: {
-    badge: 'v3.0 · 完全离线 · MIT 开源',
+    badge: 'v3.1 · 完全离线 · MIT 开源',
     titleLead: '文档格式互转，',
     titleAccent: '本就该如此简单',
     subtitle:
-      '支持 PDF、Word、Markdown、Excel、PPT、EPUB 与离线 OCR。零外部依赖、双击即用，你的文件永远只留在自己的电脑上。',
+      '支持 PDF、Office、ODF、字幕、图片、OPML/ICS/VCF 与 JSON/YAML/XML 等 28 种格式及离线 OCR。零外部依赖、双击即用，你的文件永远只留在自己的电脑上。',
     downloadByPlatform: {
       macos: '下载 macOS 版 (.dmg)',
       windows: '下载 Windows 版 (.exe)',
@@ -225,7 +354,7 @@ const zh = {
     items: [
       { value: '100%', label: '离线运行' },
       { value: '0', label: '外部依赖' },
-      { value: '14+', label: '主流格式' },
+      { value: '28', label: '主流格式' },
       { value: '独立进程', label: '批量不卡顿' },
       { value: 'MIT', label: '开源免费' },
     ],
@@ -237,7 +366,7 @@ const zh = {
     cards: {
       matrix: {
         tag: '全格式互转',
-        title: '一个窗口，打通 14+ 主流格式',
+        title: '一个窗口，打通 28 种格式',
         desc: '基于动态能力表的转换引擎，自动过滤目标格式、逐文件配置、批量队列处理，PDF / DOCX / Markdown / 表格 / PPT / EPUB / 图片自由流转。',
         hint: 'PDF → DOCX → MD → EPUB 一键串联',
       },
@@ -416,7 +545,7 @@ const en: Copy = {
   meta: {
     title: 'File Convert Desk — Document conversion, made effortless',
     description:
-      '100% offline, zero external dependencies, 14+ formats, full PDF toolbox. Your files never leave your computer.',
+      '100% offline, zero external dependencies, 28 formats, full PDF toolbox. Your files never leave your computer.',
   },
   nav: {
     brand: 'File Convert Desk',
@@ -433,11 +562,11 @@ const en: Copy = {
     menu: 'Toggle navigation menu',
   },
   hero: {
-    badge: 'v3.0 · Fully Offline · MIT Open Source',
+    badge: 'v3.1 · Fully Offline · MIT Open Source',
     titleLead: 'Document conversion, ',
     titleAccent: 'effortlessly simple',
     subtitle:
-      'Convert between PDF, Word, Markdown, Excel, PPT, EPUB with offline OCR. Zero dependencies, double-click to launch — your files stay on your machine, always.',
+      'Convert 28 formats — PDF, Office, ODF, subtitles, images, OPML/ICS/VCF, JSON/YAML/XML — with offline OCR. Zero dependencies, double-click to launch.',
     downloadByPlatform: {
       macos: 'Download for macOS (.dmg)',
       windows: 'Download for Windows (.exe)',
@@ -452,7 +581,7 @@ const en: Copy = {
     items: [
       { value: '100%', label: 'Offline' },
       { value: '0', label: 'Dependencies' },
-      { value: '14+', label: 'Formats' },
+      { value: '28', label: 'Formats' },
       { value: 'Isolated', label: 'Smooth batches' },
       { value: 'MIT', label: 'Free & Open' },
     ],
@@ -464,7 +593,7 @@ const en: Copy = {
     cards: {
       matrix: {
         tag: 'Universal Conversion',
-        title: '14+ formats, one clean window',
+        title: '28 formats, one clean window',
         desc: 'A capability-driven engine that filters valid targets automatically, with per-file settings, batch queues and free-flow between PDF, DOCX, Markdown, sheets, PPT, EPUB and images.',
         hint: 'PDF → DOCX → MD → EPUB in one flow',
       },

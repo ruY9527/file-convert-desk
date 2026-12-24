@@ -7,6 +7,17 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '3.1.0',
+    date: '2026-12-24',
+    highlights: [
+      '字幕与逐字稿：.srt ↔ .vtt（支持时间轴偏移与钳位），并可去时间轴合并为 TXT / MD / DOCX / PDF 文稿',
+      '矢量与图片互转：.svg 安全清洗后导出 1x~4x PNG/JPG/WebP/BMP 与矢量 PDF；PNG ↔ JPG ↔ WebP ↔ BMP 互转',
+      '大纲与日程通讯录：.opml ↔ Markdown 双向，.ics / .vcf 离线解析为 CSV / XLSX / HTML / PDF',
+      'OpenDocument 开源办公格式：.odt / .ods / .odp 零重型依赖离线读取（超大重复列安全保护）',
+      '结构化数据互转：JSON / YAML / XML / TSV / CSV 互转、嵌套对象数组扁平化导出表格，表格反导 JSON / YAML'
+    ]
+  },
+  {
     version: '3.0.0',
     date: '2026-12-23',
     highlights: [

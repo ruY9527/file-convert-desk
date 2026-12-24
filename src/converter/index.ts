@@ -34,18 +34,35 @@ const FORMAT_EXTENSIONS: Record<string, FileFormat> = {
   '.jpg': 'jpg',
   '.jpeg': 'jpg',
   '.webp': 'webp',
+  '.svg': 'svg',
+  '.bmp': 'bmp',
   '.xlsx': 'xlsx',
   '.csv': 'csv',
+  '.tsv': 'tsv',
   '.pptx': 'pptx',
   '.epub': 'epub',
-  '.eml': 'eml'
+  '.eml': 'eml',
+  // v3.1 新格式
+  '.srt': 'srt',
+  '.vtt': 'vtt',
+  '.opml': 'opml',
+  '.ics': 'ics',
+  '.vcf': 'vcf',
+  '.odt': 'odt',
+  '.ods': 'ods',
+  '.odp': 'odp',
+  '.json': 'json',
+  '.yaml': 'yaml',
+  '.yml': 'yaml',
+  '.xml': 'xml'
 };
 
 /** 扩展名别名：与注册表输入格式共用同一套可转换集合 */
 const FORMAT_ALIASES: Record<string, FileFormat> = {
   '.markdown': 'md',
   '.htm': 'html',
-  '.jpeg': 'jpg'
+  '.jpeg': 'jpg',
+  '.yml': 'yaml'
 };
 
 /** 真正具备转换能力的输入扩展名（供文件选择器与文件夹扫描复用） */
@@ -324,3 +341,9 @@ export * from './pdf-image-exporter';
 export * from './image-to-pdf';
 export * from './pdf-compressor';
 export * from './markdown-rich';
+export * from './xml-safe';
+export * from './subtitle-converter';
+export * from './image-converter';
+export * from './outline-pim-converter';
+export * from './odf-converter';
+export * from './data-converter';

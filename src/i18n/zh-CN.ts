@@ -1,7 +1,7 @@
 /** 简体中文（基准语言包，导出 TranslationSchema 类型供其他语言严格对齐） */
 const zhCN = {
   appTitle: '文件转换助手',
-  appSubtitle: '轻松转换 PDF、Word、Excel、PPT、Markdown、HTML、TXT、EPUB 等文件',
+  appSubtitle: '轻松转换 PDF、Office、ODF、字幕、图片、OPML/ICS/VCF 与 JSON/YAML/XML 等 28 种文件',
   tabConvert: '转换文件',
   tabHistory: '历史记录',
   tabPdfToolbox: 'PDF 工具箱',

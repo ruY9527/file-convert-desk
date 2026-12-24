@@ -2,6 +2,15 @@
 
 本文件按版本记录「文件转换助手」的演进摘要；版本亮点亦可在应用内「帮助 → 查看更新日志」离线查看。所有核心转换 100% 离线运行，零遥测、零账号。
 
+## v3.1.0 — 2026-12-24（全场景新格式矩阵扩展版）
+
+坚持 100% 离线、零外部系统工具依赖，优先复用 `jszip` / `fast-xml-parser` / `@napi-rs/canvas` / Chromium `printToPDF`，仅新增轻量 `yaml` 依赖（按需动态加载），将支持格式从 14 种扩展至 28 种。
+
+- **阶段 1 · 零新依赖快赢**：`subtitle-converter.ts` 支持 `.srt` ↔ `.vtt`（时间轴精确转换、`offsetMs` 整体偏移并钳位 `>= 0`）及去时间轴按句末标点合并为 TXT / MD / DOCX / PDF 文稿；`image-converter.ts` 支持 `.svg` 严格清洗（`<script>` / `on*=` / 外链 / DTD）后 1x~4x 光栅化 PNG / JPG / WebP / BMP 与矢量 PDF，PNG ↔ JPG ↔ WebP ↔ BMP 互转（纯 JS BMP 编解码）；`outline-pim-converter.ts` 支持 `.opml` ↔ Markdown（缩进列表 / H1-H6 标题双向）与 `.ics` / `.vcf`（含折行与 QUOTED-PRINTABLE UTF-8 中文解码）直出 CSV / XLSX / HTML / PDF。
+- **阶段 2 · OpenDocument**：`odf-converter.ts` 复用 `jszip` + 安全 XML 解析，`.odt` 提取标题/段落/列表/表格输出 DOCX / PDF / MD / HTML / TXT，`.ods` 多工作表输出 SheetData[]（忽略行尾空重复列并限制单行最多 256 列防 OOM），`.odp` 提取幻灯片文本与备注复用演示文稿输出链路。
+- **阶段 3 · 结构化数据**：`data-converter.ts` 支持 JSON / YAML / XML / TSV / CSV 互转（Pretty / 压缩），XML 禁用 DTD / 外部实体防 XXE；带 8 层深度上限的 `flattenObject` 将嵌套对象数组展平为 SheetData 直出 XLSX / CSV / MD 表格 / HTML / PDF，表格以首行作键反导 JSON / YAML。
+- **阶段 4 · 全量注册与验收**：策略注册表精确声明全部新格式 `supportedTargets`，能力表驱动 UI 自动同步文件筛选器、`FORMAT_NAMES`、推荐目标与四套 i18n；补齐各阶段单元测试与安全红线用例。明确不做音视频转码、CAD/PSD、DRM 电子书与旧版 `.doc/.xls/.ppt`。
+
 ## v3.0.0 — 2026-12-23（正式稳定版 & 开放生态版）
 
 定位：从「好用的单机转换工具」进化为 **「可一键增量复跑的项目工作台 + 可安全扩展的本地文档引擎」**，默认 100% 离线、零外部系统工具依赖、无公网暴露、无强制云端账号。

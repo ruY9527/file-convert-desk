@@ -2,7 +2,7 @@ import type { TranslationSchema } from './zh-CN';
 
 const zhTW: TranslationSchema = {
   appTitle: '檔案轉換助手',
-  appSubtitle: '輕鬆轉換 PDF、Word、Excel、PPT、Markdown、HTML、TXT、EPUB 等檔案',
+  appSubtitle: '輕鬆轉換 PDF、Office、ODF、字幕、圖片、OPML/ICS/VCF 與 JSON/YAML/XML 等 28 種檔案',
   tabConvert: '轉換檔案',
   tabHistory: '歷史記錄',
   tabPdfToolbox: 'PDF 工具箱',

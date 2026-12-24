@@ -1,6 +1,6 @@
 # 文件转换助手
 
-一款跨平台桌面应用，支持 PDF、DOCX、Markdown、HTML、TXT、RTF、Excel（.xlsx/.csv）、PPT（.pptx）、EPUB、EML 邮件与 PNG/JPG/WebP 图片等 14 种常见格式之间的相互转换，并内置 PDF 工具箱、文档工具集（字数统计 / 长文拆合 / Diff / 离线 OCR）与自动化工作流。核心转换 100% 离线运行、无外部系统依赖；可选 AI 辅助排版与主动 URL 归档均为显式用户触发，默认关闭、零网络请求。旧版二进制 `.doc` 暂不支持，请先另存为 `.docx`。
+一款跨平台桌面应用，支持 PDF、DOCX、Markdown、HTML、TXT、RTF、Excel（.xlsx/.csv/.tsv）、PPT（.pptx）、EPUB、EML 邮件、OpenDocument（.odt/.ods/.odp）、字幕（.srt/.vtt）、大纲与日程通讯录（.opml/.ics/.vcf）、结构化数据（.json/.yaml/.xml）与 PNG/JPG/WebP/SVG/BMP 图片等 28 种常见格式之间的相互转换，并内置 PDF 工具箱、文档工具集（字数统计 / 长文拆合 / Diff / 离线 OCR）与自动化工作流。核心转换 100% 离线运行、无外部系统依赖；可选 AI 辅助排版与主动 URL 归档均为显式用户触发，默认关闭、零网络请求。旧版二进制 `.doc/.xls/.ppt` 与音视频/CAD/DRM 电子书不在支持范围内。
 
 ## 支持格式矩阵
 
@@ -11,9 +11,14 @@
 | EML 邮件 | PDF / DOCX / MD / HTML / TXT / CSV / XLSX / EPUB |
 | XLSX / CSV | PDF / DOCX / MD / HTML / TXT / CSV / XLSX |
 | PPTX / EPUB | PDF / DOCX / MD / HTML / TXT |
-| PNG / JPG / WebP | PDF（多图批量合成，支持排序与页面尺寸） |
+| PNG / JPG / WebP / SVG / BMP | PNG / JPG / WebP / BMP / PDF（SVG 清洗后 1x~4x 光栅化或矢量 PDF；图片互转与多图合成） |
+| SRT / VTT 字幕 | SRT ↔ VTT（时间轴偏移钳位）/ TXT / MD / DOCX / PDF / HTML |
+| OPML 大纲 | MD（缩进列表 / H1-H6 标题）/ HTML / PDF / DOCX / TXT；Markdown → OPML |
+| ICS 日历 / VCF 名片 | CSV / XLSX / HTML / PDF |
+| ODT / ODS / ODP | ODT → DOCX / PDF / MD / HTML / TXT；ODS → XLSX / CSV / MD / HTML / PDF / JSON / YAML / XML / TSV；ODP → MD / HTML / PDF / DOCX / TXT |
+| JSON / YAML / XML / TSV | JSON / YAML / XML / TSV / CSV / XLSX / MD / HTML / PDF（Pretty / 压缩、对象数组展平、表格反导） |
 
-> 具体能力以应用内「转换设置 → 能力表」为准；源格式自动过滤自身并标注推荐目标格式。
+> 具体能力以应用内「转换设置 → 能力表」为准；源格式自动过滤自身并标注推荐目标格式。全部 28 种格式由策略注册表驱动，四语言界面同步。
 
 ## 功能特性
 
@@ -46,6 +51,7 @@
 - **压缩包与归档（v2.8）**：`.zip` 直拖直转（防 Zip Slip 与解压炸弹、可选重新打包）、`.eml` 邮件离线解析与附件安全导出、网页 URL 离线保存（仅主动提交公开 http/https、阻断内网与登录墙）、PDF 双栏阅读顺序与启发式表格重建、定时归档任务（应用运行期间轮询、退出不留后台进程）；历史支持星标/标签/备注与 CSV/JSON 导出
 - **Pre-3.0 稳定化（v2.9）**：主进程 IPC 按领域拆分、PDF 工具箱与重型面板按需懒加载、Vite 依赖拆包、Electron 安全基线加固（CSP / 导航与外链协议校验 / 沙箱 / 敏感信息防泄漏复核）、`build.files` 瘦身；纯结构重构，零新增业务功能与零行为变更
 - **正式稳定版与开放生态（v3.0）**：全新安装 3 步引导（语言 → 主题 → 默认保存位置，可跳过，老用户不打扰）；项目级「一键构建」工作区（`mtimeMs + size` 增量复跑、强制全量重跑、`.fcd-project.json` 导入导出）；轻量本地插件机制（默认禁用、显式信任、超时/异常隔离、安全模式一键禁用，见 `docs/PLUGIN_GUIDE.md`）；可选本地回环 API（默认关闭、仅 `127.0.0.1` + 加密 Bearer Token）；内置可搜索的离线使用手册；Windows Portable 便携版与 macOS 多架构分发
+- **全场景新格式矩阵扩展（v3.1）**：字幕 `.srt/.vtt` 时间轴偏移与文稿合并；`.svg` 安全清洗后 1x~4x 光栅化 / 矢量 PDF 与 PNG/JPG/WebP/BMP 互转；`.opml` ↔ Markdown 与 `.ics/.vcf` 中文解码直出表格；`.odt/.ods/.odp` 零重型依赖离线读取（超大重复空列保护）；JSON/YAML/XML/TSV/CSV 互转、深度受限对象数组展平与表格反导 JSON/YAML
 - **快捷键**：`Ctrl/Cmd + 1~6` 切换导航，`Ctrl/Cmd + ,` 打开设置，`Ctrl/Cmd + B` 折叠侧边栏，`Ctrl/Cmd + O` 添加文件，`Ctrl/Cmd + Enter` 开始转换，`Esc` 关闭弹窗
 - **完全离线**：核心转换引擎内嵌，无需网络连接；OCR 语言包与 URL 归档均为显式用户触发且不绕过登录/验证码
 - **跨平台**：支持 macOS、Windows 与 Linux（AppImage / deb）
@@ -95,6 +101,11 @@ npm run electron:build       # 所有平台
 | CSV | PDF / DOCX / MD / HTML / TXT / XLSX | 编码检测防 GBK 乱码，自动识别分隔符 |
 | PPTX | PDF / DOCX / MD / HTML / TXT | 按 `presentation.xml` + `.rels` 顺序提取标题、正文、表格与演讲者备注 |
 | EPUB | PDF / DOCX / MD / HTML / TXT | 按 `spine` 顺序读取并清洗章节，内联相对图片 |
+| SRT / VTT | SRT / VTT / TXT / MD / DOCX / PDF / HTML | 时间轴偏移钳位 `>= 0`，去时间轴按句末标点合并自然段 |
+| PNG / JPG / WebP / SVG / BMP | PNG / JPG / WebP / BMP / PDF | SVG 清洗脚本/外链后 1x~4x 光栅化或矢量 PDF；图片互转（可调质量与白底） |
+| OPML / ICS / VCF | OPML → MD / HTML / PDF / DOCX / TXT；MD → OPML；ICS/VCF → CSV / XLSX / HTML / PDF | 双风格大纲互转，折行与 QUOTED-PRINTABLE UTF-8 中文解码 |
+| ODT / ODS / ODP | ODT → DOCX / PDF / MD / HTML / TXT；ODS → XLSX / CSV / MD / HTML / PDF / JSON / YAML / XML / TSV；ODP → MD / HTML / PDF / DOCX / TXT | 复用 `jszip` + 安全 XML 解析，ODS 单行最多 256 列防重复列 OOM |
+| JSON / YAML / XML / TSV | JSON / YAML / XML / TSV / CSV / XLSX / MD / HTML / PDF | Pretty / 压缩、8 层深度上限展平、表格首行作键反导 |
 
 > 说明：
 > - 生成 EPUB 时严格遵循 EPUB3 最小合法结构：`mimetype` 为首条目且无压缩 `STORE`，含 `container.xml`、`content.opf`、`nav.xhtml` 与分章 XHTML。
@@ -173,16 +184,17 @@ file-convert-desk/
 | docx | ^8.2.3 | ~2.91 MB | DOCX 生成 |
 | mammoth | ^1.6.0 | ~1.87 MB | DOCX 解析 |
 | markdown-it | ^14.0.0 | ~1.64 MB | Markdown 解析 |
-| jszip | ^3.10.2 | ~0.79 MB | PPTX/EPUB 解包（v2.0 复用） |
+| jszip | ^3.10.2 | ~0.79 MB | PPTX/EPUB/ODT/ODS/ODP 解包（v2.0 引入，v3.1 复用） |
+| yaml | ^2.9.1 | ~1.2 MB | YAML 解析与生成（v3.1 新增，按需动态加载） |
 | iconv-lite | ^0.6.3 | ~0.33 MB | GBK/GB18030 解码 |
-| fast-xml-parser | ^4.5.7 | ~0.19 MB | PPTX/EPUB XML 解析（v2.0 复用） |
+| fast-xml-parser | ^4.5.7 | ~0.19 MB | PPTX/EPUB/OPML/ODF/XML 安全解析（v2.0 引入，v3.1 复用，禁用 DTD/外部实体） |
 | pdf-lib | ^1.17.1 | ~2.4 MB | PDF 合并/拆分/水印/元数据/整理（v2.1 新增，按需加载） |
 | pdf-lib-with-encrypt | ^1.2.1 | ~20 MB | PDF 加密/解密（v2.2 新增，纯 JS 零原生编译，按需加载） |
 | katex | ^0.16.11 | ~1.2 MB | 离线数学公式渲染（v2.3 新增，主进程按需加载，字体内联） |
 | highlight.js | ^11.10.0 | ~1.5 MB | 代码语法高亮（v2.3 新增，仅注册常用语言子集） |
 | mermaid | ^11.4.1 | ~83 MB | 流程图渲染（v2.3 新增，仅主进程隐藏 Chromium 按需加载本地 `mermaid.min.js`，不进前端产物） |
 
-前端产物（Vite 构建，v2.9 拆包与懒加载优化后）：入口首屏 JS 约 196 KB（gzip 约 67 KB，优化前为 538 KB），`react-vendor` 约 142 KB、`markdown-vendor` 约 106 KB、`pdf-vendor` 约 365 KB 按依赖域拆分；`PdfToolboxView`、`DocToolsView`、`HistoryView`、`PreviewModal` 及 PDF 工具箱各子面板均按需懒加载；CSS 约 35 KB（gzip 约 6.6 KB）。`xlsx`、`jszip`、`fast-xml-parser`、`pdf-lib`、`pdf-lib-with-encrypt`、`katex`、`highlight.js`、`mermaid`、`mailparser`、`tesseract.js` 均为纯 JS 离线依赖，仅在对应操作时按需加载，不进入首屏；CLI 基于 Node 内置 `util.parseArgs`，零额外框架。
+前端产物（Vite 构建，v2.9 拆包与懒加载优化后）：入口首屏 JS 约 196 KB（gzip 约 67 KB，优化前为 538 KB），`react-vendor` 约 142 KB、`markdown-vendor` 约 106 KB、`pdf-vendor` 约 365 KB 按依赖域拆分；`PdfToolboxView`、`DocToolsView`、`HistoryView`、`PreviewModal` 及 PDF 工具箱各子面板均按需懒加载；CSS 约 35 KB（gzip 约 6.6 KB）。`xlsx`、`jszip`、`fast-xml-parser`、`yaml`、`pdf-lib`、`pdf-lib-with-encrypt`、`katex`、`highlight.js`、`mermaid`、`mailparser`、`tesseract.js` 均为纯 JS 离线依赖，仅在对应操作时按需加载，不进入首屏；`@napi-rs/canvas` 用于 SVG 安全光栅化与图片互转（按需加载）；CLI 基于 Node 内置 `util.parseArgs`，零额外框架。
 
 `electron-builder` 的 `build.files` 已收紧：仅打包 `dist/**/*` 与 `package.json`，排除 `*.map`、`*.d.ts`、`tests/`、`plan/`、`website/`、`coverage/`、`.github/`、`scripts/` 与 `*.test.js`。
 

@@ -90,9 +90,10 @@ async function coreContentToHtml(
 }
 
 function createCoreAdapter(source: FileFormat, deps: CoreDeps): ConverterAdapter {
+  const targets = [...CORE_TARGETS, ...TABLE_TARGETS, ...EPUB_TARGET];
   return {
     format: source,
-    supportedTargets: [...CORE_TARGETS, ...TABLE_TARGETS, ...EPUB_TARGET],
+    supportedTargets: source === 'md' ? [...targets, 'opml'] : targets,
     async convert(
       inputPath: string,
       targetFormat: FileFormat,
@@ -144,6 +145,12 @@ function createCoreAdapter(source: FileFormat, deps: CoreDeps): ConverterAdapter
         const { SpreadsheetConverter } = await import('./spreadsheet-converter');
         const html = await coreContentToHtml(read, source, deps);
         return await new SpreadsheetConverter().fromContent(html, 'html', targetFormat, options);
+      }
+
+      if (targetFormat === 'opml') {
+        if (source !== 'md') throw new UserFacingError(`暂不支持将 ${source} 转换为 OPML`);
+        const { markdownToOpml } = await import('./outline-pim-converter');
+        return Buffer.from(markdownToOpml(content as string), 'utf-8');
       }
 
       if (targetFormat === 'epub') {
@@ -198,6 +205,44 @@ function createEmlAdapter(deps: CoreDeps): ConverterAdapter {
   };
 }
 
+/** 极简 RTF 文本提取：剥离组与控制字，保留段落与制表符，供既有文本链路继续转换 */
+export function stripRtfControls(raw: string): string {
+  return raw
+    .replace(/\\par[d]?\b/g, '\n')
+    .replace(/\\line\b/g, '\n')
+    .replace(/\\tab\b/g, '\t')
+    .replace(/\\u(-?\d+)\??/g, (_, code: string) => {
+      const point = Number(code);
+      return point > 0 && point <= 0x10FFFF ? String.fromCodePoint(point) : '';
+    })
+    .replace(/\\'([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/\\[a-z]+-?\d*[ ]?/gi, '')
+    .replace(/[{}]/g, '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/** .rtf 富文本适配器：规范化为纯文本后复用既有文本输出链路 */
+function createRtfAdapter(deps: CoreDeps): ConverterAdapter {
+  const textAdapter = createCoreAdapter('txt', deps);
+  return {
+    format: 'rtf',
+    supportedTargets: [...CORE_TARGETS, ...TABLE_TARGETS, ...EPUB_TARGET],
+    async convert(inputPath, targetFormat, options, htmlToPdf) {
+      const { readTextWithEncoding } = await import('./text-encoding');
+      const text = stripRtfControls(readTextWithEncoding(inputPath));
+      const tempTxt = path.join(os.tmpdir(), `fcd-rtf-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`);
+      fs.writeFileSync(tempTxt, text, 'utf-8');
+      try {
+        return await textAdapter.convert(tempTxt, targetFormat, options, htmlToPdf);
+      } finally {
+        try { fs.unlinkSync(tempTxt); } catch { /* 忽略清理失败 */ }
+      }
+    }
+  };
+}
+
 /** 新格式适配器：对应转换库通过动态 import 按需加载 */
 function createDynamicAdapter(source: FileFormat, supportedTargets: FileFormat[]): ConverterAdapter {
   return {
@@ -226,6 +271,50 @@ function createDynamicAdapter(source: FileFormat, supportedTargets: FileFormat[]
   };
 }
 
+/** v3.1 新格式适配器：全部转换模块按源格式动态 import，保持冷启动轻量 */
+function createV31Adapter(source: FileFormat, supportedTargets: FileFormat[]): ConverterAdapter {
+  return {
+    format: source,
+    supportedTargets,
+    async convert(
+      inputPath: string,
+      targetFormat: FileFormat,
+      options: ConversionOptions,
+      htmlToPdf?: HtmlToPdfRenderer
+    ): Promise<Buffer | PdfHtmlOutput> {
+      if (source === 'srt' || source === 'vtt') {
+        const { SubtitleConverter } = await import('./subtitle-converter');
+        return await new SubtitleConverter().convert(inputPath, source, targetFormat, options);
+      }
+      if (source === 'svg' || source === 'png' || source === 'jpg' || source === 'webp' || source === 'bmp') {
+        const { ImageConverter } = await import('./image-converter');
+        return await new ImageConverter().convert(inputPath, source, targetFormat, options);
+      }
+      if (source === 'opml' || source === 'ics' || source === 'vcf') {
+        const { OutlinePimConverter } = await import('./outline-pim-converter');
+        return await new OutlinePimConverter().convert(inputPath, source, targetFormat, options);
+      }
+      if (source === 'odt' || source === 'ods' || source === 'odp') {
+        const { OdfConverter } = await import('./odf-converter');
+        return await new OdfConverter().convert(inputPath, source, targetFormat, options);
+      }
+      if (source === 'csv' || source === 'xlsx') {
+        if (targetFormat === 'json' || targetFormat === 'yaml' || targetFormat === 'xml' || targetFormat === 'tsv') {
+          const { DataConverter } = await import('./data-converter');
+          return await new DataConverter().convert(inputPath, source, targetFormat, options);
+        }
+        const { SpreadsheetConverter } = await import('./spreadsheet-converter');
+        return await new SpreadsheetConverter().convert(inputPath, source, targetFormat, options, htmlToPdf);
+      }
+      if (source === 'json' || source === 'yaml' || source === 'xml' || source === 'tsv') {
+        const { DataConverter } = await import('./data-converter');
+        return await new DataConverter().convert(inputPath, source, targetFormat, options);
+      }
+      throw new UserFacingError(`暂不支持格式：${source}`);
+    }
+  };
+}
+
 /** 构建策略注册表：核心格式同步初始化，新格式依赖按需动态加载 */
 export function createAdapterRegistry(): Map<FileFormat, ConverterAdapter> {
   const deps: CoreDeps = {
@@ -240,11 +329,31 @@ export function createAdapterRegistry(): Map<FileFormat, ConverterAdapter> {
   for (const format of CORE_TARGETS) {
     registry.set(format, createCoreAdapter(format, deps));
   }
-  registry.set('xlsx', createDynamicAdapter('xlsx', [...CORE_TARGETS, 'csv', 'xlsx']));
-  registry.set('csv', createDynamicAdapter('csv', [...CORE_TARGETS, 'csv', 'xlsx']));
+  const DATA_DATA_TARGETS: FileFormat[] = ['json', 'yaml', 'xml', 'tsv', 'csv', 'xlsx', 'md', 'html', 'pdf'];
+  const SHEET_EXTRA: FileFormat[] = ['json', 'yaml', 'xml', 'tsv'];
+  registry.set('xlsx', createV31Adapter('xlsx', [...CORE_TARGETS, 'csv', 'xlsx', ...SHEET_EXTRA]));
+  registry.set('csv', createV31Adapter('csv', [...CORE_TARGETS, 'csv', 'xlsx', ...SHEET_EXTRA]));
   registry.set('pptx', createDynamicAdapter('pptx', [...CORE_TARGETS]));
   registry.set('epub', createDynamicAdapter('epub', [...CORE_TARGETS]));
   registry.set('eml', createEmlAdapter(deps));
+  registry.set('rtf', createRtfAdapter(deps));
+
+  // v3.1 新格式矩阵（精确 supportedTargets，能力表直接驱动 UI）
+  registry.set('srt', createV31Adapter('srt', ['vtt', 'txt', 'md', 'docx', 'pdf', 'html']));
+  registry.set('vtt', createV31Adapter('vtt', ['srt', 'txt', 'md', 'docx', 'pdf', 'html']));
+  const IMAGE_TARGETS: FileFormat[] = ['png', 'jpg', 'webp', 'bmp', 'pdf'];
+  for (const image of ['png', 'jpg', 'webp', 'bmp', 'svg'] as FileFormat[]) {
+    registry.set(image, createV31Adapter(image, IMAGE_TARGETS));
+  }
+  registry.set('opml', createV31Adapter('opml', ['md', 'html', 'pdf', 'docx', 'txt']));
+  registry.set('ics', createV31Adapter('ics', ['csv', 'xlsx', 'html', 'pdf']));
+  registry.set('vcf', createV31Adapter('vcf', ['csv', 'xlsx', 'html', 'pdf']));
+  registry.set('odt', createV31Adapter('odt', ['docx', 'pdf', 'md', 'html', 'txt']));
+  registry.set('ods', createV31Adapter('ods', ['xlsx', 'csv', 'md', 'html', 'pdf', 'json', 'yaml', 'xml', 'tsv']));
+  registry.set('odp', createV31Adapter('odp', ['md', 'html', 'pdf', 'docx', 'txt']));
+  for (const dataFormat of ['json', 'yaml', 'xml', 'tsv'] as FileFormat[]) {
+    registry.set(dataFormat, createV31Adapter(dataFormat, DATA_DATA_TARGETS));
+  }
   return registry;
 }
 

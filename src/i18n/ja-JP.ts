@@ -2,7 +2,7 @@ import type { TranslationSchema } from './zh-CN';
 
 const jaJP: TranslationSchema = {
   appTitle: 'ファイル変換アシスタント',
-  appSubtitle: 'PDF・Word・Excel・PPT・Markdown・HTML・TXT・EPUB などを簡単に変換',
+  appSubtitle: 'PDF・Office・ODF・字幕・画像・OPML/ICS/VCF・JSON/YAML/XML など 28 形式を変換',
   tabConvert: 'ファイル変換',
   tabHistory: '履歴',
   tabPdfToolbox: 'PDF ツールボックス',

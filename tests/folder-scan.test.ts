@@ -33,15 +33,16 @@ describe('文件夹递归扫描', () => {
     const result = scanFolder(root);
     const names = result.files.map(file => path.basename(file)).sort();
 
-    expect(names).toEqual(['a.md', 'b.txt', 'c.html']);
-    expect(result.ignoredCount).toBe(2); // notes.doc 与 image.png
+    expect(names).toEqual(['a.md', 'b.txt', 'c.html', 'image.png']);
+    expect(result.ignoredCount).toBe(1); // 仅 notes.doc（v3.1 起 PNG 已成为可转换输入）
     expect(result.truncated).toBe(false);
   });
 
   test('传入单个文件时按单文件处理', () => {
     const file = path.join(root, 'a.md');
     expect(scanFolder(file).files).toEqual([file]);
-    expect(scanFolder(path.join(root, 'image.png')).ignoredCount).toBe(1);
+    expect(scanFolder(path.join(root, 'image.png')).files).toEqual([path.join(root, 'image.png')]);
+    expect(scanFolder(path.join(root, 'notes.doc')).ignoredCount).toBe(1);
   });
 
   test('不存在的路径返回空结果并计数', () => {

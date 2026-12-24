@@ -17,7 +17,7 @@ export function setCapabilityTable(table: Partial<Record<FileFormat, FileFormat[
 export function getCapabilityOutputFormats(): FileFormat[] {
   return outputFormats;
 }
-export const ACCEPT_EXTENSIONS = '.pdf,.docx,.md,.markdown,.html,.htm,.txt,.rtf,.png,.jpg,.jpeg,.webp,.xlsx,.csv,.pptx,.epub,.eml';
+export const ACCEPT_EXTENSIONS = '.pdf,.docx,.md,.markdown,.html,.htm,.txt,.rtf,.png,.jpg,.jpeg,.webp,.svg,.bmp,.xlsx,.csv,.tsv,.pptx,.epub,.eml,.srt,.vtt,.opml,.ics,.vcf,.odt,.ods,.odp,.json,.yaml,.yml,.xml';
 export const UNSUPPORTED_DOC_MESSAGE = '暂不支持旧版 .doc 二进制格式，请先用 Word/WPS 另存为 .docx 后再转换';
 
 export const FORMAT_NAMES: Record<FileFormat, string> = {
@@ -30,11 +30,26 @@ export const FORMAT_NAMES: Record<FileFormat, string> = {
   png: 'PNG',
   jpg: 'JPG',
   webp: 'WebP',
+  svg: 'SVG',
+  bmp: 'BMP',
   xlsx: 'Excel',
   csv: 'CSV',
+  tsv: 'TSV',
   pptx: 'PPTX',
   epub: 'EPUB',
-  eml: 'EML'
+  eml: 'EML',
+  // v3.1 新格式
+  srt: 'SRT 字幕',
+  vtt: 'VTT 字幕',
+  opml: 'OPML 大纲',
+  ics: 'ICS 日历',
+  vcf: 'VCF 名片',
+  odt: 'ODT 文档',
+  ods: 'ODS 表格',
+  odp: 'ODP 演示',
+  json: 'JSON',
+  yaml: 'YAML',
+  xml: 'XML'
 };
 
 export function getFileFormat(filename: string): FileFormat {
@@ -52,11 +67,26 @@ export function getFileFormat(filename: string): FileFormat {
     jpg: 'jpg',
     jpeg: 'jpg',
     webp: 'webp',
+    svg: 'svg',
+    bmp: 'bmp',
     xlsx: 'xlsx',
     csv: 'csv',
+    tsv: 'tsv',
     pptx: 'pptx',
     epub: 'epub',
-    eml: 'eml'
+    eml: 'eml',
+    srt: 'srt',
+    vtt: 'vtt',
+    opml: 'opml',
+    ics: 'ics',
+    vcf: 'vcf',
+    odt: 'odt',
+    ods: 'ods',
+    odp: 'odp',
+    json: 'json',
+    yaml: 'yaml',
+    yml: 'yaml',
+    xml: 'xml'
   };
   return formatMap[ext] || 'txt';
 }
@@ -135,14 +165,29 @@ export const RECOMMENDED_FORMAT: Record<FileFormat, FileFormat> = {
   html: 'md',
   txt: 'docx',
   rtf: 'docx',
-  png: 'pdf',
-  jpg: 'pdf',
-  webp: 'pdf',
+  png: 'jpg',
+  jpg: 'webp',
+  webp: 'png',
+  svg: 'png',
+  bmp: 'png',
   xlsx: 'pdf',
   csv: 'xlsx',
+  tsv: 'csv',
   pptx: 'pdf',
   epub: 'pdf',
-  eml: 'pdf'
+  eml: 'pdf',
+  // v3.1 新格式
+  srt: 'vtt',
+  vtt: 'srt',
+  opml: 'md',
+  ics: 'csv',
+  vcf: 'csv',
+  odt: 'docx',
+  ods: 'xlsx',
+  odp: 'pdf',
+  json: 'yaml',
+  yaml: 'json',
+  xml: 'json'
 };
 
 /** 可选目标格式：优先使用主进程能力表，过滤掉源格式自身，避免同格式覆盖 */

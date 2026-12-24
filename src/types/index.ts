@@ -1,8 +1,11 @@
 export type FileFormat =
   | 'pdf' | 'docx' | 'md' | 'html' | 'txt' | 'rtf'
-  | 'png' | 'jpg' | 'webp'
-  | 'xlsx' | 'csv' | 'pptx' | 'epub'
-  | 'eml';
+  | 'png' | 'jpg' | 'webp' | 'svg' | 'bmp'
+  | 'xlsx' | 'csv' | 'pptx' | 'epub' | 'eml'
+  // v3.1 新格式矩阵
+  | 'srt' | 'vtt' | 'opml' | 'ics' | 'vcf'
+  | 'odt' | 'ods' | 'odp'
+  | 'json' | 'yaml' | 'xml' | 'tsv';
 
 /** PDF 页面方向 */
 export type PageOrientation = 'portrait' | 'landscape';
@@ -130,6 +133,24 @@ export interface ConversionOptions {
   customCss?: string;
   /** DOCX 中文排版样式 */
   docxStyle?: DocxStyleOptions;
+  /** v3.1 字幕整体时间轴偏移（毫秒，正负均可，结果钳位 >= 0） */
+  subtitleOffsetMs?: number;
+  /** v3.1 字幕导出文稿时是否去掉时间轴，默认 true */
+  subtitleStripTimestamps?: boolean;
+  /** v3.1 字幕导出文稿时按句末标点合并自然段，默认 true */
+  subtitleMergeSentences?: boolean;
+  /** v3.1 图片输出质量 60~100，默认 85 */
+  imageQuality?: number;
+  /** v3.1 SVG 光栅化倍率 1~4，默认 2 */
+  svgScale?: 1 | 2 | 3 | 4;
+  /** v3.1 透明通道转白底，默认 true */
+  imageWhiteBackground?: boolean;
+  /** v3.1 图片最大宽度等比缩放（像素） */
+  imageMaxWidth?: number;
+  /** v3.1 OPML ↔ Markdown 输出风格：list 缩进列表 / heading 标题层级 */
+  opmlStyle?: 'list' | 'heading';
+  /** v3.1 结构化数据 Pretty 格式化（false 为紧凑压缩），默认 true */
+  jsonPretty?: boolean;
 }
 
 /** DOCX 中文排版选项（v2.2 阶段 3） */

@@ -19,9 +19,10 @@ export const OFFLINE_DOC_SECTIONS: DocSection[] = [
       '所有转换均在本机完成，核心引擎为离线内嵌的纯 JS 依赖，无需联网或安装 Office / Poppler 等外部工具。'
     ],
     bullets: [
-      '输入：PDF、DOCX、Markdown、HTML、TXT、CSV、XLSX、PPTX、EPUB、图片（PNG/JPG/WebP）、EML 邮件、ZIP 压缩包与网页 URL 离线归档。',
-      '目标：PDF、DOCX、Markdown、HTML、TXT、CSV、XLSX、EPUB。',
-      '旧版二进制 .doc 暂不支持，请先另存为 .docx。',
+      '输入（28 种）：PDF、DOCX、Markdown、HTML、TXT、RTF、CSV、TSV、XLSX、PPTX、EPUB、EML、图片（PNG/JPG/WebP/SVG/BMP）、字幕（SRT/VTT）、OPML、ICS、VCF、OpenDocument（ODT/ODS/ODP）与结构化数据（JSON/YAML/XML）。',
+      '目标：PDF、DOCX、Markdown、HTML、TXT、CSV、TSV、XLSX、EPUB、PNG/JPG/WebP/BMP、SRT/VTT、OPML、JSON/YAML/XML（具体以所选源格式的能力表为准）。',
+      '新增能力：SVG 渲染前清洗脚本与外链；ODS 单行最多 256 列防重复列 OOM；XML 解析禁用 DTD/外部实体；JSON 展平深度上限 8 层。',
+      '旧版二进制 .doc/.xls/.ppt 与音视频、CAD/PSD、DRM 电子书不在支持范围内，请先另存为受支持的格式。',
       '可在首页直接拖入文件、文件夹或 ZIP；也可使用「网页 URL 归档」把公开网页离线保存。'
     ]
   },

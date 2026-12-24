@@ -257,7 +257,8 @@ export class SpreadsheetConverter {
     return this.writeSheets(sheets, targetFormat, options);
   }
 
-  private async writeSheets(
+  /** 将统一 SheetData[] 输出为 CSV / XLSX / MD / HTML / TXT / DOCX / PDF */
+  async writeSheets(
     sheets: SheetData[],
     targetFormat: string,
     options: ConversionOptions
