@@ -232,6 +232,8 @@ export interface AppSettings {
   lastSeenVersion?: string;
   /** 定时归档任务规则（v2.8 阶段 4） */
   scheduledTasks?: ScheduledTaskRule[];
+  /** 3 步首次引导是否已完成（v3.0 阶段 1）：老用户升级后不弹，仅全新安装触发 */
+  onboardingCompleted?: boolean;
   windowBounds?: { x: number; y: number; width: number; height: number };
 }
 
@@ -271,7 +273,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   scheduledTasks: [],
   homeQuickPanelCollapsed: false,
   sidebarCollapsed: false,
-  postProcessHook: { enabled: false, scriptPath: '' }
+  postProcessHook: { enabled: false, scriptPath: '' },
+  onboardingCompleted: false
 };
 
 /** 系统真实路径，由主进程通过 app.getPath 获取 */

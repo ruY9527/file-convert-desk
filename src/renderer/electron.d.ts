@@ -21,6 +21,7 @@ interface ElectronAPI {
   updateSettings(patch: Partial<AppSettings>): Promise<AppSettings>;
   getLocale(): Promise<Locale>;
   getAppVersion(): Promise<string>;
+  getOnboardingState(): Promise<{ shouldShow: boolean }>;
   getTheme(): Promise<{ mode: AppSettings['themeMode']; resolved: 'light' | 'dark' }>;
   getPresets(): Promise<ConversionPreset[]>;
   savePreset(data: unknown): Promise<ConversionPreset[]>;
@@ -66,6 +67,22 @@ interface ElectronAPI {
   aiTestConnection(): Promise<{ ok: boolean; message: string }>;
   aiRunTask(outputPath: string, task: AiTask): Promise<{ before: string; after: string; outputPath: string } | null>;
   aiApplyResult(outputPath: string, content: string): Promise<{ success: boolean; error?: string }>;
+  localApiStatus(): Promise<import('../main/local-api').LocalApiStatus>;
+  localApiSetEnabled(enabled: boolean, port?: number): Promise<import('../main/local-api').LocalApiStatus>;
+  localApiRegenerateToken(): Promise<import('../main/local-api').LocalApiStatus>;
+  pluginList(): Promise<import('../types/plugin').PluginDescriptor[]>;
+  pluginSetEnabled(id: string, enabled: boolean): Promise<import('../types/plugin').PluginDescriptor[]>;
+  pluginDisableAll(): Promise<import('../types/plugin').PluginDescriptor[]>;
+  pluginOpenDir(): Promise<string>;
+  projectList(): Promise<import('../main/project-store').ConversionProject[]>;
+  projectSave(data: unknown): Promise<import('../main/project-store').ConversionProject[]>;
+  projectDelete(id: string): Promise<import('../main/project-store').ConversionProject[]>;
+  projectExport(id: string): Promise<string | undefined>;
+  projectImport(): Promise<import('../main/project-store').ConversionProject[] | undefined>;
+  projectBuild(id: string, forceFullRerun?: boolean): Promise<{
+    summary: import('../main/project-store').ProjectBuildSummary;
+    project: import('../main/project-store').ConversionProject;
+  }>;
   watchGetRules(): Promise<WatchFolderRule[]>;
   watchApplyRules(rules: WatchFolderRule[]): Promise<{ rules: WatchFolderRule[]; errors: string[] }>;
   watchStopAll(): Promise<WatchFolderRule[]>;

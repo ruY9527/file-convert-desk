@@ -2,6 +2,17 @@
 
 本文件按版本记录「文件转换助手」的演进摘要；版本亮点亦可在应用内「帮助 → 查看更新日志」离线查看。所有核心转换 100% 离线运行，零遥测、零账号。
 
+## v3.0.0 — 2026-12-23（正式稳定版 & 开放生态版）
+
+定位：从「好用的单机转换工具」进化为 **「可一键增量复跑的项目工作台 + 可安全扩展的本地文档引擎」**，默认 100% 离线、零外部系统工具依赖、无公网暴露、无强制云端账号。
+
+- **3 步极简首次引导**：全新安装（启动瞬间无 `settings.json` 且 `onboardingCompleted !== true`）弹出语言 → 主题 → 默认保存位置 3 步引导，右上角始终可跳过；老用户升级绝不弹窗；接入 `useModalA11y` 焦点陷阱。
+- **项目级「一键构建」工作区**：`projects.json`（`schemaVersion: 1`）保存多套项目（名称、源路径列表、输出目录、`presetId`、`incremental` 与 `fileFingerprints`），支持 `.fcd-project.json` 导入导出；基于 `mtimeMs + size` 与目标文件存在性增量跳过未变动文件，需构建文件统一提交共享 `JobQueue`，提供「强制全量重跑」与「转换 X / 跳过 Y / 失败 Z」摘要；作为「自动化」页首要分区，不膨胀侧栏顶级导航。
+- **轻量本地插件机制**：`userData/plugins/` 扫描 `plugin.json`，支持 `post-processor` 与 `converter` 接口；新发现插件默认禁用，仅「设置 → 插件」显式信任后加载；全部调用 `try/catch` + 超时隔离；提供「安全模式一键禁用全部插件」；附 `docs/PLUGIN_GUIDE.md`。
+- **可选本地回环 API**：Node 内置 `http`、默认完全关闭（零监听）；开启后硬编码仅绑定 `127.0.0.1`，32 字节随机 Bearer Token 经 `safeStorage` 加密存储、`crypto.timingSafeEqual` 校验；`GET /api/v1/health`、`POST /api/v1/convert`、`GET /api/v1/jobs/:id`（脱敏输出），`before-quit` 彻底关闭；「设置 → 诊断」管理。
+- **内置离线使用手册**：`DocsModal.tsx` 左侧目录 + 即时关键词搜索，覆盖格式矩阵、OCR 离线导入、CLI 示例、快捷键、隐私安全与插件指引，断网可查阅。
+- **正式分发配置**：Windows `nsis` + `portable` + `zip`，macOS `dmg` + `zip`（`arm64` / `x64`、hardenedRuntime），Linux `AppImage` + `deb`；版本正式升至 `3.0.0`。
+
 ## v2.9.0 — 2026-12-23（Pre-3.0 稳定化冲刺）
 
 纯结构重构、安全加固与性能审计，**不新增任何业务功能、不改变既有用户行为**。

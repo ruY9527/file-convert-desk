@@ -13,6 +13,7 @@ import HomeQuickPanel from './components/HomeQuickPanel';
 import HookSettingsPanel from './components/HookSettingsPanel';
 import HelpModal from './components/HelpModal';
 import WhatsNewModal from './components/WhatsNewModal';
+import OnboardingModal from './components/OnboardingModal';
 import ZipImportModal from './components/ZipImportModal';
 import UrlConvertModal from './components/UrlConvertModal';
 import GlobalDropOverlay from './components/GlobalDropOverlay';
@@ -22,6 +23,10 @@ import Sidebar, { NavKey, NAV_ORDER } from './components/Sidebar';
 import SystemIntegrationPanel from './components/SystemIntegrationPanel';
 import WatchFolderPanel from './components/WatchFolderPanel';
 import ScheduledTasksPanel from './components/ScheduledTasksPanel';
+import ProjectBuildPanel from './components/ProjectBuildPanel';
+import PluginsPanel from './components/PluginsPanel';
+import LocalApiPanel from './components/LocalApiPanel';
+import DocsModal from './components/DocsModal';
 import { Plus, Folder, Shield, Trash } from './components/Icons';
 import { I18nProvider, useTranslation } from '../i18n/I18nProvider';
 import { useConversion } from './hooks/useConversion';
@@ -33,7 +38,7 @@ const DocToolsView = React.lazy(() => import('./components/DocToolsView'));
 const HistoryView = React.lazy(() => import('./components/HistoryView'));
 const PreviewModal = React.lazy(() => import('./components/PreviewModal'));
 
-type SettingsTab = 'general' | 'output' | 'presets-ai' | 'diagnostics';
+type SettingsTab = 'general' | 'output' | 'presets-ai' | 'plugins' | 'diagnostics';
 
 const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = ({ conversion }) => {
   const { t } = useTranslation();
@@ -61,6 +66,8 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
   const [redactInitialPath, setRedactInitialPath] = useState<string | undefined>(undefined);
   const [helpOpen, setHelpOpen] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [docsOpen, setDocsOpen] = useState(false);
   const [zipPath, setZipPath] = useState<string | null>(null);
   const [urlModalOpen, setUrlModalOpen] = useState(false);
   const zipPendingRef = useRef<{ tempDir: string; repack: boolean; sourceZip: string } | null>(null);
@@ -86,11 +93,21 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
   const whatsNewCheckedRef = React.useRef(false);
   useEffect(() => {
     window.electronAPI?.getAppVersion().then(setAppVersion).catch(() => { /* 保留构建常量版本 */ });
-    // v2.7 阶段 4：升级后仅首次启动弹出一次 What's New，随即写入 lastSeenVersion
+    // v2.7 阶段 4：升级后仅首次启动弹出一次 What's New；v3.0 全新安装优先弹 3 步引导，二者互斥
     if (!window.electronAPI || whatsNewCheckedRef.current) return;
     whatsNewCheckedRef.current = true;
-    void Promise.all([window.electronAPI.getSettings(), window.electronAPI.getAppVersion()])
-      .then(([saved, version]) => {
+    void Promise.all([
+      window.electronAPI.getOnboardingState(),
+      window.electronAPI.getSettings(),
+      window.electronAPI.getAppVersion()
+    ])
+      .then(([onboarding, saved, version]) => {
+        if (onboarding.shouldShow) {
+          setOnboardingOpen(true);
+          // 全新安装跳过 What's New，避免首启叠加弹窗；仍记录版本以免下次补弹
+          void window.electronAPI?.updateSettings({ lastSeenVersion: version });
+          return;
+        }
         if (saved.lastSeenVersion !== version) {
           setWhatsNewOpen(true);
           void window.electronAPI?.updateSettings({ lastSeenVersion: version });
@@ -98,6 +115,11 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
       })
       .catch(() => { /* 忽略设置读取异常，不阻塞启动 */ });
   }, []);
+
+  const handleOnboardingClose = useCallback(() => {
+    setOnboardingOpen(false);
+    updateSettings({ onboardingCompleted: true });
+  }, [updateSettings]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', resolvedTheme);
@@ -119,7 +141,7 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const modifier = event.ctrlKey || event.metaKey;
-      const modalOpen = helpOpen || whatsNewOpen || previewRequest !== null || redactOpen || !!passwordRequest;
+      const modalOpen = helpOpen || whatsNewOpen || onboardingOpen || docsOpen || previewRequest !== null || redactOpen || !!passwordRequest;
       if (modifier && !event.altKey && !modalOpen) {
         const key = event.key.toLowerCase();
         if (/^[1-6]$/.test(key)) {
@@ -153,13 +175,14 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
         setPreviewRequest(null);
         setHelpOpen(false);
         setWhatsNewOpen(false);
+        setDocsOpen(false);
         handlePasswordCancel();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [state, activeNav, handleAddMore, handleConvert, handlePasswordCancel, toggleSidebar,
-    helpOpen, whatsNewOpen, previewRequest, redactOpen, passwordRequest]);
+    helpOpen, whatsNewOpen, onboardingOpen, docsOpen, previewRequest, redactOpen, passwordRequest]);
 
   const titleKey: Record<NavKey, 'tabConvert' | 'tabPdfToolbox' | 'navDocTools' | 'tabHistory' | 'navAutomation' | 'navSettings'> = {
     convert: 'tabConvert',
@@ -406,6 +429,7 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
       { key: 'general', label: t('settingsTabGeneral') },
       { key: 'output', label: t('settingsTabOutput') },
       { key: 'presets-ai', label: t('settingsTabPresetsAi') },
+      { key: 'plugins', label: t('pluginTitle') },
       { key: 'diagnostics', label: t('settingsTabDiagnostics') }
     ];
     return (
@@ -424,10 +448,18 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
         {settingsTab === 'general' && <ConversionSettings {...settingsProps} section="general" />}
         {settingsTab === 'output' && <ConversionSettings {...settingsProps} section="output" />}
         {settingsTab === 'presets-ai' && <ConversionSettings {...settingsProps} section="presets-ai" />}
+        {settingsTab === 'plugins' && <PluginsPanel />}
         {settingsTab === 'diagnostics' && (
-          <div className="card">
-            {isElectron && <SystemIntegrationPanel settings={settings} onSettingsChange={updateSettings} standalone mode="diagnostics" />}
-          </div>
+          <>
+            {isElectron && (
+              <div className="card">
+                <LocalApiPanel />
+              </div>
+            )}
+            <div className="card">
+              {isElectron && <SystemIntegrationPanel settings={settings} onSettingsChange={updateSettings} standalone mode="diagnostics" />}
+            </div>
+          </>
         )}
       </div>
     );
@@ -537,6 +569,11 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
           )}
           {activeNav === 'automation' && (
             <div className="container">
+              {isElectron && (
+                <div className="card">
+                  <ProjectBuildPanel presets={presets} />
+                </div>
+              )}
               <div className="card">
                 {isElectron && (
                   <WatchFolderPanel settings={settings} presets={presets} onSettingsChange={updateSettings} standalone />
@@ -642,11 +679,20 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
       {helpOpen && (
         <HelpModal
           outputFormats={outputFormats}
+          onOpenDocs={() => { setHelpOpen(false); setDocsOpen(true); }}
           onOpenWhatsNew={() => { setHelpOpen(false); setWhatsNewOpen(true); }}
           onClose={closeHelp}
         />
       )}
+      {docsOpen && <DocsModal onClose={() => setDocsOpen(false)} />}
       {whatsNewOpen && <WhatsNewModal version={appVersion} onClose={() => setWhatsNewOpen(false)} />}
+      {onboardingOpen && (
+        <OnboardingModal
+          settings={settings}
+          onUpdateSettings={updateSettings}
+          onClose={handleOnboardingClose}
+        />
+      )}
       {zipPath && (
         <ZipImportModal
           zipPath={zipPath}

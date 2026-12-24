@@ -1,0 +1,120 @@
+/**
+ * v3.0 阶段 4：内置离线使用手册结构化静态章节（100% 离线，无网络请求）。
+ * 覆盖格式矩阵、转换技巧、OCR 语言包离线导入、CLI 示例、快捷键、隐私安全与插件指引。
+ */
+
+export interface DocSection {
+  id: string;
+  title: string;
+  paragraphs: string[];
+  bullets?: string[];
+  code?: string;
+}
+
+export const OFFLINE_DOC_SECTIONS: DocSection[] = [
+  {
+    id: 'formats',
+    title: '支持格式矩阵',
+    paragraphs: [
+      '所有转换均在本机完成，核心引擎为离线内嵌的纯 JS 依赖，无需联网或安装 Office / Poppler 等外部工具。'
+    ],
+    bullets: [
+      '输入：PDF、DOCX、Markdown、HTML、TXT、CSV、XLSX、PPTX、EPUB、图片（PNG/JPG/WebP）、EML 邮件、ZIP 压缩包与网页 URL 离线归档。',
+      '目标：PDF、DOCX、Markdown、HTML、TXT、CSV、XLSX、EPUB。',
+      '旧版二进制 .doc 暂不支持，请先另存为 .docx。',
+      '可在首页直接拖入文件、文件夹或 ZIP；也可使用「网页 URL 归档」把公开网页离线保存。'
+    ]
+  },
+  {
+    id: 'quickstart',
+    title: '快速开始与转换技巧',
+    paragraphs: [
+      '拖入文件后选择目标格式与预设，点击「开始转换」。多文件时可在队列里逐个调整目标格式或批量设置。'
+    ],
+    bullets: [
+      '预设：内置学术打印 PDF、博客 Markdown、归档纯文本、扫描件 OCR 转 Word 等，也可将当前设置另存为自定义预设。',
+      '冲突策略：同名输出默认自动追加序号，也可改为 _converted 后缀或覆盖确认。',
+      '输出位置：与原文件同目录、下载文件夹、桌面或自定义目录；批量可保留相对目录层级。',
+      '项目构建：在「自动化 → 项目构建」把一组源文件、输出目录与预设保存为项目，一键增量复跑，未变动文件自动跳过。'
+    ]
+  },
+  {
+    id: 'ocr',
+    title: 'OCR 离线语言包导入',
+    paragraphs: [
+      'OCR 识别完全离线运行，软件绝不联网下载语言包。请自行准备 .traineddata 文件后手动导入。'
+    ],
+    bullets: [
+      '在「文档工具 → OCR」中点击「导入语言包」，选择本地 chi_sim.traineddata、eng.traineddata 等文件。',
+      '识别后可查看逐行置信度；低于阈值（默认 70）的文字会高亮，支持「下一处低置信度」跳转校对。',
+      '语言包仅保存在本机用户数据目录，删除后即不再可用。'
+    ]
+  },
+  {
+    id: 'cli',
+    title: '命令行（CLI）示例',
+    paragraphs: [
+      '应用内附带零外部框架依赖的命令行入口，适合批量脚本与定时任务调用。'
+    ],
+    code: [
+      '# 将单个 Markdown 转为 PDF',
+      'fcd convert input.md --to pdf --out ./output',
+      '',
+      '# 批量转换文件夹并指定预设',
+      'fcd convert ./docs --to docx --preset academic-pdf --out ./output',
+      '',
+      '# 查看支持的格式与版本',
+      'fcd --version'
+    ].join('\n')
+  },
+  {
+    id: 'shortcuts',
+    title: '快捷键',
+    paragraphs: ['桌面端支持以下快捷键提升效率（macOS 使用 ⌘，Windows/Linux 使用 Ctrl）。'],
+    bullets: [
+      'Ctrl / ⌘ + 1 ~ 6：切换主导航（转换 / PDF 工具箱 / 文档工具 / 历史 / 自动化 / 设置）',
+      'Ctrl / ⌘ + ,：打开设置',
+      'Ctrl / ⌘ + B：折叠/展开侧边栏',
+      'Ctrl / ⌘ + O：添加文件',
+      'Ctrl / ⌘ + Enter：开始转换',
+      'Esc：关闭当前弹窗'
+    ]
+  },
+  {
+    id: 'privacy',
+    title: '隐私与安全',
+    paragraphs: [
+      '默认 100% 离线运行，零外部系统工具依赖；可选 AI 辅助排版默认关闭，关闭时零网络请求。'
+    ],
+    bullets: [
+      'PDF 密码仅在本次转换内存中传递，绝不写入日志、历史、诊断包或配置备份。',
+      'AI API Key 经系统加密（safeStorage）存储，备份包导出时强制剔除全部密钥字段。',
+      '主窗口启用 contextIsolation、sandbox 与 CSP，外链仅经 http/https 协议校验后交由系统浏览器打开。',
+      '可选本地回环 API 默认完全关闭；开启后仅绑定 127.0.0.1 并使用加密 Bearer Token 鉴权。'
+    ]
+  },
+  {
+    id: 'plugins',
+    title: '本地插件指引',
+    paragraphs: [
+      '支持在用户数据目录的 plugins/ 下放置带 plugin.json 的本地插件，扩展 post-processor 与 converter 能力。'
+    ],
+    bullets: [
+      '新发现插件默认禁用，需在「设置 → 插件」阅读风险提示并显式启用后才会加载。',
+      '所有插件调用均有 try/catch 与超时隔离，单个插件异常不影响内置转换队列。',
+      '「安全模式：禁用全部插件」可一键关闭所有插件。',
+      '完整清单规范与接口示例见项目 docs/PLUGIN_GUIDE.md。'
+    ]
+  },
+  {
+    id: 'faq',
+    title: '排障 FAQ',
+    paragraphs: ['遇到问题时可先按以下清单自查。'],
+    bullets: [
+      '转换失败：确认文件未加密或已输入正确密码；加密 PDF 需在设计支持解密的工具中先解除限制。',
+      '历史记录丢失：历史默认保留 30 天或 500 条，收藏项免裁剪；可通过配置备份恢复。',
+      '拖入无反应：确认格式在支持矩阵内，且当前没有正在进行的转换任务。',
+      '诊断信息：在「设置 → 诊断」导出诊断包，检查前请确认其中不含任何密钥与密码。'
+    ]
+  }
+];

@@ -1,6 +1,6 @@
 {
   "name": "file-convert-desk",
-  "version": "2.9.0",
+  "version": "3.0.0",
   "description": "文件转换助手 - 100% 离线、支持 PDF/DOCX/Markdown/HTML/TXT/Excel/PPT/EPUB/EML/图片等格式互转与 PDF 工具箱",
   "main": "dist/main/index.js",
   "bin": {
@@ -107,11 +107,18 @@
       "target": [
         "dmg",
         "zip"
-      ]
+      ],
+      "arch": [
+        "arm64",
+        "x64"
+      ],
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false
     },
     "win": {
       "target": [
         "nsis",
+        "portable",
         "zip"
       ]
     },
@@ -119,7 +126,8 @@
       "target": [
         "AppImage",
         "deb"
-      ]
+      ],
+      "category": "Utility"
     },
     "nsis": {
       "oneClick": false,

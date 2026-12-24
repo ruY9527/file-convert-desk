@@ -4,7 +4,8 @@ import * as path from 'path';
 import { FileConverter } from '../converter';
 import { Locale, AppSettings } from '../types';
 import { detectLocale, translate, TranslationKey } from '../i18n';
-import { loadSettings, saveSettings } from './settings-store';
+import { loadSettings, saveSettings, getSettingsPath } from './settings-store';
+import { loadLocalApiState } from './local-api';
 import { loadHistory } from './history-store';
 import { setMermaidRenderer } from '../converter/markdown-rich';
 import { renderMermaidSvg } from './mermaid-renderer';
@@ -13,7 +14,7 @@ import { JobQueue } from './job-queue';
 import { createWorkerFactory } from './worker-factory';
 import { renderHtmlToPdf } from './pdf-renderer';
 import { MiniWindow } from './mini-window';
-import { runPostProcessHook } from './hook-runner';
+import { dispatchPostProcess } from './post-process-router';
 import { installWindowNavGuards } from './nav-guard';
 import {
   registerAllIpc, cleanupAllZipTempDirs, watchManager, scheduler, startScheduler, syncWatchers
@@ -30,6 +31,8 @@ if (process.env.FCD_USER_DATA) {
 
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
+// 在任何写盘（initializeLocale 等）之前捕获启动瞬间 settings.json 是否存在，供全新安装判定
+const hadSettingsAtStartup = fs.existsSync(getSettingsPath(app.getPath('userData')));
 const converter = new FileConverter(renderHtmlToPdf);
 
 const jobQueue = new JobQueue(createWorkerFactory(), renderHtmlToPdf, {
@@ -46,16 +49,9 @@ const jobQueue = new JobQueue(createWorkerFactory(), renderHtmlToPdf, {
     });
   },
   onSuccess: (job, result) => {
-    const userDataDir = app.getPath('userData');
-    const hook = loadSettings(userDataDir).postProcessHook;
-    if (!hook?.enabled || !result.outputPath) return;
-    void runPostProcessHook(
-      hook,
-      result.outputPath,
-      job.inputPath,
-      job.options.targetFormat,
-      message => logger.info(userDataDir, message)
-    );
+    if (result.outputPath) {
+      dispatchPostProcess(app.getPath('userData'), job.inputPath, result.outputPath, job.options.targetFormat);
+    }
   }
 });
 const miniWindow = new MiniWindow(jobQueue);
@@ -174,10 +170,11 @@ const ipcContext: IpcContext = {
   t,
   applyThemeMode,
   refreshTrayMenu,
-  startScheduler: rules => startScheduler(ipcContext, rules)
+  startScheduler: rules => startScheduler(ipcContext, rules),
+  hadSettingsAtStartup: () => hadSettingsAtStartup
 };
 
-registerAllIpc(ipcContext);
+const localApiManager = registerAllIpc(ipcContext);
 
 app.whenReady().then(() => {
   logger.info(app.getPath('userData'), `app started v${app.getVersion()} platform=${process.platform} arch=${process.arch}`);
@@ -197,6 +194,8 @@ app.whenReady().then(() => {
   }
   // v2.8 阶段 4：恢复定时归档任务（仅应用运行期间 60s 轮询，退出不留后台进程）
   startScheduler(ipcContext, loadSettings(app.getPath('userData')).scheduledTasks || []);
+  // v3.0 阶段 4：仅当上次显式启用时恢复本地回环 API（默认关闭，零监听）
+  if (loadLocalApiState(app.getPath('userData')).enabled) void localApiManager.start();
   createWindow();
   createTray();
 
@@ -225,6 +224,7 @@ app.on('will-quit', () => {
 app.on('before-quit', () => {
   watchManager.stopAll();
   scheduler.stop();
+  void localApiManager.stop();
   jobQueue.shutdown();
   cleanupAllZipTempDirs();
 });

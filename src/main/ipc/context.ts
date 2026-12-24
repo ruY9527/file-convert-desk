@@ -20,4 +20,6 @@ export interface IpcContext {
   applyThemeMode: (mode: AppSettings['themeMode']) => void;
   refreshTrayMenu: () => void;
   startScheduler: (rules: ScheduledTaskRule[]) => void;
+  /** 启动瞬间 settings.json 是否存在（在任何写盘前捕获，用于判定全新安装） */
+  hadSettingsAtStartup: () => boolean;
 }

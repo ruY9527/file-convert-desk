@@ -8,13 +8,22 @@ import { registerPdfIpc } from './pdf-ipc';
 import { registerHistoryPresetIpc } from './history-preset-ipc';
 import { registerAutomationIpc } from './automation-ipc';
 import { registerSystemIpc } from './system-ipc';
+import { registerProjectIpc } from './project-ipc';
+import { registerPluginIpc } from './plugin-ipc';
+import { createLocalApiManager, registerLocalApiIpc } from './local-api-ipc';
+import { LocalApiManager } from '../local-api';
 
-export function registerAllIpc(ctx: IpcContext): void {
+export function registerAllIpc(ctx: IpcContext): LocalApiManager {
   registerConvertIpc(ctx);
   registerPdfIpc(ctx);
   registerHistoryPresetIpc(ctx);
   registerAutomationIpc(ctx);
+  registerProjectIpc(ctx);
+  registerPluginIpc(ctx);
   registerSystemIpc(ctx);
+  const localApi = createLocalApiManager(ctx);
+  registerLocalApiIpc(localApi);
+  return localApi;
 }
 
 export { IpcContext } from './context';

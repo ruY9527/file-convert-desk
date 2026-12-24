@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   updateSettings: (patch: Partial<AppSettings>): Promise<AppSettings> => ipcRenderer.invoke('update-settings', patch),
   getLocale: (): Promise<Locale> => ipcRenderer.invoke('get-locale'),
   getAppVersion: (): Promise<string> => ipcRenderer.invoke('get-app-version'),
+  getOnboardingState: (): Promise<{ shouldShow: boolean }> => ipcRenderer.invoke('get-onboarding-state'),
   getTheme: (): Promise<{ mode: AppSettings['themeMode']; resolved: 'light' | 'dark' }> =>
     ipcRenderer.invoke('get-theme'),
 
@@ -112,6 +113,28 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('ai-run-task', outputPath, task),
   aiApplyResult: (outputPath: string, content: string): Promise<{ success: boolean; error?: string }> =>
     ipcRenderer.invoke('ai-apply-result', outputPath, content),
+
+  localApiStatus: (): Promise<import('../main/local-api').LocalApiStatus> => ipcRenderer.invoke('local-api-status'),
+  localApiSetEnabled: (enabled: boolean, port?: number): Promise<import('../main/local-api').LocalApiStatus> =>
+    ipcRenderer.invoke('local-api-set-enabled', enabled, port),
+  localApiRegenerateToken: (): Promise<import('../main/local-api').LocalApiStatus> =>
+    ipcRenderer.invoke('local-api-regenerate-token'),
+
+  pluginList: (): Promise<import('../types/plugin').PluginDescriptor[]> => ipcRenderer.invoke('plugin-list'),
+  pluginSetEnabled: (id: string, enabled: boolean): Promise<import('../types/plugin').PluginDescriptor[]> =>
+    ipcRenderer.invoke('plugin-set-enabled', id, enabled),
+  pluginDisableAll: (): Promise<import('../types/plugin').PluginDescriptor[]> => ipcRenderer.invoke('plugin-disable-all'),
+  pluginOpenDir: (): Promise<string> => ipcRenderer.invoke('plugin-open-dir'),
+
+  projectList: (): Promise<import('../main/project-store').ConversionProject[]> => ipcRenderer.invoke('project-list'),
+  projectSave: (data: unknown): Promise<import('../main/project-store').ConversionProject[]> => ipcRenderer.invoke('project-save', data),
+  projectDelete: (id: string): Promise<import('../main/project-store').ConversionProject[]> => ipcRenderer.invoke('project-delete', id),
+  projectExport: (id: string): Promise<string | undefined> => ipcRenderer.invoke('project-export', id),
+  projectImport: (): Promise<import('../main/project-store').ConversionProject[] | undefined> => ipcRenderer.invoke('project-import'),
+  projectBuild: (id: string, forceFullRerun?: boolean): Promise<{
+    summary: import('../main/project-store').ProjectBuildSummary;
+    project: import('../main/project-store').ConversionProject;
+  }> => ipcRenderer.invoke('project-build', id, forceFullRerun),
 
   watchGetRules: (): Promise<WatchFolderRule[]> => ipcRenderer.invoke('watch-get-rules'),
   watchApplyRules: (rules: WatchFolderRule[]): Promise<{ rules: WatchFolderRule[]; errors: string[] }> =>

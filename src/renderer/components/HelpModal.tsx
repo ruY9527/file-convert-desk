@@ -8,11 +8,12 @@ import { X } from './Icons';
 interface HelpModalProps {
   outputFormats: FileFormat[];
   onOpenWhatsNew?: () => void;
+  onOpenDocs?: () => void;
   onClose: () => void;
 }
 
 /** v2.6 帮助弹窗：接入 useModalA11y 焦点陷阱，双列结构化快捷键表格 */
-const HelpModal: React.FC<HelpModalProps> = ({ outputFormats, onOpenWhatsNew, onClose }) => {
+const HelpModal: React.FC<HelpModalProps> = ({ outputFormats, onOpenWhatsNew, onOpenDocs, onClose }) => {
   const { t } = useTranslation();
   const dialogRef = useRef<HTMLDivElement>(null);
   const handleClose = useCallback(() => onClose(), [onClose]);
@@ -58,13 +59,18 @@ const HelpModal: React.FC<HelpModalProps> = ({ outputFormats, onOpenWhatsNew, on
           <div className="help-formats">
             <strong>{t('formatSupport')}</strong>：{outputFormats.map(f => FORMAT_NAMES[f]).join('、')}
           </div>
-          {onOpenWhatsNew && (
-            <div className="help-whats-new">
+          <div className="help-whats-new">
+            {onOpenDocs && (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenDocs}>
+                {t('docsTitle')}
+              </button>
+            )}
+            {onOpenWhatsNew && (
               <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenWhatsNew}>
                 {t('whatsNewViewLog')}
               </button>
-            </div>
-          )}
+            )}
+          </div>
           <div className="help-footer">{t('appSubtitle')}</div>
         </div>
         <div className="modal-actions">

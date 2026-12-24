@@ -1,0 +1,222 @@
+/**
+ * v3.0 阶段 3：轻量本地插件加载器。
+ * 安全铁律：
+ * 1. 仅扫描 userData/plugins/ 下子目录中的 plugin.json；
+ * 2. 新发现插件一律 disabled，仅用户在「设置 → 插件」显式信任后才加载；
+ * 3. 加载、convert、postProcess 全部 try/catch + 超时隔离，单插件崩溃绝不拖垮主程序；
+ * 4. 提供「安全模式一键禁用全部插件」。
+ */
+import * as fs from 'fs';
+import * as path from 'path';
+import {
+  ConverterPlugin, PluginDescriptor, PluginManifest,
+  PluginKind, PostProcessorContext, PostProcessorPlugin
+} from '../types/plugin';
+
+export const PLUGIN_API_VERSION = '1';
+export const PLUGIN_TIMEOUT_MS = 8000;
+const MAX_PLUGINS = 50;
+const VALID_KINDS: PluginKind[] = ['post-processor', 'converter'];
+
+export type PluginModule = PostProcessorPlugin | ConverterPlugin;
+export type ModuleLoader = (entryPath: string) => unknown;
+
+export function getPluginsDir(userDataDir: string): string {
+  return path.join(userDataDir, 'plugins');
+}
+
+export function getPluginStatePath(userDataDir: string): string {
+  return path.join(userDataDir, 'plugins-state.json');
+}
+
+/** 读取显式启用的插件 ID 集合；文件不存在时为空（默认全部禁用） */
+export function loadEnabledPluginIds(userDataDir: string): Set<string> {
+  try {
+    const file = getPluginStatePath(userDataDir);
+    if (!fs.existsSync(file)) return new Set();
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf-8'));
+    const list = Array.isArray(parsed?.enabled) ? parsed.enabled : [];
+    return new Set(list.filter((id: unknown): id is string => typeof id === 'string'));
+  } catch {
+    return new Set();
+  }
+}
+
+export function saveEnabledPluginIds(userDataDir: string, enabled: Set<string>): void {
+  fs.mkdirSync(userDataDir, { recursive: true });
+  fs.writeFileSync(getPluginStatePath(userDataDir), JSON.stringify({
+    schemaVersion: 1,
+    enabled: Array.from(enabled).sort()
+  }, null, 2), 'utf-8');
+}
+
+/** 严格校验 plugin.json 清单；返回 null 表示不合法 */
+export function normalizeManifest(raw: unknown): PluginManifest | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const src = raw as Record<string, unknown>;
+  if (typeof src.id !== 'string' || !/^[a-zA-Z0-9._-]{1,80}$/.test(src.id)) return null;
+  if (typeof src.name !== 'string' || !src.name.trim()) return null;
+  if (typeof src.version !== 'string' || !src.version.trim()) return null;
+  if (src.apiVersion !== PLUGIN_API_VERSION) return null;
+  if (typeof src.kind !== 'string' || !VALID_KINDS.includes(src.kind as PluginKind)) return null;
+  if (typeof src.entry !== 'string' || !src.entry.trim()) return null;
+  // 禁止绝对路径与路径穿越
+  const entry = src.entry.trim();
+  if (path.isAbsolute(entry) || entry.split(/[\\/]/).includes('..')) return null;
+  return {
+    id: src.id,
+    name: src.name.trim().slice(0, 80),
+    version: src.version.trim().slice(0, 40),
+    apiVersion: src.apiVersion,
+    kind: src.kind as PluginKind,
+    entry,
+    description: typeof src.description === 'string' ? src.description.slice(0, 300) : undefined
+  };
+}
+
+/**
+ * 扫描 userData/plugins/，返回全部发现的插件；新发现插件默认 enabled: false。
+ * 此函数绝不加载插件代码，只有显式 enabled 的插件才会在执行阶段被 require。
+ */
+export function scanPlugins(userDataDir: string): PluginDescriptor[] {
+  const dir = getPluginsDir(userDataDir);
+  const enabledIds = loadEnabledPluginIds(userDataDir);
+  if (!fs.existsSync(dir)) return [];
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const descriptors: PluginDescriptor[] = [];
+  for (const entry of entries.slice(0, MAX_PLUGINS)) {
+    if (!entry.isDirectory()) continue;
+    const pluginDir = path.join(dir, entry.name);
+    const manifestPath = path.join(pluginDir, 'plugin.json');
+    if (!fs.existsSync(manifestPath)) continue;
+    try {
+      const manifest = normalizeManifest(JSON.parse(fs.readFileSync(manifestPath, 'utf-8')));
+      if (!manifest) {
+        descriptors.push({
+          id: `invalid-${entry.name}`, name: entry.name, version: '', apiVersion: '',
+          kind: 'post-processor', entry: '', dir: pluginDir, enabled: false,
+          error: 'plugin.json 清单不合法或 apiVersion 不受支持'
+        });
+        continue;
+      }
+      descriptors.push({ ...manifest, dir: pluginDir, enabled: enabledIds.has(manifest.id) });
+    } catch {
+      descriptors.push({
+        id: `invalid-${entry.name}`, name: entry.name, version: '', apiVersion: '',
+        kind: 'post-processor', entry: '', dir: pluginDir, enabled: false,
+        error: 'plugin.json 解析失败'
+      });
+    }
+  }
+  return descriptors;
+}
+
+/** 显式启用/禁用单个插件；只有用户确认风险提示后才应传入 enabled: true */
+export function setPluginEnabled(userDataDir: string, id: string, enabled: boolean): PluginDescriptor[] {
+  const current = loadEnabledPluginIds(userDataDir);
+  if (enabled) current.add(id);
+  else current.delete(id);
+  saveEnabledPluginIds(userDataDir, current);
+  return scanPlugins(userDataDir);
+}
+
+/** 安全模式：一键禁用全部插件 */
+export function disableAllPlugins(userDataDir: string): PluginDescriptor[] {
+  saveEnabledPluginIds(userDataDir, new Set());
+  return scanPlugins(userDataDir);
+}
+
+/** 为异步调用附加超时保护 */
+export function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} 超时（${timeoutMs}ms）`)), timeoutMs);
+    promise.then(
+      value => { clearTimeout(timer); resolve(value); },
+      err => { clearTimeout(timer); reject(err); }
+    );
+  });
+}
+
+/** 仅加载已显式启用的插件模块；任何异常返回 null，绝不抛出 */
+export function loadEnabledPlugin(
+  descriptor: PluginDescriptor,
+  loader: ModuleLoader = p => require(p)
+): PluginModule | null {
+  if (!descriptor.enabled || descriptor.error) return null;
+  try {
+    const entryPath = path.resolve(descriptor.dir, descriptor.entry);
+    const root = path.resolve(descriptor.dir) + path.sep;
+    if (!entryPath.startsWith(root) || !fs.existsSync(entryPath) || !fs.statSync(entryPath).isFile()) return null;
+    const loaded = loader(entryPath);
+    if (!loaded || typeof loaded !== 'object') return null;
+    const mod = loaded as Record<string, unknown>;
+    if (descriptor.kind === 'post-processor' && typeof mod.onAfterConvert === 'function') {
+      return mod as unknown as PostProcessorPlugin;
+    }
+    if (descriptor.kind === 'converter' && typeof mod.convert === 'function') {
+      return mod as unknown as ConverterPlugin;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export interface PluginRunResult {
+  pluginId: string;
+  ok: boolean;
+  error?: string;
+}
+
+/** 执行所有已启用 post-processor 插件；单个插件异常/超时被隔离，不影响其他插件或主流程 */
+export async function runEnabledPostProcessors(
+  userDataDir: string,
+  ctx: PostProcessorContext,
+  log: (message: string) => void = () => {},
+  loader?: ModuleLoader,
+  timeoutMs: number = PLUGIN_TIMEOUT_MS
+): Promise<PluginRunResult[]> {
+  const results: PluginRunResult[] = [];
+  for (const descriptor of scanPlugins(userDataDir)) {
+    if (!descriptor.enabled || descriptor.kind !== 'post-processor') continue;
+    const mod = loadEnabledPlugin(descriptor, loader);
+    if (!mod || !('onAfterConvert' in mod)) {
+      results.push({ pluginId: descriptor.id, ok: false, error: '插件加载失败或接口不匹配' });
+      continue;
+    }
+    try {
+      await withTimeout(mod.onAfterConvert(ctx), timeoutMs, `插件 ${descriptor.id}`);
+      results.push({ pluginId: descriptor.id, ok: true });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      log(`插件 ${descriptor.id} 执行失败（已隔离）：${msg}`);
+      results.push({ pluginId: descriptor.id, ok: false, error: msg });
+    }
+  }
+  return results;
+}
+
+/** 按 inputExtensions 匹配已启用的 converter 插件（接口预留，默认无插件时不产生任何影响） */
+export function findEnabledConverter(
+  userDataDir: string,
+  inputPath: string,
+  targetFormat: string,
+  loader?: ModuleLoader
+): ConverterPlugin | null {
+  const ext = path.extname(inputPath).toLowerCase();
+  for (const descriptor of scanPlugins(userDataDir)) {
+    if (!descriptor.enabled || descriptor.kind !== 'converter') continue;
+    const mod = loadEnabledPlugin(descriptor, loader);
+    if (!mod || !('convert' in mod)) continue;
+    if (mod.inputExtensions.map(e => e.toLowerCase()).includes(ext)
+      && mod.targetFormats.includes(targetFormat as never)) {
+      return mod;
+    }
+  }
+  return null;
+}

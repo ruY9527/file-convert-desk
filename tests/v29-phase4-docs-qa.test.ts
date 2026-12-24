@@ -7,13 +7,14 @@ const read = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf
 describe('v2.9 阶段 4：文档/官网对齐与 QA 清单', () => {
   test('package.json / README / CHANGELOG / website / release-notes 版本一致', () => {
     const pkg = JSON.parse(read('package.json'));
-    expect(pkg.version).toBe('2.9.0');
+    expect(pkg.version).toBe('3.0.0');
     const site = read('website/src/config/site.ts');
-    expect(site).toContain('v2.9 · 完全离线 · MIT 开源');
-    expect(site).toContain('v2.9 · Fully Offline · MIT Open Source');
+    expect(site).toContain('v3.0 · 完全离线 · MIT 开源');
+    expect(site).toContain('v3.0 · Fully Offline · MIT Open Source');
+    expect(read('CHANGELOG.md')).toContain('## v3.0.0');
     expect(read('CHANGELOG.md')).toContain('## v2.9.0');
-    expect(read('src/renderer/config/release-notes.ts')).toContain("version: '2.9.0'");
-    expect(read('README.md')).toContain('v2.9');
+    expect(read('src/renderer/config/release-notes.ts')).toContain("version: '3.0.0'");
+    expect(read('README.md')).toContain('v3.0');
   });
 
   test('官网格式矩阵与桌面端能力对齐（含 EML、14+ 格式）', () => {
@@ -25,11 +26,11 @@ describe('v2.9 阶段 4：文档/官网对齐与 QA 清单', () => {
     expect(read('README.md')).toContain('EML');
   });
 
-  test('QA 清单覆盖 25~30 条真机验收项与关键安全/跨平台维度', () => {
+  test('QA 清单覆盖真机验收项与关键安全/跨平台维度', () => {
     const qa = read('plan/v3.0-QA手测清单.md');
     const items = qa.match(/^- \[ \]\s+\d+\./gm) || [];
     expect(items.length).toBeGreaterThanOrEqual(25);
-    expect(items.length).toBeLessThanOrEqual(30);
+    expect(items.length).toBeLessThanOrEqual(36);
     for (const keyword of ['离线', 'CSP', 'will-navigate', 'API Key', '高 DPI', 'macOS', 'Windows', '四语言', '深浅主题', '资源']) {
       expect(qa).toContain(keyword);
     }

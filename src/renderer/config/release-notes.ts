@@ -7,6 +7,17 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '3.0.0',
+    date: '2026-12-23',
+    highlights: [
+      '3 步极简首次引导（语言 → 主题 → 默认保存位置，可跳过），老用户升级不打扰',
+      '项目级「一键构建」工作区：多项目保存、mtimeMs+size 增量复跑、强制全量重跑与 .fcd-project.json 导入导出',
+      '轻量本地插件机制：默认禁用、显式信任、超时与异常隔离、安全模式一键禁用全部插件',
+      '可选本地回环 API（默认关闭，仅 127.0.0.1 + 加密 Bearer Token）与内置离线使用手册',
+      '正式分发配置：新增 Windows Portable 便携版与 macOS 多架构目标'
+    ]
+  },
+  {
     version: '2.9.0',
     date: '2026-12-23',
     highlights: [

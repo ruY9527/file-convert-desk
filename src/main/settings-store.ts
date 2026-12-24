@@ -160,8 +160,21 @@ export function normalizeSettings(raw: unknown): AppSettings {
     sidebarCollapsed: source.sidebarCollapsed === true,
     lastSeenVersion: typeof source.lastSeenVersion === 'string' ? source.lastSeenVersion.slice(0, 40) : undefined,
     postProcessHook: normalizeHookConfig(source.postProcessHook),
+    onboardingCompleted: source.onboardingCompleted === true,
     windowBounds: validBounds
   };
+}
+
+/**
+ * 纯函数：判定是否弹出 3 步首次引导。
+ * 仅当「启动瞬间 settings.json 不存在（全新安装）」且 onboardingCompleted !== true 时返回 true，
+ * 从 v2.x 升级的老用户（已有 settings.json）绝不弹窗打扰。
+ */
+export function shouldShowOnboarding(
+  settingsFileExistedAtStartup: boolean,
+  onboardingCompleted: boolean | undefined
+): boolean {
+  return !settingsFileExistedAtStartup && onboardingCompleted !== true;
 }
 
 /** 纯函数：判断原始配置是否为需要从 v1.x 迁移的旧版本 */

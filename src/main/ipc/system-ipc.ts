@@ -5,7 +5,7 @@ import { app, dialog, ipcMain, nativeTheme, shell, OpenDialogOptions, SaveDialog
 import * as fs from 'fs';
 import { SUPPORTED_EXTENSIONS } from '../../converter';
 import { AppSettings, FolderScanResult, Locale, SystemPaths } from '../../types';
-import { loadSettings, saveSettings } from '../settings-store';
+import { loadSettings, saveSettings, shouldShowOnboarding } from '../settings-store';
 import { scanFolder } from '../folder-scanner';
 import { setWindowsContextMenu } from '../context-menu';
 import { exportDiagnosticPackage } from '../logger';
@@ -142,6 +142,12 @@ export function registerSystemIpc(ctx: IpcContext): void {
 
   ipcMain.handle('get-locale', async (): Promise<Locale> => ctx.getLocale());
   ipcMain.handle('get-app-version', async (): Promise<string> => app.getVersion());
+
+  /** v3.0 阶段 1：仅全新安装（启动瞬间无 settings.json）且未完成引导时返回 shouldShow: true */
+  ipcMain.handle('get-onboarding-state', async (): Promise<{ shouldShow: boolean }> => {
+    const saved = loadSettings(app.getPath('userData'));
+    return { shouldShow: shouldShowOnboarding(ctx.hadSettingsAtStartup(), saved.onboardingCompleted) };
+  });
 
   /* ========== v2.2 阶段 4：诊断日志与配置备份 ========== */
 
