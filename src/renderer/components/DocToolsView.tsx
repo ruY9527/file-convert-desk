@@ -4,8 +4,9 @@ import DocStatsView from './DocStatsView';
 import DocSplitMergeView from './DocSplitMergeView';
 import DocDiffView from './DocDiffView';
 import OcrView from './OcrView';
+import AssetExtractView from './AssetExtractView';
 
-export type DocToolsTab = 'diff' | 'split' | 'stats' | 'ocr';
+export type DocToolsTab = 'diff' | 'split' | 'stats' | 'ocr' | 'assets';
 
 interface DocToolsViewProps {
   /** 打开预览校对态（复用 PreviewModal 编辑模式） */
@@ -28,7 +29,8 @@ const DocToolsView: React.FC<DocToolsViewProps> = ({ onOpenProofread, externalPa
     { key: 'diff', label: t('docToolsTabDiff') },
     { key: 'split', label: t('docToolsTabSplit') },
     { key: 'stats', label: t('docToolsTabStats') },
-    { key: 'ocr', label: t('ocrProofreadTab') }
+    { key: 'ocr', label: t('ocrProofreadTab') },
+    { key: 'assets', label: t('assetExtractTitle') }
   ];
 
   return (
@@ -48,6 +50,7 @@ const DocToolsView: React.FC<DocToolsViewProps> = ({ onOpenProofread, externalPa
       {tab === 'split' && <DocSplitMergeView externalPaths={externalPaths} />}
       {tab === 'stats' && <DocStatsView externalPaths={externalPaths} />}
       {tab === 'ocr' && <OcrView onOpenProofread={onOpenProofread} externalPaths={externalPaths} />}
+      {tab === 'assets' && <AssetExtractView externalPaths={externalPaths} />}
     </div>
   );
 };

@@ -108,7 +108,22 @@ for (const [simple, traditional] of Object.entries(S2T)) {
 // 简繁同形字显式保留，避免逆向映射缺失
 T2S['繁'] = '繁';
 
-function resolveDirection() {
+/** 判断用户是否在设置页「插件配置」中显式保存过方向（未保存时保留 env / config.json 兼容行为） */
+function hasExplicitConfig() {
+  try {
+    const userDataDir = path.resolve(__dirname, '..', '..');
+    const cfg = JSON.parse(fs.readFileSync(path.join(userDataDir, 'plugin-configs.json'), 'utf-8'));
+    const own = cfg && cfg.configs && cfg.configs['zh-conv'];
+    return !!(own && (own.direction === 's2t' || own.direction === 't2s'));
+  } catch {
+    return false;
+  }
+}
+
+function resolveDirection(configDirection) {
+  if (hasExplicitConfig() && (configDirection === 's2t' || configDirection === 't2s')) {
+    return configDirection;
+  }
   const env = (process.env.FCD_ZH_CONV_DIRECTION || '').toLowerCase();
   if (env === 's2t' || env === 't2s') return env;
   try {
@@ -127,7 +142,7 @@ function convertZh(text, direction) {
 async function onAfterConvert(ctx) {
   const ext = path.extname(ctx.outputPath).toLowerCase();
   if (!TEXT_EXTENSIONS.has(ext)) return;
-  const direction = resolveDirection();
+  const direction = resolveDirection(ctx.config && ctx.config.direction);
   const raw = fs.readFileSync(ctx.outputPath, 'utf-8');
   const converted = convertZh(raw, direction);
   if (converted !== raw) {

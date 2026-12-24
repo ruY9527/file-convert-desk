@@ -1,27 +1,51 @@
 import React from 'react';
 import FilePickerRow from './FilePickerRow';
+import BatchModeBar from './BatchModeBar';
 import ToolPanelShell from './ToolPanelShell';
 import { PdfToolContext } from './types';
 
-/** 添加文字水印 */
+/** 添加文字水印（v3.4 支持多选批量） */
 const WatermarkPanel: React.FC<{ ctx: PdfToolContext }> = ({ ctx }) => {
-  const { t, busy, pickPdfs, watermarkFile, setWatermarkFile, watermark, setWatermark, handleWatermark } = ctx;
+  const { t, busy, pickPdfs, watermarkFile, setWatermarkFile, watermark, setWatermark,
+    handleWatermark, batchMode, setBatchMode, batchFiles, setBatchFiles, batchOutputDir,
+    pickBatchOutputDir, runBatchTool, batchSummary } = ctx;
+  const isBatch = batchMode.watermark;
+  const files = batchFiles.watermark;
   return (
     <ToolPanelShell
       title={t('pdfWatermarkTab')}
       desc={t('toolDescWatermark')}
       actions={(
-        <button type="button" className="btn btn-primary" disabled={busy || !watermarkFile || !watermark.text.trim()} onClick={() => void handleWatermark()}>
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={busy || !watermark.text.trim() || (isBatch ? files.length === 0 || !batchOutputDir : !watermarkFile)}
+          onClick={() => void (isBatch
+            ? runBatchTool('watermark', { ...watermark })
+            : handleWatermark())}
+        >
           {t('pdfWatermarkRun')}
         </button>
       )}
     >
-      <FilePickerRow
-        t={t}
-        file={watermarkFile}
-        onPick={async () => setWatermarkFile((await pickPdfs(false))[0] || '')}
-        onClear={() => setWatermarkFile('')}
+      <BatchModeBar
+        t={t} tool="watermark" enabled={isBatch} onToggle={on => setBatchMode('watermark', on)}
+        files={files}
+        onPickFiles={async () => {
+          const picked = await pickPdfs(true);
+          if (picked.length > 0) setBatchFiles('watermark', [...files, ...picked]);
+        }}
+        onRemoveFile={index => setBatchFiles('watermark', files.filter((_, i) => i !== index))}
+        outputDir={batchOutputDir} onPickOutputDir={pickBatchOutputDir} summary={batchSummary}
       />
+      {!isBatch && (
+        <FilePickerRow
+          t={t}
+          file={watermarkFile}
+          onPick={async () => setWatermarkFile((await pickPdfs(false))[0] || '')}
+          onClear={() => setWatermarkFile('')}
+        />
+      )}
       <div className="tool-field-row">
         <label style={{ flex: 1, minWidth: '200px' }}>
           {t('pdfWatermarkText')}

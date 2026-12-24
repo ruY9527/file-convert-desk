@@ -23,7 +23,12 @@ export function dispatchPostProcess(
   // 仅执行用户显式启用的 post-processor 插件，异常/超时均内部隔离
   void runEnabledPostProcessors(
     userDataDir,
-    { inputPath, outputPath, targetFormat: targetFormat as never, logger: () => {} },
+    {
+      inputPath,
+      outputPath,
+      targetFormat: targetFormat as never,
+      logger: message => logger.info(userDataDir, message)
+    },
     message => logger.info(userDataDir, message)
   );
 }

@@ -11,6 +11,7 @@ import { scanFolder } from '../folder-scanner';
 import { setWindowsContextMenu } from '../context-menu';
 import { exportDiagnosticPackage } from '../logger';
 import { exportBackup, importBackup } from '../backup-service';
+import { captureClipboard, ClipboardPasteResult } from '../clipboard-service';
 import { IpcContext } from './context';
 
 let cachedAppDatasInfo: AppDatasInfo | null = null;
@@ -97,6 +98,11 @@ export function registerSystemIpc(ctx: IpcContext): void {
 
   ipcMain.handle('scan-folder', async (_event, folderPath: string): Promise<FolderScanResult> => {
     return scanFolder(folderPath);
+  });
+
+  /** v3.4 阶段 1：仅用户主动触发的一次性剪贴板读取，绝不后台轮询 */
+  ipcMain.handle('clipboard-paste', async (): Promise<ClipboardPasteResult | null> => {
+    return captureClipboard();
   });
 
   /* ========== 系统路径、能力表与打开操作 ========== */

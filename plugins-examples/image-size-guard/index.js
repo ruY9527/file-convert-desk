@@ -53,13 +53,22 @@ function formatBytes(size) {
   return `${(size / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+/** 将插件配置的 MB 阈值转换为字节；非法/缺失时回退默认 2MB */
+function resolveThresholdBytes(config) {
+  const mb = config && typeof config.thresholdMb === 'number' ? config.thresholdMb : NaN;
+  if (!Number.isFinite(mb) || mb <= 0) return DEFAULT_THRESHOLD_BYTES;
+  return Math.round(mb * 1024 * 1024);
+}
+
 async function onAfterConvert(ctx) {
   const assetsDir = resolveAssetsDir(ctx.outputPath);
   if (!assetsDir) return;
-  const oversized = findOversizedImages(assetsDir);
+  const thresholdBytes = resolveThresholdBytes(ctx.config);
+  const thresholdLabel = `${Number((thresholdBytes / (1024 * 1024)).toFixed(3))}MB`;
+  const oversized = findOversizedImages(assetsDir, thresholdBytes);
   for (const item of oversized) {
-    ctx.logger(`[image-size-guard] 告警：${item.name} 超过 2MB（${formatBytes(item.size)}），建议压缩后再分发`);
+    ctx.logger(`[image-size-guard] 告警：${item.name} 超过 ${thresholdLabel}（${formatBytes(item.size)}），建议压缩后再分发`);
   }
 }
 
-module.exports = { onAfterConvert, resolveAssetsDir, findOversizedImages, DEFAULT_THRESHOLD_BYTES };
+module.exports = { onAfterConvert, resolveAssetsDir, findOversizedImages, resolveThresholdBytes, DEFAULT_THRESHOLD_BYTES };

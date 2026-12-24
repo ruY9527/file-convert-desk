@@ -2,13 +2,18 @@
 import * as os from 'os';
 import * as path from 'path';
 import { parseArgs } from 'util';
-import { FileConverter } from '../converter';
-import { SUPPORTED_EXTENSIONS, detectFormat } from '../converter';
-import { ConversionOptions, ConversionPreset, FileFormat } from '../types';
+import { FileConverter, SUPPORTED_EXTENSIONS, detectFormat } from '../converter';
+import { createAdapterRegistry, getCapabilityTable, getOutputFormats } from '../converter/adapters';
+import { analyzeDocuments } from '../converter/doc-stats';
+import { diffDocuments } from '../converter/doc-diff';
+import { addWatermark, mergePdfs, splitPdf } from '../converter/pdf-tools';
+import { compressPdf } from '../converter/pdf-compressor';
+import { ConversionOptions, ConversionPreset, FileFormat, PdfWatermarkOptions } from '../types';
 import { listPresets } from '../main/preset-store';
 import { scanFolder } from '../main/folder-scanner';
 import { runMcpStdio } from '../main/mcp-server';
 import { loadSettings } from '../main/settings-store';
+import { loadProjects, planProjectBuild, resolveProjectOptions, summarizeBuild } from '../main/project-store';
 
 export interface CliRunOptions {
   userDataDir?: string;
@@ -20,7 +25,10 @@ export interface CliRunResult {
   stdout: string;
 }
 
-const TARGET_FORMATS: FileFormat[] = ['pdf', 'docx', 'md', 'html', 'txt', 'xlsx', 'csv', 'pptx', 'epub'];
+/** 单一事实来源：动态输出格式，消除硬编码格式表（覆盖 v3.1 全部扩展格式） */
+export function dynamicTargetFormats(): FileFormat[] {
+  return getOutputFormats(createAdapterRegistry());
+}
 
 /** 与 Electron app.getPath('userData') 一致，便于 CLI 复用桌面端预设 */
 export function defaultUserDataDir(): string {
@@ -39,7 +47,8 @@ function optionsFromPreset(preset: ConversionPreset | undefined, target: FileFor
 }
 
 function parseTargetFormat(value: string | undefined): FileFormat | undefined {
-  return value && TARGET_FORMATS.includes(value as FileFormat) ? value as FileFormat : undefined;
+  const formats = dynamicTargetFormats();
+  return value && formats.includes(value as FileFormat) ? value as FileFormat : undefined;
 }
 
 /**
@@ -73,31 +82,156 @@ export async function runCli(argv: string[], options: CliRunOptions = {}): Promi
         orientation: { type: 'string' },
         recursive: { type: 'boolean', default: true },
         concurrency: { type: 'string' },
+        force: { type: 'boolean', default: false },
+        text: { type: 'string' },
+        'font-size': { type: 'string' },
+        opacity: { type: 'string' },
+        color: { type: 'string' },
+        rotation: { type: 'string' },
+        mode: { type: 'string' },
         json: { type: 'boolean', default: false }
       },
       allowPositionals: true
     });
     const { values, positionals } = parsed;
     const json = values.json === true;
-    const fail = (message: string): CliRunResult => ({
-      exitCode: 1,
+    const fail = (message: string, exitCode: 0 | 1 | 2 = 1): CliRunResult => ({
+      exitCode,
       stdout: json ? JSON.stringify({ error: message }) : `错误：${message}`
     });
+    const emit = (payload: unknown, text: string): CliRunResult => ({
+      exitCode: 0,
+      stdout: json ? JSON.stringify(payload) : text
+    });
+
+    /* ========== v3.4 阶段 1：动态能力矩阵与文档/PDF/项目子命令 ========== */
+
+    if (command === 'formats') {
+      const outputFormats = dynamicTargetFormats();
+      const capabilityTable = getCapabilityTable(createAdapterRegistry());
+      return emit(
+        { inputFormats: converter.getInputFormats(), outputFormats, capabilityTable },
+        [
+          `输入格式 (${converter.getInputFormats().length})：${converter.getInputFormats().join(', ')}`,
+          `输出格式 (${outputFormats.length})：${outputFormats.join(', ')}`,
+          ...Object.entries(capabilityTable).map(([k, v]) => `${k} → ${(v || []).join(', ')}`)
+        ].join('\n')
+      );
+    }
+
+    if (command === 'stats') {
+      const input = positionals[0];
+      if (!input) return fail('请提供要统计的文件路径');
+      const summary = await analyzeDocuments([input]);
+      const item = summary.items[0];
+      return emit(
+        { item, totals: summary.totals },
+        item ? `${item.fileName}\t总字数 ${item.stats.totalWordCount}\t中文 ${item.stats.cjkChars}\t英文 ${item.stats.englishWords}\t阅读 ${item.stats.estimatedMinutes} 分钟` : '无法统计该文件'
+      );
+    }
+
+    if (command === 'diff') {
+      const [left, right] = positionals;
+      if (!left || !right) return fail('请提供左右两份文件路径：fcd diff <left> <right>');
+      const result = await diffDocuments(left, right);
+      return emit(
+        { summary: result.summary, truncated: result.truncated, leftLineCount: result.leftLineCount, rightLineCount: result.rightLineCount, lines: result.lines.slice(0, 50) },
+        `新增 ${result.summary.addedLines} / 删除 ${result.summary.removedLines} / 修改 ${result.summary.modifiedLines} / 相同 ${result.summary.unchangedLines}`
+      );
+    }
+
+    if (command === 'project') {
+      const action = positionals[0];
+      const projects = loadProjects(userDataDir);
+      if (action === 'list') {
+        return emit(
+          { projects },
+          projects.map(p => `${p.id}\t${p.name}\t${p.outputDir}\t${p.presetId}`).join('\n') || '（暂无项目）'
+        );
+      }
+      if (action === 'run') {
+        const key = positionals[1];
+        if (!key) return fail('请提供项目 ID 或名称：fcd project run <id-or-name> [--force]');
+        const project = projects.find(p => p.id === key || p.name === key);
+        if (!project) return fail(`找不到项目：${key}`);
+        const plan = planProjectBuild(project, values.force === true);
+        const presetOptions = resolveProjectOptions(project, listPresets(userDataDir));
+        const results: { inputPath: string; success: boolean; outputPath?: string; error?: string }[] = [];
+        for (const inputPath of plan.toBuild) {
+          log(`构建：${inputPath}`);
+          try {
+            const result = await converter.convert(inputPath, presetOptions, progress => log(`  ${progress.progress}% ${progress.message || ''}`));
+            results.push({ inputPath, success: result.success, outputPath: result.outputPath, error: result.error });
+            log(result.success ? `完成：${result.outputPath}` : `失败：${result.error}`);
+          } catch (error) {
+            results.push({ inputPath, success: false, error: error instanceof Error ? error.message : String(error) });
+          }
+        }
+        const summary = summarizeBuild(plan, results);
+        return {
+          exitCode: summary.failed === 0 ? 0 : summary.converted === 0 ? 1 : 2,
+          stdout: json ? JSON.stringify({ project, summary }) : `项目 ${project.name}：成功 ${summary.converted} / 跳过 ${summary.skipped} / 失败 ${summary.failed}`
+        };
+      }
+      return fail('未知子命令，可用：fcd project list / run');
+    }
+
+    if (command === 'pdf') {
+      const action = positionals[0];
+      if (action === 'merge') {
+        const inputs = positionals.slice(1);
+        const output = values.output;
+        if (inputs.length < 2 || !output) return fail('用法：fcd pdf merge <a.pdf> <b.pdf> ... -o <output.pdf>');
+        const result = await mergePdfs(inputs, output);
+        return emit({ outputPath: result, count: inputs.length }, result);
+      }
+      if (action === 'split') {
+        const input = positionals[1];
+        const pageRanges = values['page-ranges'];
+        const output = values.output;
+        if (!input || !pageRanges || !output) return fail('用法：fcd pdf split <input.pdf> --page-ranges <1-3,5> -o <outputDir>');
+        const mode = values.mode === 'split-multiple' ? 'split-multiple' : 'extract-single';
+        const outputs = await splitPdf(input, pageRanges, output, mode);
+        return emit({ outputs }, outputs.join('\n'));
+      }
+      if (action === 'compress') {
+        const input = positionals[1];
+        const output = values.output;
+        if (!input || !output) return fail('用法：fcd pdf compress <input.pdf> -o <output.pdf> [--preset light|balanced|extreme]');
+        const preset = values.preset === 'light' || values.preset === 'extreme' ? values.preset : 'balanced';
+        const result = await compressPdf({ inputPath: input, outputPath: output, preset });
+        return emit(result, `${result.outputPath} (${result.originalSize} → ${result.compressedSize} bytes)`);
+      }
+      if (action === 'watermark') {
+        const input = positionals[1];
+        const output = values.output;
+        const text = values.text;
+        if (!input || !output || !text) return fail('用法：fcd pdf watermark <input.pdf> -o <output.pdf> --text <水印文字>');
+        const watermark: PdfWatermarkOptions = {
+          text,
+          fontSize: Math.max(8, Math.min(120, Number(values['font-size']) || 36)),
+          opacity: Math.max(0.05, Math.min(1, Number(values.opacity) || 0.25)),
+          color: values.color || '#808080',
+          rotate: Number(values.rotation) || -45
+        };
+        const result = await addWatermark(input, output, watermark);
+        return emit({ outputPath: result }, result);
+      }
+      return fail('未知子命令，可用：fcd pdf merge|split|compress|watermark');
+    }
 
     if (command === 'presets') {
       if (positionals[0] !== 'list') return fail('未知子命令，可用：fcd presets list');
       const presets = listPresets(userDataDir);
-      return {
-        exitCode: 0,
-        stdout: json
-          ? JSON.stringify(presets)
-          : presets.map(p => `${p.id}\t${p.name}\t${p.targetFormat}`).join('\n') || '（暂无预设）'
-      };
+      return emit(
+        presets,
+        presets.map(p => `${p.id}\t${p.name}\t${p.targetFormat}`).join('\n') || '（暂无预设）'
+      );
     }
 
     const target = parseTargetFormat(values.target);
-    if (command !== 'convert' && command !== 'batch') return fail('未知命令，可用：convert / batch / presets list');
-    if (!target) return fail('请通过 -t 指定目标格式：pdf/docx/md/html/txt/xlsx/csv/pptx/epub');
+    if (command !== 'convert' && command !== 'batch') return fail('未知命令，可用：convert / batch / presets list / formats / stats / diff / project / pdf');
+    if (!target) return fail(`请通过 -t 指定目标格式：${dynamicTargetFormats().join('/')}`);
 
     const presets = listPresets(userDataDir);
     const preset = values.preset ? presets.find(p => p.id === values.preset) : undefined;

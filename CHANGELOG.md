@@ -2,6 +2,16 @@
 
 本文件按版本记录「文件转换助手」的演进摘要；版本亮点亦可在应用内「帮助 → 查看更新日志」离线查看。所有核心转换 100% 离线运行，零遥测、零账号。
 
+## v3.4.0 — 2026-12-24（生产力深度增强与全链路对齐版）
+
+坚持 100% 离线、零外部系统工具依赖、零新增重型依赖（复用 `pdfjs-dist` / `@napi-rs/canvas` / `tesseract.js` / `pdf-lib` / `jszip` / `yaml` 与策略注册表），不膨胀侧边栏顶级导航，四套语言包与离线手册同步对齐。
+
+- **阶段 1 · CLI / 本地回环 API / MCP 全链路对齐 + 剪贴板即贴即转**：`fcd` 与本地回环 API 移除硬编码格式表，改为动态复用 `getOutputFormats()` 覆盖全部 19 种输出目标（28 种输入）；`fcd` 新增 `formats`、`stats`、`diff`、`project list/run [--force]` 与 `pdf merge|split|compress|watermark`；MCP 由 7 个扩展至 10 个原子工具（新增 `merge_pdfs`、`compress_pdf`、`run_project`，`run_project` 对项目 `sources`、扫描展开路径与 `outputDir` 逐一白名单校验）；转换页 / 命令面板支持 `Ctrl/Cmd + V` 主动粘贴剪贴板截图或文本（自动嗅探 JSON/YAML/XML/HTML/TSV/CSV/MD/TXT），落盘至 `os.tmpdir()/fcd-clipboard-<pid>/` 并在 `before-quit` 彻底清理，禁止后台轮询。
+- **阶段 2 · PDF 工具箱批量模式 + 可编排流水线 Recipe**：水印 / 压缩 / 加页码 / 加密 / 元数据清空 5 个高频面板支持多选批量输出与失败隔离（`{ succeeded, failed }`，命名模板碰撞递增）；流水线升级为可勾选、上下排序、保存/载入/删除的 `PdfPipelineRecipe`（`userData/pdf-recipes.json` 纳入配置备份恢复，序列化强制 `stripSecrets` 剥离任何密码字段，加密步骤执行时临时输入），并接入命令面板搜索直达。
+- **阶段 3 · 离线 OCR 2.0**：新增 `src/converter/pdf-ocr.ts`，扫描件 PDF 逐页渲染（pdfjs + @napi-rs/canvas）与单 Worker 复用识别，逐页释放 Canvas 缓冲，默认单次上限 200 页；支持页码范围、渲染倍率、逐页进度与中途取消；可导出可检索双层 PDF（`pdf-lib` 低层 API 注入 `3 Tr` 不可见文本层 + `ToUnicode` CMap + `STSong-Light` / `UniGB-UCS2-H`，附标准字体提示）与 MD / DOCX / TXT；`ocr-service.ts` 扩展多图批量 OCR（合并单文档 / 逐图输出、进度、取消保留已完成结果）。
+- **阶段 4 · 插件一键导入 + configSchema 动态表单 + 文档内嵌图片一键提取**：设置页支持从 `.zip` 或目录一键导入插件（复用 `isSafeZipEntry` 防 Zip Slip、条目/体积上限、拒绝符号链接，导入后强制默认禁用）；`plugin.json` 支持 `configSchema`（`string` / `number` / `boolean` / `select`）自动渲染配置表单，值持久化在 `userData/plugin-configs.json` 并注入 `ctx.config`，同步升级 `zh-conv`（方向）与 `image-size-guard`（阈值）范例；新增 `src/converter/asset-extractor.ts`，从 DOCX / PPTX / EPUB / PDF 提取内嵌图片（SHA-256 去重、文件名安全清洗、文件夹或 `.zip` 输出），在「文档工具」以轻量标签页与命令面板提供入口。
+- **兼容性与文档**：侧边栏顶级导航保持不变；`package.json` 升至 `3.4.0`，`CHANGELOG.md`、`README.md`、`website/src/config/site.ts`、四语言 i18n、内置离线手册与插件开发指引同步更新。
+
 ## v3.3.0 — 2026-12-24（极速触达与本地 MCP 生态版）
 
 - **阶段 1 · `Ctrl/Cmd + K` 全局命令面板**：纯前端零新依赖，中文 / 英文 / 同义词 / 拼音首字母模糊匹配；覆盖快捷操作、14 个 PDF 子工具直达并自动切换子标签、文档工具、队列控制、设置分区、最近转换文件与自定义预设；复用 `useModalA11y` 与线性图标，支持 ↑↓ 循环、Enter 执行、Esc 关闭归位焦点。

@@ -622,3 +622,57 @@ export async function nUpPdf(
   fs.writeFileSync(outputPath, await out.save());
   return outputPath;
 }
+
+/** ========== v3.4 阶段 2：PDF 高频工具批量调度与失败隔离 ========== */
+
+export interface PdfBatchResult {
+  succeeded: string[];
+  failed: { inputPath: string; error: string }[];
+}
+
+/**
+ * 纯函数：为批量输出生成不冲突的目标路径。
+ * 统一命名模板 `<basename><suffix>.pdf`，碰撞时追加 -2 / -3 ...
+ */
+export function buildBatchOutputPath(
+  inputPath: string,
+  outputDir: string,
+  suffix: string,
+  exists: (target: string) => boolean = p => fs.existsSync(p)
+): string {
+  const base = `${path.basename(inputPath, path.extname(inputPath))}${suffix}.pdf`;
+  let candidate = path.join(outputDir, base);
+  let index = 2;
+  while (exists(candidate)) {
+    candidate = path.join(outputDir, `${path.basename(inputPath, path.extname(inputPath))}${suffix}-${index}.pdf`);
+    index += 1;
+  }
+  return candidate;
+}
+
+/**
+ * 批量执行单个 PDF 工具：逐文件串行处理，单文件失败收集进 failed 且绝不阻断整批。
+ * 返回的结构与规划一致：{ succeeded: string[]; failed: { inputPath; error }[] }。
+ */
+export async function runPdfBatch(
+  inputPaths: string[],
+  outputDir: string,
+  suffix: string,
+  task: (inputPath: string, outputPath: string) => Promise<string>
+): Promise<PdfBatchResult> {
+  const result: PdfBatchResult = { succeeded: [], failed: [] };
+  fs.mkdirSync(outputDir, { recursive: true });
+  for (const inputPath of inputPaths) {
+    try {
+      const outputPath = buildBatchOutputPath(inputPath, outputDir, suffix);
+      const written = await task(inputPath, outputPath);
+      result.succeeded.push(written || outputPath);
+    } catch (error) {
+      result.failed.push({
+        inputPath,
+        error: error instanceof Error ? error.message : String(error)
+      });
+    }
+  }
+  return result;
+}

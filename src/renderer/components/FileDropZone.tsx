@@ -4,16 +4,17 @@ import { useTranslation } from '../../i18n/I18nProvider';
 import { useToast } from './ToastProvider';
 import { ACCEPT_EXTENSIONS, createBrowserFileInfo, isUnsupportedDoc, pathsToFileInfos } from '../utils/file';
 import { hasDraggedFiles, parseDroppedDataTransfer } from '../utils/drop';
-import { Archive, Folder, FolderOpen, Link } from './Icons';
+import { Archive, Clipboard, Folder, FolderOpen, Link } from './Icons';
 
 interface FileDropZoneProps {
   onFilesSelected: (files: FileInfo[], rawFiles?: File[]) => void;
   onZipDrop?: (zipPath: string) => void;
   onOpenZip?: () => void;
   onOpenUrl?: () => void;
+  onPasteClipboard?: () => void;
 }
 
-const FileDropZone: React.FC<FileDropZoneProps> = ({ onFilesSelected, onZipDrop, onOpenZip, onOpenUrl }) => {
+const FileDropZone: React.FC<FileDropZoneProps> = ({ onFilesSelected, onZipDrop, onOpenZip, onOpenUrl, onPasteClipboard }) => {
   const { t } = useTranslation();
   const { toast } = useToast();
   const [isDragging, setIsDragging] = useState(false);
@@ -173,8 +174,16 @@ const FileDropZone: React.FC<FileDropZoneProps> = ({ onFilesSelected, onZipDrop,
       >
         {t('selectFolder')}
       </button>
-      {(onOpenZip || onOpenUrl) && (
+      {(onOpenZip || onOpenUrl || onPasteClipboard) && (
         <div className="drop-zone-extra">
+          {onPasteClipboard && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              title={t('clipboardPasteHint')}
+              onClick={e => { e.stopPropagation(); onPasteClipboard(); }}
+            ><Clipboard /> {t('clipboardPaste')}</button>
+          )}
           {onOpenZip && (
             <button
               type="button"

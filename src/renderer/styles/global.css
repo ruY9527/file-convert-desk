@@ -3326,3 +3326,95 @@ textarea {
   gap: 8px;
   margin-top: 18px;
 }
+
+/* ========== v3.4 阶段 2：PDF 批量模式与 Recipe 编排器 ========== */
+.pdf-batch-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pdf-batch-toggle {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+.recipe-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 16px 0;
+}
+.recipe-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-muted);
+  font-size: 12px;
+}
+.recipe-step.enabled {
+  border-color: var(--color-primary);
+  background: var(--color-primary-bg);
+}
+.recipe-step-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.recipe-list {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.recipe-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  font-size: 12px;
+}
+.recipe-row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.recipe-row-count {
+  color: var(--text-muted);
+}
+
+/* v3.4 阶段 4：插件 configSchema 动态表单 */
+.plugin-config-form {
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-subtle, var(--bg-surface));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.plugin-config-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.plugin-config-desc {
+  flex-basis: 100%;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.plugin-config-actions {
+  display: flex;
+  justify-content: flex-end;
+}

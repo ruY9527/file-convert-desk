@@ -70,7 +70,9 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
   const [activeNav, setActiveNav] = useState<NavKey>('convert');
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
   const [pdfSubTab, setPdfSubTab] = useState<SubTab>('merge');
-  const [docToolsTab, setDocToolsTab] = useState<'diff' | 'split' | 'stats' | 'ocr'>('diff');
+  const [pdfRecipes, setPdfRecipes] = useState<import('../main/pdf-pipeline').PdfPipelineRecipe[]>([]);
+  const [recipeToLoad, setRecipeToLoad] = useState<string | undefined>(undefined);
+  const [docToolsTab, setDocToolsTab] = useState<'diff' | 'split' | 'stats' | 'ocr' | 'assets'>('diff');
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>('light');
   const [appVersion, setAppVersion] = useState<string>(__APP_VERSION__);
@@ -224,6 +226,25 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
   const closeHelp = useCallback(() => setHelpOpen(false), []);
   const closePalette = useCallback(() => setPaletteOpen(false), []);
 
+  // v3.4 阶段 1：仅用户主动触发的剪贴板即贴即转（零后台轮询）
+  const handleClipboardPaste = useCallback(async () => {
+    if (!window.electronAPI) return;
+    try {
+      const pasted = await window.electronAPI.clipboardPaste();
+      if (!pasted) {
+        toast(t('clipboardEmpty'), 'info');
+        return;
+      }
+      const info = await window.electronAPI.getFileInfo(pasted.filePath);
+      info.name = pasted.name;
+      setActiveNav('convert');
+      handleAppendFiles([info], []);
+      toast(t('clipboardPasted', { name: pasted.name }), 'info');
+    } catch (error) {
+      toast(t('clipboardFailed', { error: error instanceof Error ? error.message : String(error) }), 'error');
+    }
+  }, [handleAppendFiles, t, toast]);
+
   // v2.6 全局快捷键：1~5 导航、逗号设置、B 折叠侧边栏、O 添加文件、Enter 转换、Esc 关闭弹窗
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -235,6 +256,19 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
         return;
       }
       const modalOpen = helpOpen || whatsNewOpen || onboardingOpen || docsOpen || previewRequest !== null || redactOpen || !!passwordRequest || taskCenterOpen || duplicatePending !== null || paletteOpen;
+      // v3.4 阶段 1：Ctrl/Cmd + V 仅在非可编辑区触发，避免干扰输入框正常粘贴
+      if (modifier && !event.altKey && event.key.toLowerCase() === 'v' && !modalOpen) {
+        const target = event.target as HTMLElement | null;
+        const editable = target && (
+          target.tagName === 'INPUT' || target.tagName === 'TEXTAREA'
+          || target.tagName === 'SELECT' || target.isContentEditable
+        );
+        if (!editable) {
+          event.preventDefault();
+          void handleClipboardPaste();
+          return;
+        }
+      }
       if (modifier && !event.altKey && !modalOpen) {
         const key = event.key.toLowerCase();
         if (/^[1-6]$/.test(key)) {
@@ -274,7 +308,7 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [state, activeNav, handleAddMore, handleConvert, handlePasswordCancel, toggleSidebar,
+  }, [state, activeNav, handleAddMore, handleConvert, handlePasswordCancel, toggleSidebar, handleClipboardPaste,
     helpOpen, whatsNewOpen, onboardingOpen, docsOpen, previewRequest, redactOpen, passwordRequest, taskCenterOpen, duplicatePending, paletteOpen]);
 
   const titleKey: Record<NavKey, 'tabConvert' | 'tabPdfToolbox' | 'navDocTools' | 'tabHistory' | 'navAutomation' | 'navSettings'> = {
@@ -347,8 +381,15 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
     queuePaused: jobSnapshot.paused,
     historyEntries,
     presets,
+    recipes: pdfRecipes,
+    onRunRecipe: recipe => {
+      setRecipeToLoad(recipe.id);
+      setPdfSubTab('pipeline');
+      setActiveNav('pdf-toolbox');
+    },
     onAddFiles: () => { setActiveNav('convert'); void handleAddMore(); },
     onAddFolder: () => void handleAddFolder(),
+    onClipboardPaste: () => void handleClipboardPaste(),
     onOpenTaskCenter: openTaskCenter,
     onOpenRedact: () => { setRedactInitialPath(undefined); setRedactOpen(true); },
     onToggleTheme: toggleTheme,
@@ -366,8 +407,14 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
     onSettingsTab: tab => { setSettingsTab(tab); setActiveNav('settings'); },
     onOpenRecentFile: handleHistoryOpen,
     onApplyPreset: preset => void handlePresetQuickPick(preset)
-  }), [t, resolvedTheme, jobSnapshot.paused, historyEntries, presets, handleAddMore,
-    handleAddFolder, openTaskCenter, toggleTheme, toggleSidebar, jobActions, handleHistoryOpen, handlePresetQuickPick]);
+  }), [t, resolvedTheme, jobSnapshot.paused, historyEntries, presets, pdfRecipes, handleAddMore,
+    handleAddFolder, handleClipboardPaste, openTaskCenter, toggleTheme, toggleSidebar, jobActions, handleHistoryOpen, handlePresetQuickPick]);
+
+  // v3.4 阶段 2：命令面板开合时刷新已保存的 PDF Recipe
+  useEffect(() => {
+    if (!window.electronAPI || !paletteOpen) return;
+    window.electronAPI.pdfRecipesList().then(setPdfRecipes).catch(() => {});
+  }, [paletteOpen]);
 
   const handleGlobalAppend = useCallback((infos: FileInfo[], raws: File[]) => {
     setActiveNav('convert');
@@ -442,6 +489,7 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
             onZipDrop={setZipPath}
             onOpenZip={() => void openZipImport()}
             onOpenUrl={() => setUrlModalOpen(true)}
+            onPasteClipboard={isElectron ? () => void handleClipboardPaste() : undefined}
           />
           <div style={{ textAlign: 'center', marginTop: '18px', fontSize: '12px', color: 'var(--text-muted)' }}>
             <div style={{ marginBottom: '8px' }}>{t('formatSupport')}：{outputFormats.map(f => FORMAT_NAMES[f]).join(' · ')}</div>
@@ -669,7 +717,12 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
           {activeNav === 'convert' && renderConvertPage()}
           {activeNav === 'pdf-toolbox' && (
             <div className="container">
-              <PdfToolboxView subTab={pdfSubTab} onSubTabChange={setPdfSubTab} />
+              <PdfToolboxView
+                subTab={pdfSubTab}
+                onSubTabChange={setPdfSubTab}
+                recipeToLoad={recipeToLoad}
+                onRecipeLoaded={() => setRecipeToLoad(undefined)}
+              />
             </div>
           )}
           {activeNav === 'doc-tools' && (

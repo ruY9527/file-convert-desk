@@ -48,6 +48,9 @@ export const OFFLINE_DOC_SECTIONS: DocSection[] = [
     bullets: [
       '在「文档工具 → OCR」中点击「导入语言包」，选择本地 chi_sim.traineddata、eng.traineddata 等文件。',
       '识别后可查看逐行置信度；低于阈值（默认 70）的文字会高亮，支持「下一处低置信度」跳转校对。',
+      '扫描件 PDF OCR（v3.4）：支持页码范围（如 1-5, 8，单次上限 200 页）、1.5x/2x 渲染倍率、逐页进度与中途取消，可导出可检索双层 PDF / MD / DOCX / TXT。',
+      '双层 PDF 通过不可见文本层（3 Tr + ToUnicode CMap）保留原图观感并支持全文搜索；使用标准 CID 中文字体（STSong-Light），建议同时导出 MD/DOCX 校对。',
+      '多图批量 OCR（v3.4）：一次选择多张图片复用单个 Worker 识别，可逐图输出或合并为单个文档，中途取消保留已完成输出。',
       '语言包仅保存在本机用户数据目录，删除后即不再可用。'
     ]
   },
@@ -64,8 +67,19 @@ export const OFFLINE_DOC_SECTIONS: DocSection[] = [
       '# 批量转换文件夹并指定预设',
       'fcd convert ./docs --to docx --preset academic-pdf --out ./output',
       '',
-      '# 查看支持的格式与版本',
-      'fcd --version'
+      '# 查看动态能力矩阵 / 字数统计 / 文档差异',
+      'fcd formats --json',
+      'fcd stats ./docs/report.pdf',
+      'fcd diff ./old.md ./new.md',
+      '',
+      '# 项目增量构建与 PDF 高频工具',
+      'fcd project list',
+      'fcd project run my-project --force',
+      'fcd pdf merge ./a.pdf ./b.pdf -o ./merged.pdf',
+      '',
+      '# 查看版本与启动本地 MCP Server',
+      'fcd --version',
+      'fcd mcp'
     ].join('\n')
   },
   {
@@ -74,6 +88,8 @@ export const OFFLINE_DOC_SECTIONS: DocSection[] = [
     paragraphs: ['桌面端支持以下快捷键提升效率（macOS 使用 ⌘，Windows/Linux 使用 Ctrl）。'],
     bullets: [
       'Ctrl / ⌘ + 1 ~ 6：切换主导航（转换 / PDF 工具箱 / 文档工具 / 历史 / 自动化 / 设置）',
+      'Ctrl / ⌘ + K：打开全局命令面板（可直接搜索 PDF Recipe、最近文件与各功能入口）',
+      'Ctrl / ⌘ + V：粘贴剪贴板截图或文本并自动嗅探格式进入转换队列（焦点不在输入框时生效）',
       'Ctrl / ⌘ + ,：打开设置',
       'Ctrl / ⌘ + B：折叠/展开侧边栏',
       'Ctrl / ⌘ + O：添加文件',
@@ -88,10 +104,12 @@ export const OFFLINE_DOC_SECTIONS: DocSection[] = [
       '默认 100% 离线运行，零外部系统工具依赖；可选 AI 辅助排版默认关闭，关闭时零网络请求。'
     ],
     bullets: [
-      'PDF 密码仅在本次转换内存中传递，绝不写入日志、历史、诊断包或配置备份。',
+      'PDF 密码仅在本次转换内存中传递，绝不写入日志、历史、诊断包、配置备份或 PDF Recipe；Recipe 中的加密步骤每次执行时临时输入。',
       'AI API Key 经系统加密（safeStorage）存储，备份包导出时强制剔除全部密钥字段。',
       '主窗口启用 contextIsolation、sandbox 与 CSP，外链仅经 http/https 协议校验后交由系统浏览器打开。',
-      '可选本地回环 API 默认完全关闭；开启后仅绑定 127.0.0.1 并使用加密 Bearer Token 鉴权。'
+      '可选本地回环 API 默认完全关闭；开启后仅绑定 127.0.0.1 并使用加密 Bearer Token 鉴权。',
+      '剪贴板仅在用户主动触发粘贴时读取，不后台轮询；临时文件写入系统临时目录并在应用退出时强制清理。',
+      '插件一键导入复用 Zip Slip 与解压炸弹校验，导入后强制默认禁用，需在设置页显式信任启用。'
     ]
   },
   {
@@ -102,6 +120,8 @@ export const OFFLINE_DOC_SECTIONS: DocSection[] = [
     ],
     bullets: [
       '新发现插件默认禁用，需在「设置 → 插件」阅读风险提示并显式启用后才会加载。',
+      '一键导入（v3.4）：设置 → 插件支持从 .zip 或插件目录导入，自动校验 Zip Slip 与体积上限；导入后强制默认禁用，需显式启用信任。',
+      'configSchema 可视化配置（v3.4）：plugin.json 可声明字符串 / 数字 / 布尔 / 下拉字段，设置页自动渲染表单，配置值持久化在 userData/plugin-configs.json 并以 ctx.config 注入插件。',
       '所有插件调用均有 try/catch 与超时隔离，单个插件异常不影响内置转换队列。',
       '「安全模式：禁用全部插件」可一键关闭所有插件。',
       '完整清单规范与接口示例见项目 docs/PLUGIN_GUIDE.md。'

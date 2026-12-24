@@ -4,6 +4,7 @@
  * 支持中文 / 英文 / 拼音首字母 / 别名模糊搜索。
  */
 import type { ConversionPreset, HistoryEntry } from '../../types';
+import type { PdfPipelineRecipe } from '../../main/pdf-pipeline';
 import type { Translator } from '../../i18n';
 import type { SubTab } from './pdf-tools/types';
 
@@ -20,7 +21,7 @@ export interface CommandItem {
 }
 
 export type SettingsTabKey = 'general' | 'output' | 'presets-ai' | 'plugins' | 'diagnostics' | 'mcp';
-export type DocToolsTabKey = 'diff' | 'split' | 'stats' | 'ocr';
+export type DocToolsTabKey = 'diff' | 'split' | 'stats' | 'ocr' | 'assets';
 
 export interface CommandRegistryDeps {
   t: Translator;
@@ -28,8 +29,11 @@ export interface CommandRegistryDeps {
   queuePaused: boolean;
   historyEntries: HistoryEntry[];
   presets: ConversionPreset[];
+  recipes: PdfPipelineRecipe[];
+  onRunRecipe: (recipe: PdfPipelineRecipe) => void;
   onAddFiles: () => void;
   onAddFolder: () => void;
+  onClipboardPaste: () => void;
   onOpenTaskCenter: () => void;
   onOpenRedact: () => void;
   onToggleTheme: () => void;
@@ -136,6 +140,11 @@ export function buildCommandRegistry(deps: CommandRegistryDeps): CommandItem[] {
     action: deps.onAddFolder
   });
   add({
+    id: 'quick.clipboard-paste', category: 'quick', label: t('clipboardPaste'), description: t('cmdClipboardPasteDesc'),
+    keywords: ['jt', 'jian tie', 'clipboard', 'paste', '截图', '粘贴', '即贴即转'], shortcut: 'Ctrl/Cmd + V',
+    action: deps.onClipboardPaste
+  });
+  add({
     id: 'quick.task-center', category: 'quick', label: t('taskCenterTitle'), description: t('cmdTaskCenterDesc'),
     keywords: ['rw', 'renwu', 'queue', 'jobs', 'task', '任务', '队列', '进度'],
     action: deps.onOpenTaskCenter
@@ -207,6 +216,7 @@ export function buildCommandRegistry(deps: CommandRegistryDeps): CommandItem[] {
     { tab: 'diff', labelKey: 'docToolsTabDiff', keywords: ['db', 'duibi', 'diff', 'compare', '对比', '差异', '比较'] },
     { tab: 'split', labelKey: 'docToolsTabSplit', keywords: ['ch', 'chaifen', 'split', 'merge', '拆合', '拆分', '合并'] },
     { tab: 'stats', labelKey: 'docToolsTabStats', keywords: ['zstj', 'zishu', 'stats', 'count', 'words', '字数', '统计'] },
+    { tab: 'assets', labelKey: 'assetExtractTitle', keywords: ['assets', 'tupian', 'tiqu', 'extract', 'images', '图片', '提取', '内嵌'] },
     { tab: 'ocr', labelKey: 'ocrProofreadTab', keywords: ['ocr', 'jiao', 'proofread', '校对', '识别'] }
   ];
   for (const tool of docTools) {
@@ -275,6 +285,16 @@ export function buildCommandRegistry(deps: CommandRegistryDeps): CommandItem[] {
       description: t('cmdPresetDesc', { format: preset.targetFormat.toUpperCase() }),
       keywords: ['preset', 'yushe', 'ys', ...preset.name.split(/\s+/)],
       action: () => deps.onApplyPreset(preset)
+    });
+  }
+
+  // v3.4 阶段 2：动态项——已保存的 PDF 流水线 Recipe
+  for (const recipe of deps.recipes.slice(0, 10)) {
+    add({
+      id: `recipe.${recipe.id}`, category: 'pdf', label: recipe.name,
+      description: t('cmdRecipeDesc'),
+      keywords: ['recipe', 'pdf', 'pipeline', 'liushuixian', 'cl', '流水线', '配方', ...recipe.name.split(/\s+/)],
+      action: () => deps.onRunRecipe(recipe)
     });
   }
 

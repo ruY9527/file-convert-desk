@@ -1,9 +1,22 @@
 {
   "id": "zh-conv",
   "name": "简繁中文常用字互转",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "apiVersion": "1",
   "kind": "post-processor",
   "entry": "index.js",
-  "description": "对 .txt / .md / .html 输出做轻量纯 JS 常用字简繁互转（默认简→繁，可在 config.json 或环境变量配置方向）"
+  "description": "对 .txt / .md / .html 输出做轻量纯 JS 常用字简繁互转（可在设置页插件配置中切换方向）",
+  "configSchema": [
+    {
+      "key": "direction",
+      "label": "转换方向",
+      "type": "select",
+      "default": "s2t",
+      "options": [
+        { "value": "s2t", "label": "简体 → 繁体" },
+        { "value": "t2s", "label": "繁体 → 简体" }
+      ],
+      "description": "选择常用字转换方向；设置页配置优先于环境变量与同目录 config.json"
+    }
+  ]
 }

@@ -7,6 +7,16 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '3.4.0',
+    date: '2026-12-24',
+    highlights: [
+      '离线 OCR 2.0：扫描件 PDF 逐页识别并导出可检索双层 PDF / MD / DOCX / TXT，支持页码范围、进度取消与多图批量 OCR',
+      'PDF 工具箱批量模式与可编排 Recipe：水印 / 压缩 / 加页码 / 加密 / 元数据清空多文件批量处理，流水线可勾选排序并保存复用（密码不落盘）',
+      'Ctrl/Cmd + V 剪贴板即贴即转：自动嗅探截图与 JSON / YAML / XML / CSV / HTML / MD / TXT 文本进入转换队列，退出自动清理临时目录',
+      '全链路能力对齐：fcd 新增 formats / stats / diff / project / pdf 子命令，MCP 扩展至 10 个原子工具；插件一键导入（默认禁用）与 configSchema 动态配置；文档内嵌图片一键提取'
+    ]
+  },
+  {
     version: '3.3.0',
     date: '2026-12-24',
     highlights: [

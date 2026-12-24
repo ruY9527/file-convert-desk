@@ -12,6 +12,7 @@ import * as http from 'http';
 import * as path from 'path';
 import { safeStorage } from 'electron';
 import { FileFormat } from '../types';
+import { createAdapterRegistry, getCapabilityTable, getOutputFormats } from '../converter/adapters';
 import { JobQueue } from './job-queue';
 import { assertEnum, assertNonEmptyString } from './ipc/validate';
 
@@ -19,7 +20,10 @@ import { assertEnum, assertNonEmptyString } from './ipc/validate';
 export const LOCAL_API_HOST = '127.0.0.1';
 export const LOCAL_API_STATE_FILE = 'local-api-state.json';
 const TOKEN_BYTES = 32;
-const TARGET_FORMATS: FileFormat[] = ['pdf', 'docx', 'md', 'html', 'txt', 'xlsx', 'csv', 'epub'];
+/** 单一事实来源：动态目标格式，与 CLI / MCP 完全对齐（覆盖全部扩展格式） */
+export function dynamicTargetFormats(): FileFormat[] {
+  return getOutputFormats(createAdapterRegistry());
+}
 
 export interface LocalApiState {
   enabled: boolean;
@@ -132,6 +136,14 @@ export async function handleApiRequest(
     return;
   }
 
+  if (method === 'GET' && urlPath === '/api/v1/formats') {
+    sendJson(res, 200, {
+      outputFormats: dynamicTargetFormats(),
+      capabilityTable: getCapabilityTable(createAdapterRegistry())
+    });
+    return;
+  }
+
   if (method === 'POST' && urlPath === '/api/v1/convert') {
     try {
       const body = (await readJsonBody(req)) as Record<string, unknown>;
@@ -140,7 +152,7 @@ export async function handleApiRequest(
       if (!fs.existsSync(inputPath) || !fs.statSync(inputPath).isFile()) {
         throw new Error('源文件不存在');
       }
-      const targetFormat = assertEnum(body.targetFormat, TARGET_FORMATS, 'targetFormat');
+      const targetFormat = assertEnum(body.targetFormat, dynamicTargetFormats(), 'targetFormat');
       const presetId = typeof body.presetId === 'string' ? body.presetId : undefined;
       const outputDir = typeof body.outputDir === 'string' ? body.outputDir : undefined;
       const jobId = deps.submit(inputPath, targetFormat, presetId, outputDir);

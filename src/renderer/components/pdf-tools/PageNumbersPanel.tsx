@@ -1,28 +1,53 @@
 import React from 'react';
 import FilePickerRow from './FilePickerRow';
+import BatchModeBar from './BatchModeBar';
 import ToolPanelShell from './ToolPanelShell';
 import { PdfToolContext } from './types';
 
-/** 添加页码 */
+/** 添加页码（v3.4 支持多选批量） */
 const PageNumbersPanel: React.FC<{ ctx: PdfToolContext }> = ({ ctx }) => {
   const { t, busy, pickPdfs, pageNumFile, setPageNumFile, pageNumPosition, setPageNumPosition,
-    pageNumFormat, setPageNumFormat, pageNumSkipFirst, setPageNumSkipFirst, handleAddPageNumbers } = ctx;
+    pageNumFormat, setPageNumFormat, pageNumSkipFirst, setPageNumSkipFirst, handleAddPageNumbers,
+    batchMode, setBatchMode, batchFiles, setBatchFiles, batchOutputDir, pickBatchOutputDir,
+    runBatchTool, batchSummary } = ctx;
+  const isBatch = batchMode['page-numbers'];
+  const files = batchFiles['page-numbers'];
+  const params = {
+    position: pageNumPosition, format: pageNumFormat, skipFirstPage: pageNumSkipFirst
+  };
   return (
     <ToolPanelShell
       title={t('pdfPageNumbersTitle')}
       desc={t('toolDescPageNumbers')}
       actions={(
-        <button type="button" className="btn btn-primary" disabled={busy || !pageNumFile} onClick={() => void handleAddPageNumbers()}>
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={busy || (isBatch ? files.length === 0 || !batchOutputDir : !pageNumFile)}
+          onClick={() => void (isBatch ? runBatchTool('page-numbers', params) : handleAddPageNumbers())}
+        >
           {t('pdfPageNumbersRun')}
         </button>
       )}
     >
-      <FilePickerRow
-        t={t}
-        file={pageNumFile}
-        onPick={async () => setPageNumFile((await pickPdfs(false))[0] || '')}
-        onClear={() => setPageNumFile('')}
+      <BatchModeBar
+        t={t} tool="page-numbers" enabled={isBatch} onToggle={on => setBatchMode('page-numbers', on)}
+        files={files}
+        onPickFiles={async () => {
+          const picked = await pickPdfs(true);
+          if (picked.length > 0) setBatchFiles('page-numbers', [...files, ...picked]);
+        }}
+        onRemoveFile={index => setBatchFiles('page-numbers', files.filter((_, i) => i !== index))}
+        outputDir={batchOutputDir} onPickOutputDir={pickBatchOutputDir} summary={batchSummary}
       />
+      {!isBatch && (
+        <FilePickerRow
+          t={t}
+          file={pageNumFile}
+          onPick={async () => setPageNumFile((await pickPdfs(false))[0] || '')}
+          onClear={() => setPageNumFile('')}
+        />
+      )}
       <div className="tool-field-row">
         <label className="inline-field">
           {t('pdfPageNumbersPosition')}

@@ -21,9 +21,13 @@ import { splitDocumentFile, mergeDocumentFiles, findAvailableOutputPath, DocSpli
 import { extractDocText } from '../../converter/doc-text';
 import { diffDocuments, renderDiffReportHtml, DocDiffResult, DiffOptions } from '../../converter/doc-diff';
 import {
-  DEFAULT_OCR_THRESHOLD, DEFAULT_OCR_LANGUAGE, deleteOcrLanguage, importOcrLanguage,
-  listOcrLanguages, OcrResult, OcrRunOptions, runOcr
+  DEFAULT_OCR_THRESHOLD, DEFAULT_OCR_LANGUAGE, BatchImageOcrRunRequest, deleteOcrLanguage, importOcrLanguage,
+  listOcrLanguages, OcrResult, OcrRunOptions, runBatchOcr, runOcr
 } from '../../converter/ocr-service';
+import { extractEmbeddedAssets } from '../../converter/asset-extractor';
+import {
+  OcrOutputFormat, PdfOcrResult, PdfOcrRunRequest, ocrExtensionForFormat, runPdfOcr
+} from '../../converter/pdf-ocr';
 import { renderHtmlToPdf } from '../pdf-renderer';
 import { loadSettings } from '../settings-store';
 import { loadHistory } from '../history-store';
@@ -41,6 +45,12 @@ export function cleanupAllZipTempDirs(): void {
 }
 
 const getOcrCacheDir = () => path.join(app.getPath('userData'), 'ocr-languages');
+
+/** v3.4 阶段 3：进行中的 OCR 任务取消令牌与进度回传 */
+const cancelledOcrTasks = new Set<string>();
+export function clearOcrCancelTokens(): void {
+  cancelledOcrTasks.clear();
+}
 
 export function registerConvertIpc(ctx: IpcContext): void {
   /* ========== 转换与队列 ========== */
@@ -250,6 +260,77 @@ export function registerConvertIpc(ctx: IpcContext): void {
     return { result, outputPath: target };
   });
 
+  /* ========== v3.4 阶段 3：扫描件 PDF OCR 与多图批量 OCR ========== */
+
+  const reportOcrProgress = <T extends object>(taskId: string, info: T): void => {
+    ctx.getMainWindow()?.webContents.send('ocr-progress', { ...info, taskId });
+  };
+
+  ipcMain.handle('ocr-pdf-run', async (
+    _event, taskId: string, inputPath: string, options: PdfOcrRunRequest = {} as PdfOcrRunRequest
+  ): Promise<PdfOcrResult> => {
+    assertNonEmptyString(taskId, '任务 ID');
+    assertNonEmptyString(inputPath, 'PDF 路径');
+    assertObject(options, 'OCR 选项');
+    const format: OcrOutputFormat = ['searchable-pdf', 'md', 'docx', 'txt'].includes(options.outputFormat)
+      ? options.outputFormat : 'searchable-pdf';
+    const base = path.basename(inputPath, path.extname(inputPath));
+    const outputPath = options.outputPath
+      || findAvailableOutputPath(path.join(path.dirname(inputPath), `${base}-ocr.${ocrExtensionForFormat(format)}`));
+    cancelledOcrTasks.delete(taskId);
+    try {
+      return await runPdfOcr({
+        inputPath,
+        language: options.language || DEFAULT_OCR_LANGUAGE,
+        threshold: options.threshold ?? DEFAULT_OCR_THRESHOLD,
+        pageRanges: options.pageRanges,
+        scale: options.scale === 1.5 ? 1.5 : 2,
+        outputFormat: format,
+        outputPath,
+        langPath: options.langPath,
+        cachePath: getOcrCacheDir(),
+        onProgress: info => reportOcrProgress(taskId, info),
+        isCancelled: () => cancelledOcrTasks.has(taskId)
+      });
+    } finally {
+      cancelledOcrTasks.delete(taskId);
+    }
+  });
+
+  ipcMain.handle('ocr-pdf-cancel', async (_event, taskId: string): Promise<void> => {
+    if (typeof taskId === 'string' && taskId) cancelledOcrTasks.add(taskId);
+  });
+
+  ipcMain.handle('ocr-batch-run', async (
+    _event, taskId: string, options: BatchImageOcrRunRequest = {} as BatchImageOcrRunRequest
+  ) => {
+    assertNonEmptyString(taskId, '任务 ID');
+    assertObject(options, '批量 OCR 选项');
+    const inputPaths = Array.isArray(options.inputPaths)
+      ? options.inputPaths.filter((p): p is string => typeof p === 'string' && p.length > 0)
+      : [];
+    if (inputPaths.length === 0) throw new Error('请至少选择一张图片');
+    assertNonEmptyString(options.outputDir, '输出目录');
+    const format = options.outputFormat === 'docx' ? 'docx' : options.outputFormat === 'md' ? 'md' : 'txt';
+    cancelledOcrTasks.delete(taskId);
+    try {
+      return await runBatchOcr({
+        inputPaths,
+        language: options.language || DEFAULT_OCR_LANGUAGE,
+        threshold: options.threshold ?? DEFAULT_OCR_THRESHOLD,
+        mergeIntoSingle: Boolean(options.mergeIntoSingle),
+        outputFormat: format,
+        outputDir: options.outputDir,
+        langPath: options.langPath,
+        cachePath: getOcrCacheDir(),
+        onProgress: info => reportOcrProgress(taskId, info),
+        isCancelled: () => cancelledOcrTasks.has(taskId)
+      });
+    } finally {
+      cancelledOcrTasks.delete(taskId);
+    }
+  });
+
   /* ========== v2.8 阶段 1：.zip 压缩包安全解压与直转 ========== */
 
   ipcMain.handle('inspect-zip', async (_event, zipPath: string): Promise<ZipInspection> => {
@@ -291,6 +372,19 @@ export function registerConvertIpc(ctx: IpcContext): void {
     const outDir = `${base}_attachments`;
     const written = await exportEmlAttachments(filePath, outDir);
     return written;
+  });
+
+  /* ========== v3.4 阶段 4：文档内嵌图片一键提取 ========== */
+
+  ipcMain.handle('assets-extract', async (
+    _event, options: { inputPath: string; outputDir?: string; zipPath?: string }
+  ) => {
+    assertObject(options, '图片提取选项');
+    return extractEmbeddedAssets({
+      inputPath: assertNonEmptyString(options.inputPath, '文档路径'),
+      outputDir: typeof options.outputDir === 'string' && options.outputDir ? options.outputDir : undefined,
+      zipPath: typeof options.zipPath === 'string' && options.zipPath ? options.zipPath : undefined
+    });
   });
 
   ipcMain.handle('url-fetch-convert', async (

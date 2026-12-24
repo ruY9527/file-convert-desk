@@ -22,8 +22,8 @@ import {
 import { IpcContext } from './ipc/context';
 import { getCurrentAppDatasInfo } from './ipc/system-ipc';
 import { resolveAppIcon } from './app-icon';
-import type { BatchEvent } from './notification-aggregator';
-import type { NotificationAggregator } from './notification-aggregator';
+import { cleanupClipboardTempDir } from './clipboard-service';
+import type { BatchEvent, NotificationAggregator } from './notification-aggregator';
 import {
   applyStartupOptions, applyThemeMode, createAppTray, createBatchNotifier, navKeyFromArgv,
   refreshTrayMenu, setupShellShortcuts, setupThemeSync, ShortcutNavKey
@@ -223,9 +223,7 @@ app.whenReady().then(() => {
   if (startupNav) applyNav(startupNav);
 });
 
-app.on('will-quit', () => {
-  miniWindow.dispose();
-});
+app.on('will-quit', () => miniWindow.dispose());
 
 app.on('before-quit', () => {
   watchManager.stopAll();
@@ -234,6 +232,7 @@ app.on('before-quit', () => {
   jobQueue.shutdown();
   batchNotifier?.dispose();
   cleanupAllZipTempDirs();
+  cleanupClipboardTempDir();
 });
 
 app.on('window-all-closed', () => {

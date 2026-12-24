@@ -45,7 +45,7 @@
 - **PDF 办公进阶小工具与体检报告（v2.3）**：疑似空白页检测（仅高亮、用户确认后删除）、直接叠加页码、2 合 1 / 4 合 1 N-up 拼版；结果页可展开查看体积变化、耗时与非致命告警
 - **深色模式**：跟随系统 / 浅色 / 深色三态切换，语义化设计令牌收敛，防启动白屏闪烁；UI 主题与 PDF 打印主题解耦（默认导出仍为白底可打印样式）
 - **进程隔离与统一队列**：`utilityProcess.fork()` 后台 Worker 池接管手动批量、热文件夹与悬浮窗任务，可配置并发 1/2/4、单任务超时与心跳续期、取消任务、Worker 异常退出自动重启
-- **命令行与系统集成**：零重型框架的 `fcd` CLI（`convert` / `batch` / `presets list`、`--json`、退出码 0/1/2）；可选迷你悬浮窗全局快捷键与 Windows 用户级右键菜单（均默认关闭，无需管理员权限）；完整无障碍支持（键盘触发、`aria-live`、模态框焦点陷阱与恢复）
+- **命令行与系统集成**：零重型框架的 `fcd` CLI（`convert` / `batch` / `formats` / `stats` / `diff` / `project list|run` / `pdf merge|split|compress|watermark` / `presets list` / `mcp`、`--json`、退出码 0/1/2）；可选迷你悬浮窗全局快捷键与 Windows 用户级右键菜单（均默认关闭，无需管理员权限）；完整无障碍支持（键盘触发、`aria-live`、模态框焦点陷阱与恢复）
 - **人因布局与视觉精修（v2.6）**：52px 精简顶栏、统一线性矢量图标与控件高度阶梯、窗口级全局拖拽、侧边栏折叠与队列角标、`Ctrl/Cmd + 1~6` 导航快捷键、历史搜索筛选与相对时间、设置页左右对齐行
 - **文档工具集（v2.7）**：跨格式字数统计（中英混排、预计阅读时长、CSV/MD 导出）、长文按标题/字数/段落安全拆合（不破坏代码块）、文档 Diff（行级 + 词级、忽略空白/空行/大小写、并排/统一视图与 HTML/PDF 报告）、离线 OCR（Tesseract.js WASM、语言包本地导入、低置信度行高亮与「下一处待校对」跳转）；统一收口至侧边栏「文档工具」入口与「查看更新日志」
 - **压缩包与归档（v2.8）**：`.zip` 直拖直转（防 Zip Slip 与解压炸弹、可选重新打包）、`.eml` 邮件离线解析与附件安全导出、网页 URL 离线保存（仅主动提交公开 http/https、阻断内网与登录墙）、PDF 双栏阅读顺序与启发式表格重建、定时归档任务（应用运行期间轮询、退出不留后台进程）；历史支持星标/标签/备注与 CSV/JSON 导出
@@ -54,7 +54,8 @@
 - **全场景新格式矩阵扩展（v3.1）**：字幕 `.srt/.vtt` 时间轴偏移与文稿合并；`.svg` 安全清洗后 1x~4x 光栅化 / 矢量 PDF 与 PNG/JPG/WebP/BMP 互转；`.opml` ↔ Markdown 与 `.ics/.vcf` 中文解码直出表格；`.odt/.ods/.odp` 零重型依赖离线读取（超大重复空列保护）；JSON/YAML/XML/TSV/CSV 互转、深度受限对象数组展平与表格反导 JSON/YAML
 - **全局任务中心与防重复转换（v3.2）**：可视化队列抽屉与侧栏状态胶囊、暂停/恢复/置顶/重试/清理；`mtimeMs + size` 指纹强去重与近期已完成软提醒，后台来源严格静默去重
 - **极速触达与本地 MCP 生态（v3.3）**：`Ctrl/Cmd + K` 命令面板（中文 / 英文 / 拼音首字母直达任意功能）；3 个官方示范插件（`plugins-examples/`，默认不启用）；默认关闭、白名单保护的本地 MCP Server（`fcd mcp`，7 个原子工具 + 一键复制客户端配置）；批量完成聚合通知与 Windows Jump List / macOS Dock 快捷入口
-- **快捷键**：`Ctrl/Cmd + K` 打开命令面板，`Ctrl/Cmd + 1~6` 切换导航，`Ctrl/Cmd + ,` 打开设置，`Ctrl/Cmd + B` 折叠侧边栏，`Ctrl/Cmd + O` 添加文件，`Ctrl/Cmd + Enter` 开始转换，`Esc` 关闭弹窗
+- **生产力深度增强与全链路对齐（v3.4）**：离线 OCR 2.0（扫描件 PDF 逐页识别、可检索双层 PDF / MD / DOCX / TXT、页码范围、进度取消与多图批量 OCR）；PDF 水印/压缩/加页码/加密/元数据清空批量模式与可勾选排序、可保存复用的 PDF Recipe（密码不落盘）；`Ctrl/Cmd + V` 剪贴板即贴即转（截图与 JSON/YAML/XML/CSV/HTML/MD/TXT 自动嗅探，退出清理临时目录）；`fcd` 新增 `formats` / `stats` / `diff` / `project` / `pdf` 子命令与 MCP 10 个原子工具（`run_project` 逐源白名单校验）；插件一键导入（`.zip`/目录，Zip Slip 防护、默认禁用）与 `configSchema` 动态配置；文档内嵌图片一键提取（DOCX/PPTX/EPUB/PDF，SHA-256 去重，文件夹或 `.zip`）
+- **快捷键**：`Ctrl/Cmd + K` 打开命令面板，`Ctrl/Cmd + V` 粘贴剪贴板进入转换队列，`Ctrl/Cmd + 1~6` 切换导航，`Ctrl/Cmd + ,` 打开设置，`Ctrl/Cmd + B` 折叠侧边栏，`Ctrl/Cmd + O` 添加文件，`Ctrl/Cmd + Enter` 开始转换，`Esc` 关闭弹窗
 - **完全离线**：核心转换引擎内嵌，无需网络连接；OCR 语言包与 URL 归档均为显式用户触发且不绕过登录/验证码
 - **跨平台**：支持 macOS、Windows 与 Linux（AppImage / deb）
 

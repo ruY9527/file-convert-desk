@@ -24,7 +24,8 @@ function makeDeps(): CommandRegistryDeps {
       { id: 'p1', name: '归档 PDF', targetFormat: 'pdf', options: {}, createdAt: '', updatedAt: '' },
       { id: 'builtin', name: '内置', builtin: true, targetFormat: 'md', options: {}, createdAt: '', updatedAt: '' }
     ],
-    onAddFiles: noop, onAddFolder: noop, onOpenTaskCenter: noop, onOpenRedact: noop,
+    recipes: [], onRunRecipe: noop,
+    onAddFiles: noop, onAddFolder: noop, onClipboardPaste: noop, onOpenTaskCenter: noop, onOpenRedact: noop,
     onToggleTheme: noop, onOpenHelp: noop, onOpenDocs: noop, onOpenWhatsNew: noop,
     onToggleSidebar: noop, onOpenAutomation: noop, onPdfSubTab: noop, onDocToolsTab: noop,
     onQueuePause: noop, onQueueResume: noop, onQueueCancelPending: noop, onQueueClearFinished: noop,

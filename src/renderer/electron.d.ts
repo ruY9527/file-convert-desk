@@ -23,6 +23,7 @@ interface ElectronAPI {
   updateSettings(patch: Partial<AppSettings>): Promise<AppSettings>;
   getLocale(): Promise<Locale>;
   getAppVersion(): Promise<string>;
+  clipboardPaste(): Promise<import('../main/clipboard-service').ClipboardPasteResult | null>;
   getOnboardingState(): Promise<{ shouldShow: boolean }>;
   getTheme(): Promise<{ mode: AppSettings['themeMode']; resolved: 'light' | 'dark' }>;
   getPresets(): Promise<ConversionPreset[]>;
@@ -66,6 +67,12 @@ interface ElectronAPI {
   ocrLanguageImport(): Promise<string | undefined>;
   ocrLanguageDelete(code: string): Promise<void>;
   ocrRun(imagePath: string, options?: import('../converter/ocr-service').OcrRunOptions): Promise<{ result: import('../converter/ocr-service').OcrResult; outputPath: string }>;
+  ocrPdfRun(taskId: string, inputPath: string, options?: import('../converter/pdf-ocr').PdfOcrRunRequest): Promise<import('../converter/pdf-ocr').PdfOcrResult>;
+  ocrPdfCancel(taskId: string): Promise<void>;
+  ocrBatchRun(taskId: string, options: import('../converter/ocr-service').BatchImageOcrRunRequest): Promise<import('../converter/ocr-service').BatchImageOcrResult>;
+  onOcrProgress(callback: (info: {
+    taskId: string; page?: number; totalPages?: number; index?: number; total?: number; percent: number;
+  }) => void): () => void;
   pdfAnnotate(inputPath: string, outputPath: string, annotations: PdfAnnotation[]): Promise<string>;
   pdfPageCount(inputPath: string): Promise<number>;
   signatureList(): Promise<SignatureItem[]>;
@@ -87,6 +94,10 @@ interface ElectronAPI {
   pluginSetEnabled(id: string, enabled: boolean): Promise<import('../types/plugin').PluginDescriptor[]>;
   pluginDisableAll(): Promise<import('../types/plugin').PluginDescriptor[]>;
   pluginOpenDir(): Promise<string>;
+  pluginImportZip(): Promise<import('../types/plugin').PluginDescriptor | undefined>;
+  pluginImportDir(): Promise<import('../types/plugin').PluginDescriptor | undefined>;
+  pluginConfigSave(id: string, values: Record<string, unknown>): Promise<import('../types/plugin').PluginDescriptor[]>;
+  extractAssets(options: import('../converter/asset-extractor').ExtractAssetsOptions): Promise<import('../converter/asset-extractor').ExtractAssetsResult>;
   projectList(): Promise<import('../main/project-store').ConversionProject[]>;
   projectSave(data: unknown): Promise<import('../main/project-store').ConversionProject[]>;
   projectDelete(id: string): Promise<import('../main/project-store').ConversionProject[]>;
@@ -114,6 +125,13 @@ interface ElectronAPI {
   postprocessMergePdfs(outputPaths: string[]): Promise<string>;
   postprocessZip(outputPaths: string[], zipPath: string): Promise<string>;
   pdfPipeline(options: { inputPaths: string[]; outputPath: string; watermark?: PdfWatermarkOptions; encryptPassword?: string }): Promise<{ outputPath: string; steps: string[] }>;
+  pdfBatchRun(options: { tool: string; inputPaths: string[]; outputDir: string; params?: Record<string, unknown> }): Promise<{ succeeded: string[]; failed: { inputPath: string; error: string }[] }>;
+  pdfRecipesList(): Promise<import('../main/pdf-pipeline').PdfPipelineRecipe[]>;
+  pdfRecipesSave(data: unknown): Promise<import('../main/pdf-pipeline').PdfPipelineRecipe[]>;
+  pdfRecipesDelete(id: string): Promise<import('../main/pdf-pipeline').PdfPipelineRecipe[]>;
+  pdfRecipeRun(options: {
+    inputPaths: string[]; outputPath: string; recipe: import('../main/pdf-pipeline').PdfPipelineRecipe; password?: string;
+  }): Promise<{ outputPath: string; steps: string[] }>;
   imagesToPdf(options: ImagesToPdfOptions): Promise<string>;
   pdfCompress(inputPath: string, outputPath: string, preset: CompressionPreset): Promise<PdfCompressResult>;
   pdfDetectBlank(inputPath: string): Promise<number[]>;

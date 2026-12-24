@@ -13,10 +13,12 @@ import { FileConverter } from '../converter';
 import { getCapabilityTable, createAdapterRegistry, getOutputFormats } from '../converter/adapters';
 import { analyzeDocuments } from '../converter/doc-stats';
 import { diffDocuments } from '../converter/doc-diff';
-import { splitPdf } from '../converter/pdf-tools';
+import { mergePdfs, splitPdf } from '../converter/pdf-tools';
+import { compressPdf } from '../converter/pdf-compressor';
 import { applyRedactions, RedactRuleConfig, scanSensitiveText } from '../converter/redact-service';
 import { FileFormat } from '../types';
 import { listPresets } from './preset-store';
+import { expandProjectSources, loadProjects, planProjectBuild, resolveProjectOptions, summarizeBuild } from './project-store';
 
 export const MCP_PROTOCOL_VERSION = '2024-11-05';
 export const MCP_SERVER_NAME = 'file-convert-desk';
@@ -105,6 +107,43 @@ export const MCP_TOOLS: McpToolDefinition[] = [
     name: 'list_supported_formats',
     description: '返回动态能力表（输入格式到目标格式列表）',
     inputSchema: { type: 'object', properties: {} }
+  },
+  {
+    name: 'merge_pdfs',
+    description: '将白名单目录内多个 PDF 合并为一个 PDF，输出到白名单目录内',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        inputPaths: { type: 'array', items: { type: 'string' }, description: '白名单目录内的 PDF 绝对路径列表' },
+        outputPath: { type: 'string', description: '白名单目录内的输出 PDF 路径' }
+      },
+      required: ['inputPaths', 'outputPath']
+    }
+  },
+  {
+    name: 'compress_pdf',
+    description: '压缩白名单目录内的 PDF 并输出到白名单目录内',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        inputPath: { type: 'string', description: '白名单目录内的 PDF 路径' },
+        outputPath: { type: 'string', description: '白名单目录内的输出 PDF 路径' },
+        preset: { type: 'string', enum: ['light', 'balanced', 'extreme'], description: '压缩预设，默认 balanced' }
+      },
+      required: ['inputPath', 'outputPath']
+    }
+  },
+  {
+    name: 'run_project',
+    description: '执行项目增量/全量构建；项目所有 sources（含展开路径）与 outputDir 必须全部在白名单内',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectIdOrName: { type: 'string', description: '项目 ID 或名称' },
+        force: { type: 'boolean', description: '是否忽略增量指纹全量重建' }
+      },
+      required: ['projectIdOrName']
+    }
   }
 ];
 
@@ -285,6 +324,49 @@ export async function callMcpTool(name: string, args: Record<string, unknown>, d
     case 'list_supported_formats': {
       return toolSuccess({ capabilities: getCapabilityTable(createAdapterRegistry()) });
     }
+    case 'merge_pdfs': {
+      const rawInputs = args.inputPaths;
+      if (!Array.isArray(rawInputs) || rawInputs.length < 2 || rawInputs.length > 50
+        || !rawInputs.every(p => typeof p === 'string' && p.trim())) {
+        throw new Error('inputPaths 需包含 2~50 个 PDF 路径');
+      }
+      const inputPaths = rawInputs.map(p => assertAllowedPath(p as string, allowedDirs));
+      const outputPath = assertAllowedPath(stringArg(args, 'outputPath'), allowedDirs);
+      const result = await mergePdfs(inputPaths, outputPath);
+      return toolSuccess({ outputPath: result, count: inputPaths.length });
+    }
+    case 'compress_pdf': {
+      const inputPath = assertAllowedPath(stringArg(args, 'inputPath'), allowedDirs);
+      const outputPath = assertAllowedPath(stringArg(args, 'outputPath'), allowedDirs);
+      const preset = args.preset === 'light' || args.preset === 'extreme' ? args.preset : 'balanced';
+      const result = await compressPdf({ inputPath, outputPath, preset });
+      return toolSuccess(result);
+    }
+    case 'run_project': {
+      const key = stringArg(args, 'projectIdOrName');
+      const project = loadProjects(deps.userDataDir).find(p => p.id === key || p.name === key);
+      if (!project) throw new Error(`找不到项目：${key}`);
+      // 安全铁律：逐一校验项目 sources、扫描展开后的全部文件路径、outputDir 与历史指纹输出路径
+      const sourcePaths = project.sources.map(source => assertAllowedPath(source, allowedDirs));
+      for (const expanded of expandProjectSources(project)) assertAllowedPath(expanded, allowedDirs);
+      const outputDir = assertAllowedPath(project.outputDir, allowedDirs);
+      for (const fp of Object.values(project.fileFingerprints)) {
+        if (fp.outputPath) assertAllowedPath(fp.outputPath, allowedDirs);
+      }
+      const plan = planProjectBuild({ ...project, sources: sourcePaths, outputDir }, args.force === true);
+      const options = resolveProjectOptions({ ...project, sources: sourcePaths, outputDir }, listPresets(deps.userDataDir));
+      const results: { inputPath: string; success: boolean; outputPath?: string; error?: string }[] = [];
+      for (const inputPath of plan.toBuild) {
+        try {
+          const result = await converter.convert(inputPath, options);
+          results.push({ inputPath, success: result.success, outputPath: result.outputPath, error: result.error });
+        } catch (error) {
+          results.push({ inputPath, success: false, error: error instanceof Error ? error.message : String(error) });
+        }
+      }
+      const summary = summarizeBuild(plan, results);
+      return toolSuccess({ projectId: project.id, projectName: project.name, summary });
+    }
     default:
       throw new Error(`未知工具：${name}`);
   }
@@ -308,7 +390,7 @@ export async function handleMcpRequest(request: unknown, deps: McpToolDeps): Pro
         result: {
           protocolVersion: MCP_PROTOCOL_VERSION,
           capabilities: { tools: {} },
-          serverInfo: { name: MCP_SERVER_NAME, version: deps.version || '3.3.0' }
+          serverInfo: { name: MCP_SERVER_NAME, version: deps.version || '3.4.0' }
         }
       };
     case 'notifications/initialized':

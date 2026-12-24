@@ -30,6 +30,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   updateSettings: (patch: Partial<AppSettings>): Promise<AppSettings> => ipcRenderer.invoke('update-settings', patch),
   getLocale: (): Promise<Locale> => ipcRenderer.invoke('get-locale'),
   getAppVersion: (): Promise<string> => ipcRenderer.invoke('get-app-version'),
+  clipboardPaste: (): Promise<import('../main/clipboard-service').ClipboardPasteResult | null> =>
+    ipcRenderer.invoke('clipboard-paste'),
   getOnboardingState: (): Promise<{ shouldShow: boolean }> => ipcRenderer.invoke('get-onboarding-state'),
   getTheme: (): Promise<{ mode: AppSettings['themeMode']; resolved: 'light' | 'dark' }> =>
     ipcRenderer.invoke('get-theme'),
@@ -104,6 +106,21 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('ocr-language-delete', code),
   ocrRun: (imagePath: string, options?: import('../converter/ocr-service').OcrRunOptions): Promise<{ result: import('../converter/ocr-service').OcrResult; outputPath: string }> =>
     ipcRenderer.invoke('ocr-run', imagePath, options),
+  ocrPdfRun: (taskId: string, inputPath: string, options?: import('../converter/pdf-ocr').PdfOcrRunRequest): Promise<import('../converter/pdf-ocr').PdfOcrResult> =>
+    ipcRenderer.invoke('ocr-pdf-run', taskId, inputPath, options),
+  ocrPdfCancel: (taskId: string): Promise<void> =>
+    ipcRenderer.invoke('ocr-pdf-cancel', taskId),
+  ocrBatchRun: (taskId: string, options: import('../converter/ocr-service').BatchImageOcrRunRequest): Promise<import('../converter/ocr-service').BatchImageOcrResult> =>
+    ipcRenderer.invoke('ocr-batch-run', taskId, options),
+  onOcrProgress: (callback: (info: {
+    taskId: string; page?: number; totalPages?: number; index?: number; total?: number; percent: number;
+  }) => void) => {
+    const listener = (_event: unknown, info: {
+      taskId: string; page?: number; totalPages?: number; index?: number; total?: number; percent: number;
+    }) => callback(info);
+    ipcRenderer.on('ocr-progress', listener);
+    return () => ipcRenderer.removeListener('ocr-progress', listener);
+  },
 
   pdfAnnotate: (inputPath: string, outputPath: string, annotations: PdfAnnotation[]): Promise<string> =>
     ipcRenderer.invoke('pdf-annotate', inputPath, outputPath, annotations),
@@ -143,6 +160,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('plugin-set-enabled', id, enabled),
   pluginDisableAll: (): Promise<import('../types/plugin').PluginDescriptor[]> => ipcRenderer.invoke('plugin-disable-all'),
   pluginOpenDir: (): Promise<string> => ipcRenderer.invoke('plugin-open-dir'),
+  pluginImportZip: (): Promise<import('../types/plugin').PluginDescriptor | undefined> =>
+    ipcRenderer.invoke('plugin-import-zip'),
+  pluginImportDir: (): Promise<import('../types/plugin').PluginDescriptor | undefined> =>
+    ipcRenderer.invoke('plugin-import-dir'),
+  pluginConfigSave: (id: string, values: Record<string, unknown>): Promise<import('../types/plugin').PluginDescriptor[]> =>
+    ipcRenderer.invoke('plugin-config-save', id, values),
+  extractAssets: (options: import('../converter/asset-extractor').ExtractAssetsOptions): Promise<import('../converter/asset-extractor').ExtractAssetsResult> =>
+    ipcRenderer.invoke('assets-extract', options),
 
   projectList: (): Promise<import('../main/project-store').ConversionProject[]> => ipcRenderer.invoke('project-list'),
   projectSave: (data: unknown): Promise<import('../main/project-store').ConversionProject[]> => ipcRenderer.invoke('project-save', data),
@@ -189,6 +214,19 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('postprocess-zip', outputPaths, zipPath),
   pdfPipeline: (options: { inputPaths: string[]; outputPath: string; watermark?: PdfWatermarkOptions; encryptPassword?: string }) =>
     ipcRenderer.invoke('pdf-pipeline', options),
+  pdfBatchRun: (options: { tool: string; inputPaths: string[]; outputDir: string; params?: Record<string, unknown> }):
+    Promise<{ succeeded: string[]; failed: { inputPath: string; error: string }[] }> =>
+    ipcRenderer.invoke('pdf-batch-run', options),
+  pdfRecipesList: (): Promise<import('../main/pdf-pipeline').PdfPipelineRecipe[]> =>
+    ipcRenderer.invoke('pdf-recipes-list'),
+  pdfRecipesSave: (data: unknown): Promise<import('../main/pdf-pipeline').PdfPipelineRecipe[]> =>
+    ipcRenderer.invoke('pdf-recipes-save', data),
+  pdfRecipesDelete: (id: string): Promise<import('../main/pdf-pipeline').PdfPipelineRecipe[]> =>
+    ipcRenderer.invoke('pdf-recipes-delete', id),
+  pdfRecipeRun: (options: {
+    inputPaths: string[]; outputPath: string; recipe: import('../main/pdf-pipeline').PdfPipelineRecipe; password?: string;
+  }): Promise<{ outputPath: string; steps: string[] }> =>
+    ipcRenderer.invoke('pdf-recipe-run', options),
   imagesToPdf: (options: ImagesToPdfOptions): Promise<string> =>
     ipcRenderer.invoke('images-to-pdf', options),
   pdfCompress: (inputPath: string, outputPath: string, preset: CompressionPreset): Promise<PdfCompressResult> =>

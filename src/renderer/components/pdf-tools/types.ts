@@ -1,6 +1,9 @@
 import { Dispatch, SetStateAction } from 'react';
 import { CompressionPreset, PdfMetadata, PdfSplitMode, PdfWatermarkOptions } from '../../../types';
 import { Translator } from '../../../i18n';
+import type { PdfPipelineRecipe, PdfPipelineStep } from '../../../main/pdf-pipeline';
+
+export type PdfBatchTool = 'watermark' | 'compress' | 'page-numbers' | 'encrypt' | 'strip-metadata';
 
 export type SubTab = 'merge' | 'split' | 'watermark' | 'metadata' | 'outline' | 'images' | 'organize' | 'security' | 'pipeline' | 'images-to-pdf' | 'compress' | 'page-numbers' | 'nup' | 'annotate';
 
@@ -138,4 +141,25 @@ export interface PdfToolContext {
   handleCompress: () => Promise<void>;
   handleAddPageNumbers: () => Promise<void>;
   handleNUp: () => Promise<void>;
+  /** v3.4 阶段 2：5 个高频工具的批量模式与 Recipe 编排 */
+  batchMode: Record<PdfBatchTool, boolean>;
+  setBatchMode: (tool: PdfBatchTool, enabled: boolean) => void;
+  batchFiles: Record<PdfBatchTool, string[]>;
+  setBatchFiles: (tool: PdfBatchTool, files: string[]) => void;
+  batchOutputDir: string;
+  setBatchOutputDir: (dir: string) => void;
+  pickBatchOutputDir: () => Promise<void>;
+  runBatchTool: (tool: PdfBatchTool, params?: Record<string, unknown>) => Promise<void>;
+  batchSummary: string | null;
+  recipes: PdfPipelineRecipe[];
+  recipeSteps: PdfPipelineStep[];
+  setRecipeSteps: Dispatch<SetStateAction<PdfPipelineStep[]>>;
+  recipeName: string;
+  setRecipeName: Dispatch<SetStateAction<string>>;
+  recipePassword: string;
+  setRecipePassword: Dispatch<SetStateAction<string>>;
+  saveRecipe: () => Promise<void>;
+  loadRecipe: (id: string) => void;
+  deleteRecipe: (id: string) => Promise<void>;
+  runRecipe: () => Promise<void>;
 }

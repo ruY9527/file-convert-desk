@@ -1,11 +1,35 @@
 /**
  * v3.0 阶段 3：轻量本地插件接口规范。
+ * v3.4：支持 configSchema 声明式配置（string / number / boolean / select）。
  * 仅支持本地 userData/plugins/ 下的 post-processor 与 converter 两类插件；
- * 新发现插件默认 disabled，需用户在「设置 → 插件」显式信任启用。
+ * 新发现/新导入插件默认 disabled，需用户在「设置 → 插件」显式信任启用。
  */
 import type { FileFormat } from './index';
 
 export type PluginKind = 'post-processor' | 'converter';
+
+export type PluginConfigFieldType = 'string' | 'number' | 'boolean' | 'select';
+export type PluginConfigValue = string | number | boolean;
+export type PluginConfigValues = Record<string, PluginConfigValue>;
+
+export interface PluginConfigOption {
+  value: string;
+  label: string;
+}
+
+/** plugin.json 中声明的单个配置字段；由设置页动态渲染表单并注入 ctx.config */
+export interface PluginConfigField {
+  key: string;
+  label: string;
+  type: PluginConfigFieldType;
+  default?: PluginConfigValue;
+  description?: string;
+  placeholder?: string;
+  options?: PluginConfigOption[];
+  min?: number;
+  max?: number;
+  step?: number;
+}
 
 export interface PluginManifest {
   id: string;
@@ -15,6 +39,7 @@ export interface PluginManifest {
   kind: PluginKind;
   entry: string;
   description?: string;
+  configSchema?: PluginConfigField[];
 }
 
 export interface PluginDescriptor extends PluginManifest {
@@ -22,6 +47,8 @@ export interface PluginDescriptor extends PluginManifest {
   dir: string;
   /** 是否经用户显式信任启用（默认 false） */
   enabled: boolean;
+  /** 当前生效的配置值（已与默认值合并） */
+  config?: PluginConfigValues;
   /** 清单加载/校验错误（若有） */
   error?: string;
 }
@@ -35,6 +62,8 @@ export interface PostProcessorContext {
   outputPath: string;
   targetFormat: FileFormat;
   logger: PluginLogger;
+  /** v3.4：按 configSchema 规范化后的配置值 */
+  config?: PluginConfigValues;
 }
 
 export interface PostProcessorPlugin {
@@ -46,6 +75,7 @@ export interface ConverterContext {
   outputPath: string;
   targetFormat: FileFormat;
   logger: PluginLogger;
+  config?: PluginConfigValues;
 }
 
 export interface ConverterPlugin {

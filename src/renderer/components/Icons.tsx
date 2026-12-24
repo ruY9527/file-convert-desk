@@ -324,3 +324,11 @@ export const Link: React.FC<IconProps> = props => (
     <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
   </Svg>
 );
+
+export const Clipboard: React.FC<IconProps> = props => (
+  <Svg {...props}>
+    <rect x="5" y="4" width="14" height="17" rx="2" />
+    <path d="M9 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1" />
+    <path d="M9 11h6M9 15h4" />
+  </Svg>
+);

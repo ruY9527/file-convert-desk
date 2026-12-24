@@ -1,7 +1,8 @@
-import React, { Suspense, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { CompressionPreset, PdfMetadata, PdfSplitMode, PdfToImageOptions, PdfWatermarkOptions } from '../../types';
+import type { PdfPipelineRecipe, PdfPipelineStep } from '../../main/pdf-pipeline';
 import { useTranslation } from '../../i18n/I18nProvider';
-import { MENU_GROUPS, DEFAULT_WATERMARK, SubTab, PdfToolContext } from './pdf-tools/types';
+import { MENU_GROUPS, DEFAULT_WATERMARK, SubTab, PdfToolContext, PdfBatchTool } from './pdf-tools/types';
 import { splitBaseName, formatBytes } from './pdf-tools/shared';
 import ToolOutputBanner from './pdf-tools/ToolOutputBanner';
 
@@ -24,10 +25,15 @@ interface PdfToolboxViewProps {
   /** v3.3 命令面板直达子标签（受控） */
   subTab?: SubTab;
   onSubTabChange?: (next: SubTab) => void;
+  /** v3.4 命令面板直达并载入指定 Recipe */
+  recipeToLoad?: string;
+  onRecipeLoaded?: () => void;
 }
 
 /** PDF 工具箱：合并、拆分/提取、水印（v2.1 阶段 3 扩展元数据与书签拆分） */
-const PdfToolboxView: React.FC<PdfToolboxViewProps> = ({ subTab: controlledSubTab, onSubTabChange }) => {
+const PdfToolboxView: React.FC<PdfToolboxViewProps> = ({
+  subTab: controlledSubTab, onSubTabChange, recipeToLoad, onRecipeLoaded
+}) => {
   const { t } = useTranslation();
   const [localSubTab, setLocalSubTab] = useState<SubTab>('merge');
   const subTab = controlledSubTab ?? localSubTab;
@@ -71,6 +77,119 @@ const PdfToolboxView: React.FC<PdfToolboxViewProps> = ({ subTab: controlledSubTa
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [outlineNoBookmarks, setOutlineNoBookmarks] = useState(false);
+
+  // v3.4 阶段 2：5 个高频工具批量模式 + Recipe 编排
+  const [batchMode, setBatchModeState] = useState<Record<PdfBatchTool, boolean>>({
+    watermark: false, compress: false, 'page-numbers': false, encrypt: false, 'strip-metadata': false
+  });
+  const [batchFiles, setBatchFilesState] = useState<Record<PdfBatchTool, string[]>>({
+    watermark: [], compress: [], 'page-numbers': [], encrypt: [], 'strip-metadata': []
+  });
+  const [batchOutputDir, setBatchOutputDir] = useState('');
+  const [batchSummary, setBatchSummary] = useState<string | null>(null);
+  const [recipes, setRecipes] = useState<PdfPipelineRecipe[]>([]);
+  const [recipeName, setRecipeName] = useState('');
+  const [recipePassword, setRecipePassword] = useState('');
+  const [recipeSteps, setRecipeSteps] = useState<PdfPipelineStep[]>([
+    { type: 'merge', enabled: true },
+    { type: 'remove-blank-pages', enabled: false },
+    { type: 'compress', enabled: false, params: { preset: 'balanced' } },
+    { type: 'page-numbers', enabled: false, params: { format: '1' } },
+    { type: 'watermark', enabled: false, params: { text: '' } },
+    { type: 'strip-metadata', enabled: true },
+    { type: 'encrypt', enabled: false }
+  ]);
+
+  useEffect(() => {
+    if (!window.electronAPI) return;
+    window.electronAPI.pdfRecipesList().then(setRecipes).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!recipeToLoad) return;
+    const recipe = recipes.find(r => r.id === recipeToLoad);
+    if (!recipe) return;
+    setSubTab('pipeline');
+    setRecipeName(recipe.name);
+    setRecipeSteps(recipe.steps);
+    setRecipePassword('');
+    onRecipeLoaded?.();
+  }, [recipeToLoad, recipes]);
+
+  const setBatchMode = (tool: PdfBatchTool, enabled: boolean) => {
+    setBatchModeState(prev => ({ ...prev, [tool]: enabled }));
+    setBatchSummary(null);
+    setError(null);
+    setOutputs([]);
+  };
+  const setBatchFiles = (tool: PdfBatchTool, files: string[]) =>
+    setBatchFilesState(prev => ({ ...prev, [tool]: files }));
+  const pickBatchOutputDir = async () => {
+    if (!window.electronAPI) return;
+    const dir = await window.electronAPI.selectOutputDir();
+    if (dir) setBatchOutputDir(dir);
+  };
+
+  const runBatchTool = async (tool: PdfBatchTool, params?: Record<string, unknown>) => {
+    if (!window.electronAPI) return;
+    setBusy(true);
+    setError(null);
+    setOutputs([]);
+    setBatchSummary(null);
+    try {
+      const res = await window.electronAPI.pdfBatchRun({
+        tool, inputPaths: batchFiles[tool], outputDir: batchOutputDir, params
+      });
+      setOutputs(res.succeeded);
+      setBatchSummary(t('pdfBatchSummary', { succeeded: res.succeeded.length, failed: res.failed.length }));
+      if (res.failed.length > 0) {
+        setError(res.failed.map(f => `${f.inputPath.split(/[\\/]/).pop()}: ${f.error}`).join('\n'));
+      }
+      if (tool === 'encrypt') setEncryptPassword('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveRecipe = async () => {
+    if (!window.electronAPI || !recipeName.trim()) return;
+    const existing = recipes.find(r => r.name === recipeName.trim());
+    const updated = await window.electronAPI.pdfRecipesSave({
+      id: existing?.id || `recipe-${Date.now()}`,
+      name: recipeName.trim(),
+      steps: recipeSteps
+    });
+    setRecipes(updated);
+    setBatchSummary(t('recipeSaved'));
+  };
+  const loadRecipe = (id: string) => {
+    const recipe = recipes.find(r => r.id === id);
+    if (!recipe) return;
+    setRecipeName(recipe.name);
+    setRecipeSteps(recipe.steps);
+    setRecipePassword('');
+    setError(null);
+  };
+  const deleteRecipe = async (id: string) => {
+    if (!window.electronAPI) return;
+    setRecipes(await window.electronAPI.pdfRecipesDelete(id));
+  };
+  const runRecipe = () => run(async () => {
+    const out = await pickOutputFile(`${splitBaseName(mergeFiles[0] || 'document')}-recipe.pdf`);
+    if (!out) return [];
+    const recipe: PdfPipelineRecipe = {
+      id: 'runtime', name: recipeName.trim() || 'runtime',
+      steps: recipeSteps as PdfPipelineStep[], createdAt: '', updatedAt: ''
+    };
+    const res = await window.electronAPI!.pdfRecipeRun({
+      inputPaths: mergeFiles, outputPath: out, recipe,
+      password: recipePassword.trim() || undefined
+    });
+    setRecipePassword('');
+    return [res.outputPath];
+  });
 
   const pickPdfs = async (multiple: boolean): Promise<string[]> => {
     if (!window.electronAPI) return [];
@@ -273,7 +392,11 @@ const PdfToolboxView: React.FC<PdfToolboxViewProps> = ({ subTab: controlledSubTa
     pageNumSkipFirst, setPageNumSkipFirst, nUpFile, setNUpFile, nUpPerSheet, setNUpPerSheet,
     handleMerge, handleSplit, handleWatermark, loadMetadata, handleSaveMetadata, handleStripMetadata,
     handleOutlineSplit, handleToImages, handleEncrypt, handleDecrypt, handlePipeline,
-    handleImagesToPdf, handleCompress, handleAddPageNumbers, handleNUp
+    handleImagesToPdf, handleCompress, handleAddPageNumbers, handleNUp,
+    batchMode, setBatchMode, batchFiles, setBatchFiles, batchOutputDir, setBatchOutputDir,
+    pickBatchOutputDir, runBatchTool, batchSummary,
+    recipes, recipeSteps, setRecipeSteps, recipeName, setRecipeName, recipePassword, setRecipePassword,
+    saveRecipe, loadRecipe, deleteRecipe, runRecipe
   };
 
   const renderPanel = (): React.ReactNode => {

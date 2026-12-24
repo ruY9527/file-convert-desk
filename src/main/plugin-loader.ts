@@ -9,14 +9,16 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import {
-  ConverterPlugin, PluginDescriptor, PluginManifest,
-  PluginKind, PostProcessorContext, PostProcessorPlugin
+  ConverterPlugin, PluginConfigField, PluginConfigFieldType, PluginConfigValue,
+  PluginConfigValues, PluginDescriptor, PluginManifest, PluginKind,
+  PostProcessorContext, PostProcessorPlugin
 } from '../types/plugin';
 
 export const PLUGIN_API_VERSION = '1';
 export const PLUGIN_TIMEOUT_MS = 8000;
 const MAX_PLUGINS = 50;
 const VALID_KINDS: PluginKind[] = ['post-processor', 'converter'];
+const CONFIG_FIELD_TYPES: PluginConfigFieldType[] = ['string', 'number', 'boolean', 'select'];
 
 export type PluginModule = PostProcessorPlugin | ConverterPlugin;
 export type ModuleLoader = (entryPath: string) => unknown;
@@ -50,6 +52,93 @@ export function saveEnabledPluginIds(userDataDir: string, enabled: Set<string>):
   }, null, 2), 'utf-8');
 }
 
+/** 校验单个配置值是否符合字段声明（类型 / 范围 / 下拉选项） */
+export function isValidPluginConfigValue(field: PluginConfigField, value: unknown): value is PluginConfigValue {
+  if (field.type === 'string') return typeof value === 'string' && value.length <= 2000;
+  if (field.type === 'number') {
+    if (typeof value !== 'number' || !Number.isFinite(value)) return false;
+    if (field.min !== undefined && value < field.min) return false;
+    if (field.max !== undefined && value > field.max) return false;
+    return true;
+  }
+  if (field.type === 'boolean') return typeof value === 'boolean';
+  if (field.type === 'select') {
+    return typeof value === 'string' && !!field.options?.some(option => option.value === value);
+  }
+  return false;
+}
+
+/** 纯函数：清洗 plugin.json 中的 configSchema（丢弃非法字段，最多 30 项） */
+export function normalizePluginConfigSchema(raw: unknown): PluginConfigField[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const fields: PluginConfigField[] = [];
+  const seen = new Set<string>();
+  for (const item of raw.slice(0, 30)) {
+    if (!item || typeof item !== 'object') continue;
+    const src = item as Record<string, unknown>;
+    if (typeof src.key !== 'string' || !/^[a-zA-Z0-9_.-]{1,60}$/.test(src.key) || seen.has(src.key)) continue;
+    if (typeof src.label !== 'string' || !src.label.trim()) continue;
+    if (typeof src.type !== 'string' || !CONFIG_FIELD_TYPES.includes(src.type as PluginConfigFieldType)) continue;
+    const type = src.type as PluginConfigFieldType;
+    const field: PluginConfigField = { key: src.key, label: src.label.trim().slice(0, 80), type };
+    if (type === 'select') {
+      const options = Array.isArray(src.options)
+        ? src.options.slice(0, 50).flatMap(option => {
+          if (!option || typeof option !== 'object') return [];
+          const opt = option as Record<string, unknown>;
+          if (typeof opt.value !== 'string') return [];
+          return [{
+            value: opt.value.slice(0, 100),
+            label: typeof opt.label === 'string' && opt.label.trim()
+              ? opt.label.trim().slice(0, 80)
+              : opt.value.slice(0, 80)
+          }];
+        })
+        : [];
+      if (options.length === 0) continue;
+      field.options = options;
+    }
+    if (src.default !== undefined && isValidPluginConfigValue(field, src.default)) {
+      field.default = src.default;
+    }
+    if (typeof src.description === 'string') field.description = src.description.slice(0, 200);
+    if (typeof src.placeholder === 'string') field.placeholder = src.placeholder.slice(0, 80);
+    if (typeof src.min === 'number' && Number.isFinite(src.min)) field.min = src.min;
+    if (typeof src.max === 'number' && Number.isFinite(src.max)) field.max = src.max;
+    if (typeof src.step === 'number' && Number.isFinite(src.step) && src.step > 0) field.step = src.step;
+    seen.add(field.key);
+    fields.push(field);
+  }
+  return fields.length > 0 ? fields : undefined;
+}
+
+/** 纯函数：按 configSchema 规范化配置值（非法值回退默认值 / 类型兜底） */
+export function sanitizePluginConfig(
+  schema: PluginConfigField[] | undefined,
+  raw: unknown
+): PluginConfigValues {
+  const result: PluginConfigValues = {};
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw)
+    ? raw as Record<string, unknown>
+    : {};
+  for (const field of schema || []) {
+    const candidate = src[field.key];
+    if (isValidPluginConfigValue(field, candidate)) {
+      result[field.key] = candidate;
+      continue;
+    }
+    if (field.default !== undefined && isValidPluginConfigValue(field, field.default)) {
+      result[field.key] = field.default;
+      continue;
+    }
+    if (field.type === 'number') result[field.key] = 0;
+    else if (field.type === 'boolean') result[field.key] = false;
+    else if (field.type === 'select') result[field.key] = field.options?.[0]?.value || '';
+    else result[field.key] = '';
+  }
+  return result;
+}
+
 /** 严格校验 plugin.json 清单；返回 null 表示不合法 */
 export function normalizeManifest(raw: unknown): PluginManifest | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -63,6 +152,7 @@ export function normalizeManifest(raw: unknown): PluginManifest | null {
   // 禁止绝对路径与路径穿越
   const entry = src.entry.trim();
   if (path.isAbsolute(entry) || entry.split(/[\\/]/).includes('..')) return null;
+  const configSchema = normalizePluginConfigSchema(src.configSchema);
   return {
     id: src.id,
     name: src.name.trim().slice(0, 80),
@@ -70,8 +160,59 @@ export function normalizeManifest(raw: unknown): PluginManifest | null {
     apiVersion: src.apiVersion,
     kind: src.kind as PluginKind,
     entry,
-    description: typeof src.description === 'string' ? src.description.slice(0, 300) : undefined
+    description: typeof src.description === 'string' ? src.description.slice(0, 300) : undefined,
+    ...(configSchema ? { configSchema } : {})
   };
+}
+
+/* ========== v3.4：插件 configSchema 配置持久化（userData/plugin-configs.json） ========== */
+
+export function getPluginConfigsPath(userDataDir: string): string {
+  return path.join(userDataDir, 'plugin-configs.json');
+}
+
+export function loadPluginConfigs(userDataDir: string): Record<string, PluginConfigValues> {
+  try {
+    const file = getPluginConfigsPath(userDataDir);
+    if (!fs.existsSync(file)) return {};
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf-8'));
+    const configs = parsed?.configs;
+    if (!configs || typeof configs !== 'object' || Array.isArray(configs)) return {};
+    const result: Record<string, PluginConfigValues> = {};
+    for (const [id, values] of Object.entries(configs)) {
+      if (!/^[a-zA-Z0-9._-]{1,80}$/.test(id)) continue;
+      if (!values || typeof values !== 'object' || Array.isArray(values)) continue;
+      result[id] = { ...(values as PluginConfigValues) };
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+export function savePluginConfigs(userDataDir: string, configs: Record<string, PluginConfigValues>): void {
+  fs.mkdirSync(userDataDir, { recursive: true });
+  fs.writeFileSync(getPluginConfigsPath(userDataDir), JSON.stringify({
+    schemaVersion: 1,
+    configs
+  }, null, 2), 'utf-8');
+}
+
+export function getPluginConfig(userDataDir: string, descriptor: PluginDescriptor): PluginConfigValues {
+  return sanitizePluginConfig(descriptor.configSchema, loadPluginConfigs(userDataDir)[descriptor.id]);
+}
+
+export function setPluginConfig(
+  userDataDir: string,
+  id: string,
+  values: unknown
+): PluginDescriptor[] {
+  const descriptor = scanPlugins(userDataDir).find(item => item.id === id);
+  if (!descriptor || descriptor.error) throw new Error('插件不存在或清单无效');
+  const configs = loadPluginConfigs(userDataDir);
+  configs[id] = sanitizePluginConfig(descriptor.configSchema, values);
+  savePluginConfigs(userDataDir, configs);
+  return scanPlugins(userDataDir);
 }
 
 /**
@@ -81,6 +222,7 @@ export function normalizeManifest(raw: unknown): PluginManifest | null {
 export function scanPlugins(userDataDir: string): PluginDescriptor[] {
   const dir = getPluginsDir(userDataDir);
   const enabledIds = loadEnabledPluginIds(userDataDir);
+  const savedConfigs = loadPluginConfigs(userDataDir);
   if (!fs.existsSync(dir)) return [];
   let entries: fs.Dirent[];
   try {
@@ -104,7 +246,12 @@ export function scanPlugins(userDataDir: string): PluginDescriptor[] {
         });
         continue;
       }
-      descriptors.push({ ...manifest, dir: pluginDir, enabled: enabledIds.has(manifest.id) });
+      descriptors.push({
+        ...manifest,
+        dir: pluginDir,
+        enabled: enabledIds.has(manifest.id),
+        config: sanitizePluginConfig(manifest.configSchema, savedConfigs[manifest.id])
+      });
     } catch {
       descriptors.push({
         id: `invalid-${entry.name}`, name: entry.name, version: '', apiVersion: '',
@@ -190,7 +337,8 @@ export async function runEnabledPostProcessors(
       continue;
     }
     try {
-      await withTimeout(mod.onAfterConvert(ctx), timeoutMs, `插件 ${descriptor.id}`);
+      const config = getPluginConfig(userDataDir, descriptor);
+      await withTimeout(mod.onAfterConvert({ ...ctx, config }), timeoutMs, `插件 ${descriptor.id}`);
       results.push({ pluginId: descriptor.id, ok: true });
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);

@@ -8,6 +8,7 @@ import * as path from 'path';
 import { AppSettings, DEFAULT_SETTINGS } from '../types';
 import { normalizeSettings, CURRENT_SCHEMA_VERSION } from './settings-store';
 import { getPresetsPath } from './preset-store';
+import { getPdfRecipesPath } from './pdf-pipeline';
 
 export const BACKUP_SCHEMA_VERSION = 2;
 
@@ -58,6 +59,13 @@ export async function exportBackup(userDataDir: string, zipPath: string, now: Da
     const presets = stripSecrets(JSON.parse(fs.readFileSync(presetsFile, 'utf-8')));
     zip.file('presets.json', JSON.stringify(presets, null, 2));
     files.push('presets.json');
+  }
+
+  const recipesFile = getPdfRecipesPath(userDataDir);
+  if (fs.existsSync(recipesFile)) {
+    const recipes = stripSecrets(JSON.parse(fs.readFileSync(recipesFile, 'utf-8')));
+    zip.file('pdf-recipes.json', JSON.stringify(recipes, null, 2));
+    files.push('pdf-recipes.json');
   }
 
   const manifest: BackupManifest = {
@@ -127,7 +135,17 @@ export async function importBackup(userDataDir: string, zipContent: Buffer): Pro
     }
   }
 
-  if (!nextSettings && !nextPresets) {
+  const recipesFile = zip.file('pdf-recipes.json');
+  let nextRecipes: unknown;
+  if (recipesFile) {
+    try {
+      nextRecipes = stripSecrets(JSON.parse(await recipesFile.async('string')));
+    } catch {
+      return { ok: false, error: 'pdf-recipes.json 无法解析', backedUpFiles: [] };
+    }
+  }
+
+  if (!nextSettings && !nextPresets && !nextRecipes) {
     return { ok: false, error: '备份中没有可恢复的配置', backedUpFiles: [] };
   }
 
@@ -148,6 +166,10 @@ export async function importBackup(userDataDir: string, zipContent: Buffer): Pro
     if (nextPresets) {
       backupCurrent(getPresetsPath(userDataDir));
       fs.writeFileSync(getPresetsPath(userDataDir), JSON.stringify(nextPresets, null, 2), 'utf-8');
+    }
+    if (nextRecipes) {
+      backupCurrent(getPdfRecipesPath(userDataDir));
+      fs.writeFileSync(getPdfRecipesPath(userDataDir), JSON.stringify(nextRecipes, null, 2), 'utf-8');
     }
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : '恢复失败', backedUpFiles };

@@ -9,16 +9,15 @@
 
 | 插件 | 说明 |
 |------|------|
-| `zh-conv` | 对 `.txt` / `.md` / `.html` 输出做常用字简繁互转（默认简→繁）。可在插件目录放 `config.json`：`{ "direction": "t2s" }`，或设环境变量 `FCD_ZH_CONV_DIRECTION=t2s` 切换为繁→简 |
+| `zh-conv` | 对 `.txt` / `.md` / `.html` 输出做常用字简繁互转（默认简→繁）。v3.4 起通过 `configSchema` 在设置页「插件配置」切换方向；仍兼容环境变量 `FCD_ZH_CONV_DIRECTION=t2s` 与同目录 `config.json` 兜底 |
 | `sha256-checksum` | 转换成功后用内置 `crypto` 生成 `<outputFile>.sha256`，格式与 GNU `sha256sum` 兼容（`sha256sum -c <outputFile>.sha256` 可直接校验） |
-| `image-size-guard` | 当输出文件旁存在同名 `<stem>_assets/` 目录时，巡检超过 2MB 的图片并通过 `logger` 输出告警；只读，不改动文件 |
+| `image-size-guard` | 当输出文件旁存在同名 `<stem>_assets/` 目录时，巡检超过阈值的图片并通过 `logger` 输出告警（`thresholdMb` 可在设置页配置，默认 2MB）；只读，不改动文件 |
 
 ## 安装与启用
 
-1. 定位用户数据目录（应用内「设置 → 诊断与备份」可查看路径；macOS 通常为 `~/Library/Application Support/file-convert-desk`，Windows 为 `%APPDATA%/file-convert-desk`，Linux 为 `~/.config/file-convert-desk`）。
-2. 将需要的插件目录整体复制到 `<userData>/plugins/` 下，例如 `<userData>/plugins/sha256-checksum/`，保留 `plugin.json` 与 `index.js`。
-3. 重启应用，打开「设置 → 插件」，确认插件已出现在列表中，阅读风险提示后点击启用。
-4. 执行任意转换，观察输出目录是否生成 `.sha256` 文件、文本是否被转换或巡检告警是否出现在日志中。
+- **推荐（v3.4）**：打开「设置 → 插件」，点击「导入插件目录」选择本目录下的某个插件文件夹（如 `plugins-examples/sha256-checksum`），或将其压缩为 `.zip` 后点击「导入 .zip 插件」；导入后默认禁用，需在列表中阅读风险提示并显式启用信任。
+- **手动**：将需要的插件目录整体复制到 `<userData>/plugins/` 下（macOS 通常为 `~/Library/Application Support/file-convert-desk`，Windows 为 `%APPDATA%/file-convert-desk`，Linux 为 `~/.config/file-convert-desk`），重启应用后在「设置 → 插件」显式启用。
+- 拥有 `configSchema` 的插件会在列表中显示「插件配置」按钮，保存后配置值持久化在 `userData/plugin-configs.json` 并以 `ctx.config` 注入插件。
 
 ## `plugin.json` 规范
 
@@ -34,7 +33,7 @@
 }
 ```
 
-`post-processor` 模块需导出 `async function onAfterConvert(ctx)`，其中 `ctx = { inputPath, outputPath, targetFormat, logger }`。完整开发文档见 `docs/PLUGIN_GUIDE.md`。
+`post-processor` 模块需导出 `async function onAfterConvert(ctx)`，其中 `ctx = { inputPath, outputPath, targetFormat, logger, config }`；`config` 为 `configSchema` 经设置页表单保存后规范化注入的配置对象。完整开发文档见 `docs/PLUGIN_GUIDE.md`。
 
 ## 联调测试
 

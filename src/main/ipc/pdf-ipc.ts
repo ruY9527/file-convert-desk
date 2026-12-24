@@ -4,6 +4,7 @@
 import { app, ipcMain } from 'electron';
 import * as fs from 'fs';
 import { renderPdfThumbnails } from '../preview-service';
+import { runPdfBatch, PdfBatchResult } from '../../converter/pdf-tools';
 import { CompressionPreset, EncryptPdfOptions, ImagesToPdfOptions, PageSpec, PdfCompressResult, PdfMetadata, PdfSplitMode, PdfToImageOptions, PdfToImageResult, PdfWatermarkOptions } from '../../types';
 import {
   addPageNumbersToPdf, addWatermark, decryptPdf, detectBlankPages, encryptPdf, getPdfMetadata,
@@ -16,7 +17,10 @@ import { compressPdf } from '../../converter/pdf-compressor';
 import { annotatePdf, PdfAnnotation } from '../../converter/pdf-annotate';
 import { deleteSignature, importSignature, listSignatures, renameSignature, saveSignature } from '../signature-store';
 import { mergeOutputsToSinglePdf, packOutputsToZip } from '../post-process';
-import { runPdfPipeline, PdfPipelineOptions } from '../pdf-pipeline';
+import {
+  runPdfPipeline, PdfPipelineOptions, PdfPipelineRecipe, deletePdfRecipe, loadPdfRecipes,
+  runPdfRecipe, upsertPdfRecipe
+} from '../pdf-pipeline';
 import { IpcContext } from './context';
 import { assertEnum, assertNonEmptyString } from './validate';
 
@@ -120,6 +124,56 @@ export function registerPdfIpc(_ctx: IpcContext): void {
   /** 工具箱串联流水线：合并 → 水印 → 加密，自动清理临时文件 */
   ipcMain.handle('pdf-pipeline', async (_event, options: PdfPipelineOptions) =>
     runPdfPipeline(options));
+
+  /* ========== v3.4 阶段 2：5 个高频工具批量模式 + 可编排 Recipe ========== */
+
+  ipcMain.handle('pdf-batch-run', async (
+    _event, options: { tool: string; inputPaths: string[]; outputDir: string; params?: Record<string, unknown> }
+  ): Promise<PdfBatchResult> => {
+    const tool = assertEnum(options.tool, ['watermark', 'compress', 'page-numbers', 'encrypt', 'strip-metadata'] as const, '批量工具');
+    const inputPaths = Array.isArray(options.inputPaths) ? options.inputPaths : [];
+    const outputDir = assertNonEmptyString(options.outputDir, '输出目录');
+    const params = options.params || {};
+    const suffix = tool === 'watermark' ? '-watermarked'
+      : tool === 'compress' ? '-compressed'
+        : tool === 'page-numbers' ? '-numbered'
+          : tool === 'encrypt' ? '-encrypted' : '-clean';
+    return runPdfBatch(inputPaths, outputDir, suffix, async (inputPath, outputPath) => {
+      switch (tool) {
+        case 'watermark':
+          return addWatermark(inputPath, outputPath, params as unknown as PdfWatermarkOptions, renderWatermarkPng);
+        case 'compress':
+          return (await compressPdf({
+            inputPath, outputPath,
+            preset: params.preset === 'light' || params.preset === 'extreme' ? params.preset : 'balanced'
+          })).outputPath;
+        case 'page-numbers':
+          return addPageNumbersToPdf(inputPath, outputPath, params as Parameters<typeof addPageNumbersToPdf>[2]);
+        case 'encrypt':
+          // 密码仅在内存中传递，绝不写入日志/Recipe/历史
+          return encryptPdf(inputPath, outputPath, assertNonEmptyString(params.password, 'PDF 打开密码'));
+        case 'strip-metadata':
+          return stripPdfMetadata(inputPath, outputPath);
+      }
+    });
+  });
+
+  ipcMain.handle('pdf-recipes-list', async (): Promise<PdfPipelineRecipe[]> => loadPdfRecipes(app.getPath('userData')));
+
+  ipcMain.handle('pdf-recipes-save', async (_event, data: unknown): Promise<PdfPipelineRecipe[]> =>
+    upsertPdfRecipe(app.getPath('userData'), data));
+
+  ipcMain.handle('pdf-recipes-delete', async (_event, id: string): Promise<PdfPipelineRecipe[]> =>
+    deletePdfRecipe(app.getPath('userData'), assertNonEmptyString(id, 'Recipe ID')));
+
+  ipcMain.handle('pdf-recipe-run', async (
+    _event, options: { inputPaths: string[]; outputPath: string; recipe: PdfPipelineRecipe; password?: string }
+  ) => runPdfRecipe({
+    inputPaths: options.inputPaths,
+    outputPath: assertNonEmptyString(options.outputPath, '输出路径'),
+    recipe: options.recipe,
+    password: options.password
+  }));
 
   /* ========== v2.3 阶段 1：图片转 PDF 与 PDF 压缩瘦身 ========== */
 

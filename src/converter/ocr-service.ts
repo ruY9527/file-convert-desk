@@ -2,12 +2,21 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 /** 行级 OCR 置信度（0~100），供低置信度高亮校对使用 */
+export interface OcrLineBbox {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
 export interface OcrLineConfidence {
   /** 1-based 行号，与输出文本行一一对应 */
   lineNumber: number;
   /** 0~100 */
   confidence: number;
   text: string;
+  /** v3.4：tesseract 行级像素包围盒（用于双层 PDF 透明文本层定位） */
+  bbox?: OcrLineBbox;
 }
 
 export interface OcrResult {
@@ -42,7 +51,7 @@ const MAX_TRAINEDDATA_BYTES = 40 * 1024 * 1024;
 
 /** 从 tesseract.js 的 data.lines 透传行级 confidence，并按输出文本行号对齐 */
 export function extractLineConfidences(
-  data: { lines?: { text?: string; confidence?: number }[]; text?: string },
+  data: { lines?: { text?: string; confidence?: number; bbox?: OcrLineBbox }[]; text?: string },
   threshold = DEFAULT_OCR_THRESHOLD
 ): { lines: OcrLineConfidence[]; lowConfidenceLines: OcrLineConfidence[]; lowConfidenceLineNumbers: number[] } {
   const rawLines = Array.isArray(data.lines) ? data.lines : [];
@@ -50,7 +59,17 @@ export function extractLineConfidences(
     .map((line, index) => ({
       lineNumber: index + 1,
       confidence: typeof line.confidence === 'number' ? Math.max(0, Math.min(100, line.confidence)) : 0,
-      text: (line.text || '').trim()
+      text: (line.text || '').trim(),
+      ...(line.bbox && typeof line.bbox === 'object'
+        ? {
+          bbox: {
+            x0: Number(line.bbox.x0) || 0,
+            y0: Number(line.bbox.y0) || 0,
+            x1: Number(line.bbox.x1) || 0,
+            y1: Number(line.bbox.y1) || 0
+          }
+        }
+        : {})
     }))
     .filter(line => line.text.length > 0)
     .map((line, index) => ({ ...line, lineNumber: index + 1 }));
@@ -122,16 +141,28 @@ export function assertOcrLanguagesAvailable(
   }
 }
 
+export const OCR_CANCELLED_MESSAGE = 'OCR 已取消';
+
+/** 轻量结构类型：避免直接依赖 tesseract.js 的复杂泛型 */
+export interface OcrWorkerHandle {
+  recognize(image: string | Buffer | Uint8Array): Promise<{ data: unknown }>;
+  terminate(): Promise<unknown>;
+}
+
+export interface CreateOcrWorkerOptions {
+  language: string;
+  langPath?: string;
+  cachePath?: string;
+  /** 单张图片识别进度 0~100（复用 Worker 时可按图片切换回调） */
+  onProgress?: (percent: number, status: string) => void;
+}
+
 /**
- * 运行本地 OCR 识别并透传行级置信度。
- * 使用 tesseract.js 纯 WASM 引擎；严禁在缺少本地语言包时联网下载，保持 100% 离线。
+ * 创建并复用一个 tesseract.js Worker（供扫描件 PDF 逐页与多图批量 OCR 共享）。
+ * 仍以本地 langPath / cachePath 离线加载，严禁联网下载语言包。
  */
-export async function runOcr(
-  imagePath: string,
-  options: OcrRunOptions = {}
-): Promise<OcrResult> {
+export async function createOcrWorker(options: CreateOcrWorkerOptions): Promise<OcrWorkerHandle> {
   const language = (options.language || DEFAULT_OCR_LANGUAGE).trim();
-  const threshold = options.threshold ?? DEFAULT_OCR_THRESHOLD;
   const cacheDir = options.cachePath || '';
   const langPath = options.langPath || cacheDir;
   if (cacheDir) assertOcrLanguagesAvailable(cacheDir, language, options.langPath);
@@ -147,21 +178,172 @@ export async function runOcr(
       }
     }
   });
+  return worker as unknown as OcrWorkerHandle;
+}
 
+/** 复用已创建 Worker 识别单张图片并透传行级置信度 */
+export async function recognizeImageWithWorker(
+  worker: OcrWorkerHandle,
+  image: string | Buffer | Uint8Array,
+  threshold = DEFAULT_OCR_THRESHOLD,
+  language = DEFAULT_OCR_LANGUAGE,
+  isCancelled?: () => boolean
+): Promise<OcrResult> {
+  if (isCancelled?.()) throw new Error(OCR_CANCELLED_MESSAGE);
+  const result = await worker.recognize(image);
+  if (isCancelled?.()) throw new Error(OCR_CANCELLED_MESSAGE);
+  const data = result.data as unknown as { text?: string; lines?: { text?: string; confidence?: number; bbox?: OcrLineBbox }[] };
+  const { lines, lowConfidenceLines, lowConfidenceLineNumbers } = extractLineConfidences(data, threshold);
+  return {
+    text: (data.text || '').replace(/\r\n?/g, '\n').trim(),
+    lines,
+    lowConfidenceLines,
+    lowConfidenceLineNumbers,
+    threshold,
+    language
+  };
+}
+
+/**
+ * 运行本地 OCR 识别并透传行级置信度。
+ * 使用 tesseract.js 纯 WASM 引擎；严禁在缺少本地语言包时联网下载，保持 100% 离线。
+ */
+export async function runOcr(
+  imagePath: string,
+  options: OcrRunOptions = {}
+): Promise<OcrResult> {
+  const language = (options.language || DEFAULT_OCR_LANGUAGE).trim();
+  const threshold = options.threshold ?? DEFAULT_OCR_THRESHOLD;
+  const worker = await createOcrWorker({
+    language, langPath: options.langPath, cachePath: options.cachePath,
+    onProgress: (percent, status) => options.onProgress?.(percent, status)
+  });
   try {
-    if (options.isCancelled?.()) throw new Error('OCR 已取消');
-    const result = await worker.recognize(imagePath);
-    if (options.isCancelled?.()) throw new Error('OCR 已取消');
-    const data = result.data as unknown as { text?: string; lines?: { text?: string; confidence?: number }[] };
-    const { lines, lowConfidenceLines, lowConfidenceLineNumbers } = extractLineConfidences(data, threshold);
-    return {
-      text: (data.text || '').replace(/\r\n?/g, '\n').trim(),
-      lines,
-      lowConfidenceLines,
-      lowConfidenceLineNumbers,
-      threshold,
-      language
-    };
+    return await recognizeImageWithWorker(worker, imagePath, threshold, language, options.isCancelled);
+  } finally {
+    await worker.terminate();
+  }
+}
+
+/* ========== v3.4 阶段 3：多图批量 OCR（单 Worker 复用） ========== */
+
+export interface BatchImageOcrOptions {
+  inputPaths: string[];
+  language: string;
+  threshold?: number;
+  mergeIntoSingle: boolean;
+  outputFormat: 'md' | 'docx' | 'txt';
+  outputDir: string;
+  langPath?: string;
+  cachePath?: string;
+  onProgress?: (info: { index: number; total: number; percent: number }) => void;
+  isCancelled?: () => boolean;
+}
+
+/** 主进程 IPC 调用请求（进度与取消由主进程注入） */
+export type BatchImageOcrRunRequest = Omit<
+  BatchImageOcrOptions, 'cachePath' | 'onProgress' | 'isCancelled'
+>;
+
+export interface BatchImageOcrItem {
+  inputPath: string;
+  outputPath: string;
+  text: string;
+  lowConfidenceLines: number[];
+  lowConfidenceLineNumbers: number[];
+}
+
+export interface BatchImageOcrResult {
+  outputs: string[];
+  items: BatchImageOcrItem[];
+  text: string;
+  cancelled: boolean;
+}
+
+/** 纯函数：按输出格式将文本编码为 Buffer（md/txt 直出 UTF-8，docx 复用 text-converter） */
+export async function encodeOcrText(
+  text: string,
+  format: 'md' | 'docx' | 'txt' | 'searchable-pdf'
+): Promise<Buffer> {
+  if (format === 'docx') {
+    const { TextConverter } = await import('./text-converter');
+    return new TextConverter().toDOCX(text);
+  }
+  return Buffer.from(text, 'utf-8');
+}
+
+/**
+ * 多图批量 OCR：单个 Worker 复用，逐图汇报进度，支持中途取消并释放 Worker。
+ * 取消时保留已完成的输出并在结果中标记 cancelled。
+ */
+export async function runBatchOcr(options: BatchImageOcrOptions): Promise<BatchImageOcrResult> {
+  const inputPaths = Array.isArray(options.inputPaths) ? options.inputPaths.filter(p => typeof p === 'string' && p) : [];
+  if (inputPaths.length === 0) throw new Error('请至少选择一张图片');
+  if (!options.outputDir) throw new Error('缺少输出目录');
+  const language = (options.language || DEFAULT_OCR_LANGUAGE).trim();
+  const threshold = options.threshold ?? DEFAULT_OCR_THRESHOLD;
+  const format = options.outputFormat === 'docx' ? 'docx' : options.outputFormat === 'md' ? 'md' : 'txt';
+  fs.mkdirSync(options.outputDir, { recursive: true });
+
+  const total = inputPaths.length;
+  let currentIndex = 0;
+  let subProgress = 0;
+  const report = () => options.onProgress?.({
+    index: currentIndex + 1,
+    total,
+    percent: Math.round(((currentIndex + subProgress / 100) / total) * 100)
+  });
+
+  const worker = await createOcrWorker({
+    language, langPath: options.langPath, cachePath: options.cachePath,
+    onProgress: percent => { subProgress = percent; report(); }
+  });
+
+  const items: BatchImageOcrItem[] = [];
+  const outputs: string[] = [];
+  const combinedTexts: string[] = [];
+  let cancelled = false;
+  let globalLineOffset = 0;
+  try {
+    for (let i = 0; i < inputPaths.length; i += 1) {
+      if (options.isCancelled?.()) { cancelled = true; break; }
+      currentIndex = i;
+      subProgress = 0;
+      report();
+      try {
+        const result = await recognizeImageWithWorker(worker, inputPaths[i], threshold, language, options.isCancelled);
+        const base = path.basename(inputPaths[i], path.extname(inputPaths[i]));
+        const target = options.mergeIntoSingle
+          ? path.join(options.outputDir, `ocr-batch.${format}`)
+          : path.join(options.outputDir, `${base}.ocr.${format}`);
+        if (!options.mergeIntoSingle) {
+          fs.writeFileSync(target, await encodeOcrText(result.text, format));
+          outputs.push(target);
+        }
+        combinedTexts.push(result.text);
+        items.push({
+          inputPath: inputPaths[i],
+          outputPath: target,
+          text: result.text,
+          lowConfidenceLines: result.lowConfidenceLines.map(l => l.lineNumber),
+          lowConfidenceLineNumbers: result.lowConfidenceLineNumbers.map(n => n + globalLineOffset)
+        });
+        // 与合并文本拼接时的行偏移一致（每张图之间空一行）
+        globalLineOffset += result.text.split('\n').length + 1;
+      } catch (error) {
+        if (error instanceof Error && error.message === OCR_CANCELLED_MESSAGE) { cancelled = true; break; }
+        throw error;
+      }
+    }
+    if (options.mergeIntoSingle && combinedTexts.length > 0) {
+      const merged = combinedTexts.join('\n\n');
+      const target = path.join(options.outputDir, `ocr-batch.${format}`);
+      fs.writeFileSync(target, await encodeOcrText(merged, format));
+      outputs.push(target);
+    }
+    const text = combinedTexts.join('\n\n');
+    options.onProgress?.({ index: Math.min(total, currentIndex + (cancelled ? 0 : 1)), total, percent: cancelled ? Math.round((currentIndex / total) * 100) : 100 });
+    return { outputs, items, text, cancelled };
   } finally {
     await worker.terminate();
   }
