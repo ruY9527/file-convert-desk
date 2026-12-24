@@ -43,8 +43,8 @@ export function createFileInfo(path: string, name: string, format: FileFormat, s
   };
 }
 
-/** 输出位置快捷模式 */
-export type OutputMode = 'same-dir' | 'downloads' | 'desktop' | 'custom';
+/** 输出位置快捷模式（app-datas 为当前安装目录下的 datas 文件夹，不可写时降级 downloads） */
+export type OutputMode = 'app-datas' | 'same-dir' | 'downloads' | 'desktop' | 'custom';
 
 /** 文件名冲突策略 */
 export type ConflictStrategy = 'auto-number' | 'suffix-converted' | 'overwrite-confirm';
@@ -267,7 +267,7 @@ export const DEFAULT_AI_CONFIG: AiConfig = {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   schemaVersion: 2,
-  outputMode: 'downloads',
+  outputMode: 'app-datas',
   customOutputDir: '',
   conflictStrategy: 'auto-number',
   pdfTheme: 'clean',
@@ -303,6 +303,10 @@ export interface SystemPaths {
   downloads: string;
   desktop: string;
   userData: string;
+  /** 当前安装目录（打包后）或项目根目录（开发模式）下的 datas 文件夹 */
+  appDatas: string;
+  /** datas 目录是否成功创建且可写；false 时输出会平滑降级到 downloads */
+  appDatasWritable?: boolean;
 }
 
 /** 文件夹递归扫描结果 */

@@ -5,7 +5,7 @@ import { app, dialog, ipcMain, OpenDialogOptions, SaveDialogOptions } from 'elec
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { detectFormat } from '../../converter';
+import { detectFormat, resolveOutputDirFromMode } from '../../converter';
 import { createFileInfo } from '../../types';
 import { parseEmlFile, exportEmlAttachments, safeAttachmentName } from '../../converter/eml-converter';
 import { fetchWebPage } from '../url-fetcher';
@@ -28,6 +28,7 @@ import { renderHtmlToPdf } from '../pdf-renderer';
 import { loadSettings } from '../settings-store';
 import { ConversionOptions, ConversionResult, FileFormat, PreviewContent } from '../../types';
 import { IpcContext } from './context';
+import { getAppDatasInfo } from './system-ipc';
 import { assertEnum, assertNonEmptyString, assertObject } from './validate';
 
 /** v2.8：当前活动 .zip 临时解压目录集合，退出前统一清理 */
@@ -264,11 +265,14 @@ export function registerConvertIpc(ctx: IpcContext): void {
     try {
       const titleFile = safeAttachmentName(page.title.replace(/[\\/]/g, '_')).replace(/\.html?$/i, '') || '网页归档';
       const settings = loadSettings(app.getPath('userData'));
-      const outputDir = settings.outputMode === 'downloads'
-        ? app.getPath('downloads')
-        : settings.outputMode === 'desktop'
-          ? app.getPath('desktop')
-          : settings.customOutputDir || app.getPath('downloads');
+      const datas = getAppDatasInfo();
+      const outputDir = resolveOutputDirFromMode(settings.outputMode, {
+        downloads: app.getPath('downloads'),
+        desktop: app.getPath('desktop'),
+        appDatas: datas.appDatas,
+        appDatasWritable: datas.appDatasWritable,
+        customOutputDir: settings.customOutputDir
+      }) || app.getPath('downloads');
       const result = await ctx.converter.convert(tempHtml, {
         targetFormat,
         outputDir,

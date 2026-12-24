@@ -26,7 +26,8 @@ interface ConversionSettingsProps {
   onOpenAllSettings?: () => void;
 }
 
-const OUTPUT_MODE_KEYS: { value: AppSettings['outputMode']; key: 'outputSameDir' | 'outputDownloads' | 'outputDesktop' | 'outputCustom' }[] = [
+const OUTPUT_MODE_KEYS: { value: AppSettings['outputMode']; key: 'outputAppDatas' | 'outputSameDir' | 'outputDownloads' | 'outputDesktop' | 'outputCustom' }[] = [
+  { value: 'app-datas', key: 'outputAppDatas' },
   { value: 'same-dir', key: 'outputSameDir' },
   { value: 'downloads', key: 'outputDownloads' },
   { value: 'desktop', key: 'outputDesktop' },
@@ -91,13 +92,16 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
     savedTimer.current = setTimeout(() => toast(t('settingsSaved'), 'success'), 700);
   }, [onSettingsChange, t, toast]);
 
-  const outputHint = (() => {
-    if (!isElectron) return t('noticeBrowserDownload');
+  /** datas 目录不可写时平滑降级 downloads，并给出温和提示 */
+  const outputFallback = settings.outputMode === 'app-datas' && systemPaths.appDatasWritable === false;
+  const effectiveOutputPath = (() => {
+    if (!isElectron) return '';
     switch (settings.outputMode) {
-      case 'same-dir': return t('outputSameDir');
-      case 'desktop': return systemPaths.desktop ? `${t('saveLocation')}：${systemPaths.desktop}` : '…';
-      case 'custom': return settings.customOutputDir ? `${t('saveLocation')}：${settings.customOutputDir}` : t('outputCustom');
-      default: return systemPaths.downloads ? `${t('saveLocation')}：${systemPaths.downloads}` : '…';
+      case 'app-datas': return outputFallback ? systemPaths.downloads : systemPaths.appDatas;
+      case 'same-dir': return '';
+      case 'desktop': return systemPaths.desktop || '';
+      case 'custom': return settings.customOutputDir || '';
+      default: return systemPaths.downloads || '';
     }
   })();
 
@@ -182,7 +186,7 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
       )}
 
       {(show('compact') || show('output')) && (
-        <SettingsRow title={t('saveLocation')} desc={outputHint}>
+        <SettingsRow title={t('saveLocation')}>
           <div className="settings-group">
             {OUTPUT_MODE_KEYS.map(mode => (
               <button
@@ -195,6 +199,18 @@ const ConversionSettings: React.FC<ConversionSettingsProps> = ({
               </button>
             ))}
           </div>
+          {effectiveOutputPath && (
+            <div className="path-chip" title={effectiveOutputPath}>
+              <span className="path-chip-label">{t('currentPathLabel')}</span>
+              <code className="path-chip-value">{effectiveOutputPath}</code>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm path-chip-open"
+                onClick={() => window.electronAPI?.openFolder(effectiveOutputPath)}
+              >{t('openShort')}</button>
+            </div>
+          )}
+          {outputFallback && <div className="settings-row-note">{t('outputAppDatasFallbackHint')}</div>}
           {settings.outputMode === 'custom' && (
             <div className="settings-row-inline">
               <input

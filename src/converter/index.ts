@@ -336,6 +336,7 @@ export * from './pptx-converter';
 export * from './epub-converter';
 export * from './table-extract';
 export * from './filename-template';
+export * from './output-path';
 export * from './path-safety';
 export * from './pdf-image-exporter';
 export * from './image-to-pdf';

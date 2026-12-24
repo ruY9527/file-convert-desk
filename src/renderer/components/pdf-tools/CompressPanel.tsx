@@ -1,5 +1,6 @@
 import React from 'react';
 import FilePickerRow from './FilePickerRow';
+import ToolPanelShell from './ToolPanelShell';
 import { PdfToolContext } from './types';
 
 /** PDF 压缩瘦身 */
@@ -7,9 +8,23 @@ const CompressPanel: React.FC<{ ctx: PdfToolContext }> = ({ ctx }) => {
   const { t, busy, pickPdfs, compressFile, setCompressFile, compressPreset, setCompressPreset,
     compressNotice, handleCompress } = ctx;
   return (
-    <div>
-      <FilePickerRow t={t} file={compressFile} onPick={async () => setCompressFile((await pickPdfs(false))[0] || '')} />
-      <div className="settings-group" style={{ marginBottom: '10px' }}>
+    <ToolPanelShell
+      title={t('pdfCompressTab')}
+      desc={t('toolDescCompress')}
+      status={compressNotice || undefined}
+      actions={(
+        <button type="button" className="btn btn-primary" disabled={busy || !compressFile} onClick={() => void handleCompress()}>
+          {t('pdfCompressRun')}
+        </button>
+      )}
+    >
+      <FilePickerRow
+        t={t}
+        file={compressFile}
+        onPick={async () => setCompressFile((await pickPdfs(false))[0] || '')}
+        onClear={() => setCompressFile('')}
+      />
+      <div className="settings-group">
         {(['light', 'balanced', 'extreme'] as const).map(preset => (
           <button key={preset} type="button"
             className={`segment-btn ${compressPreset === preset ? 'active' : ''}`}
@@ -18,12 +33,8 @@ const CompressPanel: React.FC<{ ctx: PdfToolContext }> = ({ ctx }) => {
           </button>
         ))}
       </div>
-      <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '10px' }}>{t('pdfCompressHint')}</div>
-      <button type="button" className="btn btn-primary" disabled={busy || !compressFile} onClick={() => void handleCompress()}>
-        {t('pdfCompressRun')}
-      </button>
-      {compressNotice && <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '10px' }}>{compressNotice}</div>}
-    </div>
+      <div className="tool-panel-desc">{t('pdfCompressHint')}</div>
+    </ToolPanelShell>
   );
 };
 

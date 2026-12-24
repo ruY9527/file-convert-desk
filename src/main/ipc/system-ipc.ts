@@ -3,14 +3,34 @@
  */
 import { app, dialog, ipcMain, nativeTheme, shell, OpenDialogOptions, SaveDialogOptions } from 'electron';
 import * as fs from 'fs';
-import { SUPPORTED_EXTENSIONS } from '../../converter';
+import { resolveOutputDirFromMode, SUPPORTED_EXTENSIONS } from '../../converter';
 import { AppSettings, FolderScanResult, Locale, SystemPaths } from '../../types';
 import { loadSettings, saveSettings, shouldShowOnboarding } from '../settings-store';
+import { AppDatasInfo, getSystemPathsWithDatas, probeAppDatas } from '../app-datas';
 import { scanFolder } from '../folder-scanner';
 import { setWindowsContextMenu } from '../context-menu';
 import { exportDiagnosticPackage } from '../logger';
 import { exportBackup, importBackup } from '../backup-service';
 import { IpcContext } from './context';
+
+let cachedAppDatasInfo: AppDatasInfo | null = null;
+
+/** 每次调用都探测并创建 datas 目录，返回最新可写性；写入前与 getSystemPaths 均复用 */
+export function getCurrentAppDatasInfo(): AppDatasInfo {
+  cachedAppDatasInfo = probeAppDatas(app.isPackaged, app.getPath('exe'), process.cwd());
+  return cachedAppDatasInfo;
+}
+
+/** 供其它领域 IPC 读取最近一次探测结果（尚未探测时立即探测） */
+export function getAppDatasInfo(): AppDatasInfo {
+  return cachedAppDatasInfo || getCurrentAppDatasInfo();
+}
+
+/** 组装完整系统路径（含 datas 与可写标记） */
+export function currentSystemPaths(): SystemPaths {
+  const info = getCurrentAppDatasInfo();
+  return getSystemPathsWithDatas(app.getPath('downloads'), app.getPath('desktop'), app.getPath('userData'), info);
+}
 
 export function registerSystemIpc(ctx: IpcContext): void {
   /* ========== 文件/目录选择对话框 ========== */
@@ -82,14 +102,11 @@ export function registerSystemIpc(ctx: IpcContext): void {
   /* ========== 系统路径、能力表与打开操作 ========== */
 
   ipcMain.handle('get-default-output-dir', async () => {
-    return app.getPath('downloads');
+    const settings = loadSettings(app.getPath('userData'));
+    return resolveOutputDirFromMode(settings.outputMode, currentSystemPaths()) || app.getPath('downloads');
   });
 
-  ipcMain.handle('get-system-paths', async (): Promise<SystemPaths> => ({
-    downloads: app.getPath('downloads'),
-    desktop: app.getPath('desktop'),
-    userData: app.getPath('userData')
-  }));
+  ipcMain.handle('get-system-paths', async (): Promise<SystemPaths> => currentSystemPaths());
 
   ipcMain.handle('get-capabilities', async () => ({
     capabilityTable: ctx.converter.getCapabilityTable(),

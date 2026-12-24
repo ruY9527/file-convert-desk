@@ -11,6 +11,9 @@ out/
 release/
 build/
 
+# 默认输出目录（安装目录/项目根目录下的 datas）
+datas/
+
 # Compiled JS/DTS in source directories
 src/**/*.js
 src/**/*.d.ts

@@ -72,6 +72,11 @@ export interface PdfToolContext {
   setMetadata: Dispatch<SetStateAction<PdfMetadata>>;
   outlineFile: string;
   setOutlineFile: Dispatch<SetStateAction<string>>;
+  /** 仅在真正执行按书签拆分且后端返回无书签时为 true */
+  outlineNoBookmarks: boolean;
+  clearOutlineNotice: () => void;
+  /** 从「按书签拆分」的琥珀色提示跳转到「拆分 / 提取」 */
+  goToSplit: () => void;
   imagesFile: string;
   setImagesFile: Dispatch<SetStateAction<string>>;
   imageFormat: 'png' | 'jpg';

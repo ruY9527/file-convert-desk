@@ -66,8 +66,15 @@ describe('v3.0 阶段 1：3 步首次引导与正式分发配置', () => {
 
   test('分发矩阵：Windows portable、macOS 多架构、Linux AppImage/deb 齐备', () => {
     expect(pkg.build.win.target).toEqual(expect.arrayContaining(['nsis', 'portable', 'zip']));
-    expect(pkg.build.mac.target).toEqual(expect.arrayContaining(['dmg', 'zip']));
-    expect(pkg.build.mac.arch).toEqual(expect.arrayContaining(['arm64', 'x64']));
+    const macTargets = pkg.build.mac.target.map((t: unknown) =>
+      typeof t === 'string' ? t : (t as { target?: string })?.target);
+    const macArches = [
+      ...(Array.isArray(pkg.build.mac.arch) ? pkg.build.mac.arch : []),
+      ...pkg.build.mac.target.flatMap((t: unknown) =>
+        typeof t === 'object' && t && 'arch' in t ? ((t as { arch?: string[] }).arch || []) : [])
+    ];
+    expect(macTargets).toEqual(expect.arrayContaining(['dmg', 'zip']));
+    expect(macArches).toEqual(expect.arrayContaining(['arm64', 'x64']));
     expect(pkg.build.linux.target).toEqual(expect.arrayContaining(['AppImage', 'deb']));
   });
 

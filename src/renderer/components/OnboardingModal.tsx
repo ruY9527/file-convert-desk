@@ -17,7 +17,8 @@ const THEME_OPTIONS: { value: ThemeMode; labelKey: 'themeSystem' | 'themeLight' 
   { value: 'dark', labelKey: 'themeDark' }
 ];
 
-const OUTPUT_OPTIONS: { value: OutputMode; labelKey: 'outputSameDir' | 'outputDownloads' | 'outputDesktop' | 'outputCustom' }[] = [
+const OUTPUT_OPTIONS: { value: OutputMode; labelKey: 'outputAppDatas' | 'outputSameDir' | 'outputDownloads' | 'outputDesktop' | 'outputCustom' }[] = [
+  { value: 'app-datas', labelKey: 'outputAppDatas' },
   { value: 'same-dir', labelKey: 'outputSameDir' },
   { value: 'downloads', labelKey: 'outputDownloads' },
   { value: 'desktop', labelKey: 'outputDesktop' },

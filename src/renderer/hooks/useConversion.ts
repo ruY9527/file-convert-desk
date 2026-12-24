@@ -12,6 +12,7 @@ import {
   SystemPaths
 } from '../../types';
 import { translate } from '../../i18n';
+import { resolveOutputDirFromMode } from '../../converter/output-path';
 import { BatchResultItem, QueueStatus } from '../components/BatchResultList';
 import { useToast } from '../components/ToastProvider';
 import { useDialogs } from '../components/DialogProvider';
@@ -25,7 +26,13 @@ import {
 
 export type AppState = 'idle' | 'files-selected' | 'converting' | 'completed' | 'batch-completed' | 'error';
 
-const DEFAULT_SYSTEM_PATHS: SystemPaths = { downloads: '下载文件夹', desktop: '桌面', userData: '' };
+const DEFAULT_SYSTEM_PATHS: SystemPaths = {
+  downloads: '下载文件夹',
+  desktop: '桌面',
+  userData: '',
+  appDatas: '',
+  appDatasWritable: true
+};
 const CONCURRENCY = 2;
 
 interface QueueContext {
@@ -137,12 +144,13 @@ export function useConversion() {
 
   const resolveOutputDir = useCallback((): string | undefined => {
     if (!window.electronAPI) return undefined;
-    switch (settings.outputMode) {
-      case 'same-dir': return undefined;
-      case 'desktop': return systemPaths.desktop || undefined;
-      case 'custom': return settings.customOutputDir || undefined;
-      default: return systemPaths.downloads || undefined;
-    }
+    return resolveOutputDirFromMode(settings.outputMode, {
+      downloads: systemPaths.downloads,
+      desktop: systemPaths.desktop,
+      appDatas: systemPaths.appDatas,
+      appDatasWritable: systemPaths.appDatasWritable,
+      customOutputDir: settings.customOutputDir
+    });
   }, [settings.outputMode, settings.customOutputDir, systemPaths]);
 
   const settingFor = useCallback((format: FileFormat) => ({

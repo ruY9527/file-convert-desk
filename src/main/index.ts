@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, Tray, nativeImage, nativeTheme } from 'electron';
+import { app, BrowserWindow, Menu, Tray, nativeTheme } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
 import { FileConverter } from '../converter';
@@ -20,6 +20,8 @@ import {
   registerAllIpc, cleanupAllZipTempDirs, watchManager, scheduler, startScheduler, syncWatchers
 } from './ipc';
 import { IpcContext } from './ipc/context';
+import { getCurrentAppDatasInfo } from './ipc/system-ipc';
+import { resolveAppIcon } from './app-icon';
 
 // 注入隐藏 Chromium 的 Mermaid → SVG 渲染器（不经过 IPC 序列化）
 setMermaidRenderer(renderMermaidSvg);
@@ -86,10 +88,7 @@ function refreshTrayMenu(): void {
 
 function createTray(): void {
   if (tray && !tray.isDestroyed()) return;
-  // 内联 16x16 PNG，避免依赖外部图标文件导致托盘不显示
-  const icon = nativeImage.createFromDataURL(
-    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAK0lEQVR42mNk+M9QzwAEjDAGRhgHIzAORmAYjMA4GIFhMALLwCoMBgB09Q0Bq1fK7wAAAABJRU5ErkJggg=='
-  );
+  const icon = resolveAppIcon().resize({ width: 16, height: 16 });
   tray = new Tray(icon);
   tray.setToolTip(t('appTitle'));
   tray.on('double-click', () => { mainWindow?.show(); mainWindow?.focus(); });
@@ -123,6 +122,7 @@ function createWindow() {
     y: bounds?.y,
     minWidth: 880,
     minHeight: 620,
+    icon: resolveAppIcon(),
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#141414' : '#f5f5f5',
     webPreferences: {
       sandbox: true,
@@ -132,6 +132,8 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js')
     },
     titleBarStyle: 'hiddenInset',
+    // Windows / Linux 隐藏默认英文原生菜单栏（File Edit View Window Help），macOS 保留最小应用菜单
+    autoHideMenuBar: process.platform !== 'darwin',
     show: false
   });
 
@@ -178,6 +180,8 @@ const localApiManager = registerAllIpc(ipcContext);
 
 app.whenReady().then(() => {
   logger.info(app.getPath('userData'), `app started v${app.getVersion()} platform=${process.platform} arch=${process.arch}`);
+  // 启动时创建并探测默认保存目录 datas；不可写时输出平滑降级到 downloads
+  getCurrentAppDatasInfo();
   currentLocale = initializeLocale();
   // 启动时自动清理 30 天前的历史记录
   loadHistory(app.getPath('userData'));

@@ -59,6 +59,7 @@ const PdfToolboxView: React.FC = () => {
   const [outputs, setOutputs] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [outlineNoBookmarks, setOutlineNoBookmarks] = useState(false);
 
   const pickPdfs = async (multiple: boolean): Promise<string[]> => {
     if (!window.electronAPI) return [];
@@ -74,14 +75,15 @@ const PdfToolboxView: React.FC = () => {
     return dir ? `${dir.replace(/[\\/]$/, '')}/${defaultName}` : undefined;
   };
 
-  const run = async (task: () => Promise<string[]>) => {
+  const run = async (task: () => Promise<string[]>, opts?: { onError?: (message: string) => boolean }) => {
     setBusy(true);
     setError(null);
     setOutputs([]);
     try {
       setOutputs(await task());
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      const message = err instanceof Error ? err.message : String(err);
+      if (!opts?.onError?.(message)) setError(message);
     } finally {
       setBusy(false);
     }
@@ -136,11 +138,21 @@ const PdfToolboxView: React.FC = () => {
     return [await window.electronAPI!.pdfStripMetadata(metadataFile, out)];
   });
 
+  const NO_BOOKMARKS_RE = /没有可解析的书签|无书签|no bookmarks/i;
+
   const handleOutlineSplit = () => run(async () => {
+    setOutlineNoBookmarks(false);
     const dir = await window.electronAPI!.selectOutputDir();
     if (!dir) return [];
-    return window.electronAPI!.pdfSplitOutline(outlineFile, dir);
-  });
+    try {
+      return await window.electronAPI!.pdfSplitOutline(outlineFile, dir);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      // 仅真正执行拆分后返回「无书签」时标记，由面板展示带跳转按钮的琥珀色提示
+      if (NO_BOOKMARKS_RE.test(message)) setOutlineNoBookmarks(true);
+      throw err;
+    }
+  }, { onError: message => NO_BOOKMARKS_RE.test(message) });
 
   const handleToImages = () => run(async () => {
     const dir = await window.electronAPI!.selectOutputDir();
@@ -230,7 +242,16 @@ const PdfToolboxView: React.FC = () => {
     mergeFiles, setMergeFiles, splitFile, setSplitFile, rangeInput, setRangeInput, splitMode, setSplitMode,
     watermarkFile, setWatermarkFile, watermark, setWatermark,
     metadataFile, setMetadataFile, metadata, setMetadata,
-    outlineFile, setOutlineFile, imagesFile, setImagesFile,
+    outlineFile, setOutlineFile,
+    outlineNoBookmarks,
+    clearOutlineNotice: () => setOutlineNoBookmarks(false),
+    goToSplit: () => {
+      setSubTab('split');
+      setError(null);
+      setOutputs([]);
+      setOutlineNoBookmarks(false);
+    },
+    imagesFile, setImagesFile,
     imageFormat, setImageFormat, imageScale, setImageScale, imageQuality, setImageQuality, imageMode, setImageMode,
     securityFile, setSecurityFile, encryptPassword, setEncryptPassword, decryptPassword, setDecryptPassword,
     pipelinePassword, setPipelinePassword,
@@ -281,6 +302,7 @@ const PdfToolboxView: React.FC = () => {
                   setSubTab(item.value);
                   setError(null);
                   setOutputs([]);
+                  setOutlineNoBookmarks(false);
                   setEncryptPassword('');
                   setDecryptPassword('');
                   setPipelinePassword('');

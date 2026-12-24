@@ -23,7 +23,7 @@ import {
 
 export const CURRENT_SCHEMA_VERSION = 2;
 
-const OUTPUT_MODES: OutputMode[] = ['same-dir', 'downloads', 'desktop', 'custom'];
+const OUTPUT_MODES: OutputMode[] = ['app-datas', 'same-dir', 'downloads', 'desktop', 'custom'];
 const CONFLICT_STRATEGIES: ConflictStrategy[] = ['auto-number', 'suffix-converted', 'overwrite-confirm'];
 const PDF_THEMES: PdfTheme[] = ['clean', 'academic', 'dark-code'];
 const PAGE_SIZES = ['A4', 'Letter'] as const;
