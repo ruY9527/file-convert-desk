@@ -201,7 +201,9 @@ describe('v3.3 阶段 3：本地 MCP Server 与白名单安全保护', () => {
 
   test('fcd mcp 子命令可实际启动并响应 tools/list 与越界拦截', () => {
     const configRoot = path.join(tmp, 'cli-userData');
-    const userData = path.join(configRoot, 'file-convert-desk');
+    const userData = process.platform === 'darwin'
+      ? path.join(configRoot, 'Library', 'Application Support', 'file-convert-desk')
+      : path.join(configRoot, 'file-convert-desk');
     writeSettings(userData, true, [allowed]);
     const cli = path.join(ROOT, 'dist', 'cli', 'index.js');
     expect(fs.existsSync(cli)).toBe(true);
@@ -209,7 +211,7 @@ describe('v3.3 阶段 3：本地 MCP Server 与白名单安全保护', () => {
       { jsonrpc: '2.0', id: 1, method: 'tools/list' },
       { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'get_document_stats', arguments: { inputPath: path.join(outside, 'x.md') } } }
     ].map(r => JSON.stringify(r)).join('\n') + '\n';
-    const env = { ...process.env, APPDATA: configRoot, XDG_CONFIG_HOME: configRoot };
+    const env = { ...process.env, APPDATA: configRoot, XDG_CONFIG_HOME: configRoot, HOME: configRoot };
     const res = spawnSync(process.execPath, [cli, 'mcp'], { input: requests, encoding: 'utf-8', env, timeout: 20000 });
     expect(res.error).toBeUndefined();
     const lines = res.stdout.trim().split('\n').filter(Boolean).map(line => JSON.parse(line));

@@ -81,15 +81,18 @@ describe('v2.2 阶段 1：命名模板与目录保持', () => {
   });
 
   test('getOutputPath 应用命名模板与保留层级', () => {
-    const out = getOutputPath('D:/in/a/b/report.pdf', {
+    const root = path.parse(process.cwd()).root;
+    const inputPath = path.join(root, 'in', 'a', 'b', 'report.pdf');
+    const outputDir = path.join(root, 'out');
+    const out = getOutputPath(inputPath, {
       targetFormat: 'docx',
-      outputDir: 'D:/out',
+      outputDir,
       filenameTemplate: '{name}_{index:03d}',
       fileIndex: 3,
       relativeDir: 'a/b',
       folderOutputMode: 'preserve'
     }, () => false);
-    expect(out).toBe(path.join('D:/out', 'a', 'b', 'report_003.docx'));
+    expect(out).toBe(path.join(outputDir, 'a', 'b', 'report_003.docx'));
   });
 });
 

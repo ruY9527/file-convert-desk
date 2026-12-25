@@ -20,13 +20,13 @@ const baseRule = (extra: Partial<ScheduledTaskRule> = {}): ScheduledTaskRule => 
 
 describe('定时归档规则触发逻辑', () => {
   test('daily 到达指定时刻才触发，同一分钟不重复触发', () => {
-    const now = new Date('2026-12-23T09:00:30+08:00').getTime();
+    const now = new Date(2026, 11, 23, 9, 0, 30).getTime();
     const rule = baseRule();
     expect(isRuleDue(rule, now)).toBe(true);
     expect(isRuleDue({ ...rule, lastRunAt: new Date(now).toISOString() }, now)).toBe(false);
-    expect(isRuleDue(rule, new Date('2026-12-23T08:59:59+08:00').getTime())).toBe(false);
+    expect(isRuleDue(rule, new Date(2026, 11, 23, 8, 59, 59).getTime())).toBe(false);
     // 次日同一时刻再次触发
-    const nextDay = new Date('2026-12-24T09:00:10+08:00').getTime();
+    const nextDay = new Date(2026, 11, 24, 9, 0, 10).getTime();
     expect(isRuleDue({ ...rule, lastRunAt: new Date(now).toISOString() }, nextDay)).toBe(true);
   });
 
@@ -77,7 +77,7 @@ describe('新/改文件收集与轮询调度', () => {
     fs.mkdirSync(input);
     fs.mkdirSync(output);
     fs.writeFileSync(path.join(input, 'a.md'), 'a');
-    const now = Date.parse('2026-12-23T09:00:00+08:00');
+    const now = new Date(2026, 11, 23, 9, 0, 0).getTime();
     const due = baseRule({ inputDir: input, outputDir: output, schedule: { kind: 'daily', hour: 9, minute: 0 } });
     const idle = baseRule({ id: 'r2', inputDir: input, outputDir: output, schedule: { kind: 'daily', hour: 18, minute: 0 } });
     const results = evaluateScheduleTick([due, idle], now);
