@@ -1,0 +1,83 @@
+/**
+ * v3.9 阶段 2：从 convert-ipc.ts 拆出的表格工坊、图片批处理、电子书与跨阶段工作流 IPC 模块。
+ * 纯结构重构：所有 IPC channel 名、参数校验与返回值保持零变更。
+ */
+import { app, ipcMain } from 'electron';
+import {
+  cleanTable, inspectTable, mergeTables, splitTable,
+  TableCleanOptions, TableMergeOptions, TableSplitOptions
+} from '../../converter/table-workbench';
+import { ImageBatchOptions, processImageBatch } from '../../converter/image-batch';
+import { buildBook, BuildBookOptions } from '../../converter/book-builder';
+import { deleteWorkflow, executeWorkflow, loadWorkflows, upsertWorkflow } from '../workflow-store';
+import { renderHtmlToPdf } from '../pdf-renderer';
+import { IpcContext } from './context';
+import { assertNonEmptyString, assertObject } from './validate';
+
+export function registerMediaWorkflowIpc(ctx: IpcContext): void {
+  /* ========== v3.6 阶段 2 & 3：离线表格数据工坊与图片批处理 ========== */
+
+  ipcMain.handle('table-inspect', async (_event, inputPath: string, sheetName?: string) =>
+    inspectTable(assertNonEmptyString(inputPath, '表格路径'), typeof sheetName === 'string' ? sheetName : undefined));
+
+  ipcMain.handle('table-merge', async (_event, options: TableMergeOptions) => {
+    assertObject(options, '表格合并参数');
+    return mergeTables({
+      ...options,
+      inputPaths: Array.isArray(options.inputPaths) ? options.inputPaths : [],
+      outputPath: assertNonEmptyString(options.outputPath, '输出路径')
+    });
+  });
+
+  ipcMain.handle('table-split', async (_event, options: TableSplitOptions) => {
+    assertObject(options, '表格拆分参数');
+    return splitTable({
+      ...options,
+      inputPath: assertNonEmptyString(options.inputPath, '表格路径'),
+      outputDir: assertNonEmptyString(options.outputDir, '输出目录')
+    });
+  });
+
+  ipcMain.handle('table-clean', async (_event, options: TableCleanOptions) => {
+    assertObject(options, '表格清洗参数');
+    return cleanTable({
+      ...options,
+      inputPath: assertNonEmptyString(options.inputPath, '表格路径'),
+      outputPath: assertNonEmptyString(options.outputPath, '输出路径')
+    });
+  });
+
+  ipcMain.handle('image-batch-process', async (_event, options: ImageBatchOptions) => {
+    assertObject(options, '图片批处理参数');
+    return processImageBatch({
+      ...options,
+      inputPaths: Array.isArray(options.inputPaths) ? options.inputPaths : [],
+      outputDir: assertNonEmptyString(options.outputDir, '输出目录')
+    });
+  });
+
+  /* ========== v3.8 阶段 2 & 3：电子书生成器 & 跨阶段工作流 ========== */
+
+  ipcMain.handle('book-build', async (_event, options: BuildBookOptions) => {
+    assertObject(options, '电子书参数');
+    return buildBook({
+      ...options,
+      outputPath: assertNonEmptyString(options.outputPath, '输出路径'),
+      htmlToPdf: renderHtmlToPdf
+    });
+  });
+
+  ipcMain.handle('workflows-list', async () => loadWorkflows(app.getPath('userData')));
+  ipcMain.handle('workflows-save', async (_event, raw: unknown) => upsertWorkflow(app.getPath('userData'), raw));
+  ipcMain.handle('workflows-delete', async (_event, id: string) =>
+    deleteWorkflow(app.getPath('userData'), assertNonEmptyString(id, '工作流 ID')));
+  ipcMain.handle('workflow-run', async (
+    _event, workflowIdOrName: string, inputPaths: string[], outputDir: string
+  ) => executeWorkflow({
+    userDataDir: app.getPath('userData'),
+    workflowIdOrName: assertNonEmptyString(workflowIdOrName, '工作流 ID'),
+    inputPaths: Array.isArray(inputPaths) ? inputPaths : [],
+    outputDir: assertNonEmptyString(outputDir, '输出目录'),
+    converter: ctx.converter
+  }));
+}

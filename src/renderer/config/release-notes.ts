@@ -7,6 +7,16 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '3.9.0',
+    date: '2026-12-25',
+    highlights: [
+      'CLI 全链路补齐：fcd 新增 book（EPUB 3）、pdf annotations、pdf bates 与 workflow list|run，统一 --json 输出',
+      '工作流接力补强：SendToMenu 新增批注与链接提取、贝茨编号、电子书生成器推荐入口',
+      '工程稳定化与 IPC 拆分：拆出 media-workflow-ipc.ts 瘦身 convert-ipc.ts，channel 命名与行为零变更',
+      '安全基线复核与 v4.0 QA 手测清单就绪：新增安全审计单测与 plan/v4.0-QA手测清单.md'
+    ]
+  },
+  {
     version: '3.8.0',
     date: '2026-12-25',
     highlights: [

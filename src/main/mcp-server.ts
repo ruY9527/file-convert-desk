@@ -379,7 +379,7 @@ export async function handleMcpRequest(request: unknown, deps: McpToolDeps): Pro
         result: {
           protocolVersion: MCP_PROTOCOL_VERSION,
           capabilities: { tools: {} },
-          serverInfo: { name: MCP_SERVER_NAME, version: deps.version || '3.8.0' }
+          serverInfo: { name: MCP_SERVER_NAME, version: deps.version || '3.9.0' }
         }
       };
     case 'notifications/initialized':

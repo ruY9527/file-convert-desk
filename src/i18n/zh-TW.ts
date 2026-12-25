@@ -1151,7 +1151,10 @@ const zhTW: TranslationSchema = {
   workflowSave: '儲存工作流',
   workflowRun: '執行',
   workflowSaved: '工作流已儲存',
-  workflowRunDone: '工作流執行完成：轉換 {count} 個檔案，錯誤 {errors} 項'
+  workflowRunDone: '工作流執行完成：轉換 {count} 個檔案，錯誤 {errors} 項',
+  sendToAnnotations: '批註與連結擷取',
+  sendToBates: '貝茨編號',
+  sendToBookBuilder: '電子書產生器'
 
 };
 

@@ -26,6 +26,8 @@ const PDF_ACTIONS: SendToAction[] = [
   { id: 'pdf.visualDiffLeft', labelKey: 'sendToVisualDiffLeft', target: { nav: 'pdf-toolbox', subTab: 'visual-diff' }, role: 'left' },
   { id: 'pdf.visualDiffRight', labelKey: 'sendToVisualDiffRight', target: { nav: 'pdf-toolbox', subTab: 'visual-diff' }, role: 'right' },
   { id: 'pdf.booklet', labelKey: 'sendToBooklet', target: { nav: 'pdf-toolbox', subTab: 'booklet' } },
+  { id: 'pdf.annotations', labelKey: 'sendToAnnotations', target: { nav: 'pdf-toolbox', subTab: 'annotations' } },
+  { id: 'pdf.bates', labelKey: 'sendToBates', target: { nav: 'pdf-toolbox', subTab: 'bates' } },
   { id: 'docs.ocr', labelKey: 'sendToOcr', target: { nav: 'doc-tools', docTab: 'ocr' } },
   { id: 'docs.docsearch', labelKey: 'sendToDocSearch', target: { nav: 'doc-tools', docTab: 'docsearch' } }
 ];
@@ -44,6 +46,7 @@ const IMAGE_ACTIONS: SendToAction[] = [
 const OFFICE_ACTIONS: SendToAction[] = [
   { id: 'docs.assets', labelKey: 'sendToAssetExtract', target: { nav: 'doc-tools', docTab: 'assets' } },
   { id: 'docs.stats', labelKey: 'sendToDocStats', target: { nav: 'doc-tools', docTab: 'stats' } },
+  { id: 'docs.bookbuilder', labelKey: 'sendToBookBuilder', target: { nav: 'doc-tools', docTab: 'bookbuilder' } },
   { id: 'docs.diff', labelKey: 'sendToDocDiff', target: { nav: 'doc-tools', docTab: 'diff' } }
 ];
 
@@ -51,7 +54,8 @@ const TEXT_ACTIONS: SendToAction[] = [
   { id: 'convert', labelKey: 'sendToConvert', target: { nav: 'convert' } },
   { id: 'docs.diff', labelKey: 'sendToDocDiff', target: { nav: 'doc-tools', docTab: 'diff' } },
   { id: 'docs.split', labelKey: 'sendToDocSplit', target: { nav: 'doc-tools', docTab: 'split' } },
-  { id: 'docs.stats', labelKey: 'sendToDocStats', target: { nav: 'doc-tools', docTab: 'stats' } }
+  { id: 'docs.stats', labelKey: 'sendToDocStats', target: { nav: 'doc-tools', docTab: 'stats' } },
+  { id: 'docs.bookbuilder', labelKey: 'sendToBookBuilder', target: { nav: 'doc-tools', docTab: 'bookbuilder' } }
 ];
 
 const FALLBACK_ACTIONS: SendToAction[] = [

@@ -7,7 +7,7 @@ import { MENU_GROUPS } from '../src/renderer/components/pdf-tools/types';
 const ROOT = path.resolve(__dirname, '..');
 const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf-8');
 
-const DOC_TABS = ['diff', 'split', 'stats', 'ocr', 'assets', 'mailmerge', 'docsearch', 'tables', 'imagebatch', 'organize'];
+const DOC_TABS = ['diff', 'split', 'stats', 'ocr', 'assets', 'mailmerge', 'docsearch', 'tables', 'imagebatch', 'organize', 'bookbuilder'];
 
 describe('v3.7 阶段 3：跨工具「继续处理 ▾」工作流接力（Send To）', () => {
   test('getSendToExtension 正确解析大小写、多后缀、隐藏文件与无扩展名路径', () => {
@@ -27,6 +27,7 @@ describe('v3.7 阶段 3：跨工具「继续处理 ▾」工作流接力（Send 
     expect(actions.map(a => a.id)).toEqual([
       'pdf.compress', 'pdf.watermark', 'pdf.organize', 'pdf.form',
       'pdf.visualDiffLeft', 'pdf.visualDiffRight', 'pdf.booklet',
+      'pdf.annotations', 'pdf.bates',
       'docs.ocr', 'docs.docsearch'
     ]);
     const byId = new Map(actions.map(a => [a.id, a]));
@@ -59,12 +60,12 @@ describe('v3.7 阶段 3：跨工具「继续处理 ▾」工作流接力（Send 
     }
     for (const ext of ['.docx', '.pptx', '.epub']) {
       const actions = getSendToActions(`/doc/file${ext}`);
-      expect(actions.map(a => a.id)).toEqual(['docs.assets', 'docs.stats', 'docs.diff']);
+      expect(actions.map(a => a.id)).toEqual(['docs.assets', 'docs.stats', 'docs.bookbuilder', 'docs.diff']);
       expect(actions.every(a => a.target.nav === 'doc-tools')).toBe(true);
     }
     for (const ext of ['.md', '.markdown', '.html', '.htm', '.txt']) {
       const actions = getSendToActions(`/txt/file${ext}`);
-      expect(actions.map(a => a.id)).toEqual(['convert', 'docs.diff', 'docs.split', 'docs.stats']);
+      expect(actions.map(a => a.id)).toEqual(['convert', 'docs.diff', 'docs.split', 'docs.stats', 'docs.bookbuilder']);
       expect(actions[0].target).toEqual({ nav: 'convert' });
     }
     // 未知扩展名至少提供「继续转换」兜底

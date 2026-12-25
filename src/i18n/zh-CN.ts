@@ -1150,7 +1150,10 @@ const zhCN = {
   workflowSave: '保存工作流',
   workflowRun: '运行',
   workflowSaved: '工作流已保存',
-  workflowRunDone: '工作流执行完成：转换 {count} 个文件，错误 {errors} 项'
+  workflowRunDone: '工作流执行完成：转换 {count} 个文件，错误 {errors} 项',
+  sendToAnnotations: '批注与链接提取',
+  sendToBates: '贝茨编号',
+  sendToBookBuilder: '电子书生成器'
 
 } as const;
 

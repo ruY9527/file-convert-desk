@@ -1151,7 +1151,10 @@ const enUS: TranslationSchema = {
   workflowSave: 'Save Workflow',
   workflowRun: 'Run',
   workflowSaved: 'Workflow saved',
-  workflowRunDone: 'Workflow finished: {count} converted, {errors} errors'
+  workflowRunDone: 'Workflow finished: {count} converted, {errors} errors',
+  sendToAnnotations: 'Extract Annotations & Links',
+  sendToBates: 'Bates Numbering',
+  sendToBookBuilder: 'Book Builder'
 
 };
 

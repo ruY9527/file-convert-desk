@@ -2,6 +2,13 @@
 
 本文件按版本记录「文件转换助手」的演进摘要；版本亮点亦可在应用内「帮助 → 查看更新日志」离线查看。所有核心转换 100% 离线运行，零遥测、零账号。
 
+## v3.9.0 — 2026-12-25（Pre-4.0 稳定化、全链路对齐与体验收口版）
+
+- **阶段 1 · CLI 全链路补齐与 `SendToMenu` 联动**：`fcd` 新增 `book`（EPUB 3）、`pdf annotations`、`pdf bates` 与 `workflow list|run`，统一支持 `--json` 与退出码 `0/1/2`；`send-to.ts` 补齐批注提取、贝茨编号与电子书生成器接力项。
+- **阶段 2 · `convert-ipc.ts` 模块化拆分**：拆出 `src/main/ipc/media-workflow-ipc.ts`（承载表格工坊、图片批处理、电子书与工作流 IPC），所有 channel 名与行为零变更。
+- **阶段 3 · 安全基线审计与跨版本测试解耦**：新增 `tests/v39-phase3-security-audit.test.ts` 复核防硬删除、回环限流、危险协议过滤与 IPC 注册完整性。
+- **阶段 4 · 发布准备**：产出 `plan/v4.0-QA手测清单.md`，同步 `package.json`（`3.9.0`）、`CHANGELOG.md`、`README.md`、`release-notes.ts`、`website/src/config/site.ts` 与四套语言包。
+
 ## v3.8.0 — 2026-12-25（数字出版、票据/法务精修与跨工具工作流版）
 
 坚持 100% 离线、零外部系统工具依赖、零新增重型依赖，不膨胀主侧边栏顶级导航，四语言包与文档同步对齐。

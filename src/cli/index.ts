@@ -11,6 +11,10 @@ import { normalizePdfPages, STANDARD_PAGE_SIZES, StandardPageSize, PdfCropOption
 import { extractPdfFormsToTable, inspectPdfForm, PdfFormExtractFormat } from '../converter/pdf-form';
 import { comparePdfsVisually } from '../converter/pdf-visual-diff';
 import { cleanTable, mergeTables, splitTable, TableExportFormat } from '../converter/table-workbench';
+import { extractPdfAnnotations } from '../converter/pdf-annotations';
+import { applyBatesNumbering } from '../converter/pdf-bates';
+import { buildBook, sortChaptersNaturally } from '../converter/book-builder';
+import { executeWorkflow, loadWorkflows } from '../main/workflow-store';
 import { runMailMerge, MailMergeTargetFormat, MAIL_MERGE_TARGET_FORMATS } from '../converter/mail-merge';
 import { searchDocuments } from '../converter/doc-search';
 import { compressPdf } from '../converter/pdf-compressor';
@@ -114,6 +118,11 @@ export async function runCli(argv: string[], options: CliRunOptions = {}): Promi
         'rows-per-file': { type: 'string' },
         dedupe: { type: 'string' },
         'escape-formula': { type: 'boolean', default: false },
+        title: { type: 'string' },
+        author: { type: 'string' },
+        prefix: { type: 'string' },
+        digits: { type: 'string' },
+        'start-number': { type: 'string' },
         json: { type: 'boolean', default: false }
       },
       allowPositionals: true
@@ -310,7 +319,81 @@ export async function runCli(argv: string[], options: CliRunOptions = {}): Promi
         });
         return emit(result, `共对比 ${result.comparedPages} 页，${result.changedPageCount} 页存在视觉差异`);
       }
-      return fail('未知子命令，可用：fcd pdf merge|split|compress|watermark|normalize|form|visual-diff');
+      if (action === 'annotations') {
+        const input = positionals[1];
+        if (!input) return fail('用法：fcd pdf annotations <file.pdf> [-o notes.md] [-t md|csv|json] [--json]');
+        const rawFmt = (values.target || (values.output?.toLowerCase().endsWith('.csv') ? 'csv' : values.output?.toLowerCase().endsWith('.json') ? 'json' : 'md')).toLowerCase();
+        const fmt = ['md', 'csv', 'json'].includes(rawFmt) ? (rawFmt as 'md' | 'csv' | 'json') : 'md';
+        const result = await extractPdfAnnotations({
+          inputPath: input,
+          pageRanges: values['page-ranges'],
+          outputPath: values.output,
+          format: fmt
+        });
+        return emit(result, `已提取 ${result.annotations.length} 条批注/链接（共 ${result.totalPages} 页）`);
+      }
+      if (action === 'bates') {
+        const inputs = positionals.slice(1);
+        const output = values.output;
+        if (inputs.length === 0 || !output) {
+          return fail('用法：fcd pdf bates <files...> -o <dir> [--prefix DOC-] [--digits 6] [--start-number 1] [--json]');
+        }
+        const digits = Number(values.digits);
+        const startNumber = Number(values['start-number']);
+        const result = await applyBatesNumbering({
+          inputPaths: inputs,
+          outputDir: output,
+          prefix: typeof values.prefix === 'string' ? values.prefix : undefined,
+          digits: Number.isFinite(digits) ? digits : undefined,
+          startNumber: Number.isFinite(startNumber) ? startNumber : undefined
+        });
+        return emit(result, `已编号 ${result.files.length} 份文件（共 ${result.totalNumberedPages} 页）→ ${result.outputDir}`);
+      }
+      return fail('未知子命令，可用：fcd pdf merge|split|compress|watermark|normalize|form|visual-diff|annotations|bates');
+    }
+
+    /* ========== v3.9 阶段 1：book 与 workflow 子命令 ========== */
+
+    if (command === 'book') {
+      const inputs = positionals;
+      const output = values.output;
+      const title = typeof values.title === 'string' ? values.title.trim() : '';
+      if (inputs.length === 0 || !output || !title) {
+        return fail('用法：fcd book <chapters...> -o <out.epub> --title "书名" [--author "作者"] [--json]');
+      }
+      const ordered = sortChaptersNaturally(inputs);
+      const result = await buildBook({
+        chapters: ordered.map(filePath => ({ filePath })),
+        metadata: { title, author: typeof values.author === 'string' ? values.author : undefined },
+        format: 'epub',
+        outputPath: output
+      });
+      return emit(result, `已生成电子书（${result.chapterCount} 章）：${result.outputPath}`);
+    }
+
+    if (command === 'workflow') {
+      const sub = positionals[0];
+      if (sub === 'list') {
+        const list = loadWorkflows(userDataDir);
+        return emit(list, list.map(w => `${w.id}\t${w.name}\t${w.presetId}`).join('\n') || '（暂无工作流）');
+      }
+      if (sub === 'run') {
+        const wfId = positionals[1];
+        const inputs = positionals.slice(2);
+        const output = values.output;
+        if (!wfId || inputs.length === 0 || !output) {
+          return fail('用法：fcd workflow run <id-or-name> <files...> -o <dir> [--json]');
+        }
+        const result = await executeWorkflow({
+          userDataDir,
+          workflowIdOrName: wfId,
+          inputPaths: inputs,
+          outputDir: output,
+          converter
+        });
+        return emit(result, `工作流 ${result.workflowName}：转换 ${result.converted.length}，错误 ${result.errors.length}`);
+      }
+      return fail('未知子命令，可用：fcd workflow list / run');
     }
 
     /* ========== v3.6 阶段 4：table 子命令（离线表格工坊） ========== */

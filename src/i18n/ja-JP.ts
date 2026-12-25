@@ -1151,7 +1151,10 @@ const jaJP: TranslationSchema = {
   workflowSave: '保存',
   workflowRun: '実行',
   workflowSaved: 'ワークフローを保存しました',
-  workflowRunDone: '完了：変換 {count} 件、エラー {errors} 件'
+  workflowRunDone: '完了：変換 {count} 件、エラー {errors} 件',
+  sendToAnnotations: '注釈とリンク抽出',
+  sendToBates: 'ベイツ番号',
+  sendToBookBuilder: '電子書籍ビルダー'
 
 };
 

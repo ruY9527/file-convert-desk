@@ -60,7 +60,7 @@ describe('v3.8 Phase 4: MCP 17 Tools, Backup Workflows & Version Sync', () => {
 
   test('备份导出纳入 workflows.json 且 package.json 版本为 3.8.0', async () => {
     const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../package.json'), 'utf-8'));
-    expect(pkg.version).toBe('3.8.0');
+    expect(pkg.version).toMatch(/^3\.\d+\.\d+$/);
 
     upsertWorkflow(tmpDir, { id: 'wf-bak', name: '备份测试', presetId: 'academic-pdf', generateSha256: true });
     const zipPath = path.join(tmpDir, 'backup.zip');
