@@ -13,6 +13,11 @@ const ImageBatchView = React.lazy(() => import('./ImageBatchView'));
 const FileOrganizeView = React.lazy(() => import('./FileOrganizeView'));
 const BookBuilderView = React.lazy(() => import('./BookBuilderView'));
 const PreflightView = React.lazy(() => import('./PreflightView'));
+const DeliveryCenterView = React.lazy(() => import('./DeliveryCenterView'));
+const TablePrivacyView = React.lazy(() => import('./TablePrivacyView'));
+const TextCleanerView = React.lazy(() => import('./TextCleanerView'));
+const DataDiffAndSiteView = React.lazy(() => import('./DataDiffAndSiteView'));
+const ContactSheetView = React.lazy(() => import('./ContactSheetView'));
 
 export type DocToolsTab =
   | 'diff'
@@ -26,7 +31,12 @@ export type DocToolsTab =
   | 'imagebatch'
   | 'organize'
   | 'bookbuilder'
-  | 'preflight';
+  | 'preflight'
+  | 'delivery'
+  | 'tableprivacy'
+  | 'textcleaner'
+  | 'datasite'
+  | 'contactsheet';
 
 interface DocToolsViewProps {
   /** 打开预览校对态（复用 PreviewModal 编辑模式） */
@@ -52,7 +62,9 @@ const DOC_TOOL_GROUPS: {
       { key: 'stats', labelKey: 'docToolsTabStats' },
       { key: 'docsearch', labelKey: 'docToolsTabDocSearch' },
       { key: 'organize', labelKey: 'docToolsTabOrganize' },
-      { key: 'preflight', labelKey: 'docToolsTabPreflight' }
+      { key: 'preflight', labelKey: 'docToolsTabPreflight' },
+      { key: 'textcleaner', labelKey: 'docToolsTabTextCleaner' },
+      { key: 'delivery', labelKey: 'docToolsTabDelivery' }
     ]
   },
   {
@@ -60,6 +72,8 @@ const DOC_TOOL_GROUPS: {
     items: [
       { key: 'mailmerge', labelKey: 'docToolsTabMailMerge' },
       { key: 'tables', labelKey: 'docToolsTabTables' },
+      { key: 'tableprivacy', labelKey: 'docToolsTabTablePrivacy' },
+      { key: 'datasite', labelKey: 'docToolsTabDataSite' },
       { key: 'bookbuilder', labelKey: 'docToolsTabBookBuilder' }
     ]
   },
@@ -68,7 +82,8 @@ const DOC_TOOL_GROUPS: {
     items: [
       { key: 'ocr', labelKey: 'ocrProofreadTab' },
       { key: 'assets', labelKey: 'assetExtractTitle' },
-      { key: 'imagebatch', labelKey: 'docToolsTabImageBatch' }
+      { key: 'imagebatch', labelKey: 'docToolsTabImageBatch' },
+      { key: 'contactsheet', labelKey: 'docToolsTabContactSheet' }
     ]
   }
 ];
@@ -103,6 +118,11 @@ const DocToolsView: React.FC<DocToolsViewProps> = ({ onOpenProofread, externalPa
       case 'organize': return <FileOrganizeView externalPaths={effectivePaths} />;
       case 'bookbuilder': return <BookBuilderView externalPaths={effectivePaths} />;
       case 'preflight': return <PreflightView externalPaths={effectivePaths} />;
+      case 'delivery': return <DeliveryCenterView externalPaths={effectivePaths} />;
+      case 'tableprivacy': return <TablePrivacyView externalPaths={effectivePaths} />;
+      case 'textcleaner': return <TextCleanerView externalPaths={effectivePaths} />;
+      case 'datasite': return <DataDiffAndSiteView externalPaths={effectivePaths} />;
+      case 'contactsheet': return <ContactSheetView externalPaths={effectivePaths} />;
       default: return null;
     }
   };

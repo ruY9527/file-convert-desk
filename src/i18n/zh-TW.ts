@@ -1194,7 +1194,33 @@ const zhTW: TranslationSchema = {
   workflowExport: '匯出',
   workflowImport: '匯入工作流',
   workflowExported: '已匯出工作流',
-  workflowImported: '已匯入工作流'
+  workflowImported: '已匯入工作流',
+
+  // v5.0：全能離線工作台 5.0 新增面板
+  pdfCoverTocTab: '封面與目錄',
+  pdfAnalyzerTab: '結構分析',
+  pdfSideBySideTab: '並排對照',
+  docToolsTabDelivery: '淨化與封包',
+  docToolsTabTablePrivacy: '表格去識別化',
+  docToolsTabTextCleaner: '文字清洗',
+  docToolsTabDataSite: '資料Diff/知識庫',
+  docToolsTabContactSheet: '圖片聯絡表',
+  toolNoFile: '未選擇檔案',
+  v5CoverTitle: '封面主標題',
+  v5CoverSubtitle: '副標題（可選）',
+  v5CoverAuthor: '作者（可選）',
+  v5TocPlaceholder: '每行一條：章節名 | 頁碼',
+  v5GenerateBtn: '立即產生',
+  v5DeliveryIntro: '讀取並清空 .docx/.xlsx/.pptx/.epub 隱藏中繼資料，或將多個檔案一鍵封包為含校驗表與合規報告的交付 ZIP。',
+  v5MetaInspect: '檢視中繼資料',
+  v5MetaStrip: '清空中繼資料副本',
+  v5BuildPackage: '產生交付封包',
+  v5TablePrivacyIntro: '離線推斷 CSV/TSV/XLSX/JSON 欄位畫像，按欄執行手機/信箱/遮罩/雜湊/刪除。',
+  v5TextCleanerIntro: '一鍵修剪空白、去空行、去重與合併 PDF/OCR 異常斷行。',
+  v5DataSiteIntro: '結構化資料語義 Diff（JSON/YAML/CSV）、離線靜態知識庫 ZIP 打包與目錄樹盤點。',
+  v5BuildSite: '打包離線知識庫',
+  v5DirReport: '目錄樹報告',
+  v5ContactSheetIntro: '將多張圖片按 2×2 / 3×3 / 4×4 網格拼裝為高解析度 PNG 或 A4 PDF 聯絡表。'
 
 };
 

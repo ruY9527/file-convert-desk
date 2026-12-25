@@ -1193,7 +1193,33 @@ const zhCN = {
   workflowExport: '导出',
   workflowImport: '导入工作流',
   workflowExported: '已导出工作流',
-  workflowImported: '已导入工作流'
+  workflowImported: '已导入工作流',
+
+  // v5.0：全能离线工作台 5.0 新增面板
+  pdfCoverTocTab: '封面与目录',
+  pdfAnalyzerTab: '结构分析',
+  pdfSideBySideTab: '并排对照',
+  docToolsTabDelivery: '净化与封包',
+  docToolsTabTablePrivacy: '表格脱敏',
+  docToolsTabTextCleaner: '文本清洗',
+  docToolsTabDataSite: '数据Diff/知识库',
+  docToolsTabContactSheet: '图片联系表',
+  toolNoFile: '未选择文件',
+  v5CoverTitle: '封面主标题',
+  v5CoverSubtitle: '副标题（可选）',
+  v5CoverAuthor: '作者（可选）',
+  v5TocPlaceholder: '每行一条：章节名 | 页码',
+  v5GenerateBtn: '立即生成',
+  v5DeliveryIntro: '读取并清空 .docx/.xlsx/.pptx/.epub 隐藏元数据，或将多个文件一键封包为含校验表与合规报告的交付 ZIP。',
+  v5MetaInspect: '查看元数据',
+  v5MetaStrip: '清空元数据副本',
+  v5BuildPackage: '生成交付封包',
+  v5TablePrivacyIntro: '离线推断 CSV/TSV/XLSX/JSON 字段画像，按列执行手机/邮箱/掩码/哈希/删除脱敏。',
+  v5TextCleanerIntro: '一键修剪空白、去空行、去重与合并 PDF/OCR 异常断行。',
+  v5DataSiteIntro: '结构化数据语义 Diff（JSON/YAML/CSV）、离线静态知识库 ZIP 打包与目录树盘点。',
+  v5BuildSite: '打包离线知识库',
+  v5DirReport: '目录树报告',
+  v5ContactSheetIntro: '将多张图片按 2×2 / 3×3 / 4×4 网格拼装为高分辨率 PNG 或 A4 PDF 联系表。'
 
 } as const;
 

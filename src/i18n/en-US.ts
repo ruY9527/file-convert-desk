@@ -1194,7 +1194,33 @@ const enUS: TranslationSchema = {
   workflowExport: 'Export',
   workflowImport: 'Import Workflow',
   workflowExported: 'Exported workflow',
-  workflowImported: 'Imported workflow'
+  workflowImported: 'Imported workflow',
+
+  // v5.0: Offline Workbench 5.0 new panels
+  pdfCoverTocTab: 'Cover & TOC',
+  pdfAnalyzerTab: 'Analyzer',
+  pdfSideBySideTab: 'Side-by-Side',
+  docToolsTabDelivery: 'Clean & Pack',
+  docToolsTabTablePrivacy: 'Table Privacy',
+  docToolsTabTextCleaner: 'Text Cleaner',
+  docToolsTabDataSite: 'Data Diff / KB',
+  docToolsTabContactSheet: 'Contact Sheet',
+  toolNoFile: 'No file selected',
+  v5CoverTitle: 'Cover title',
+  v5CoverSubtitle: 'Subtitle (optional)',
+  v5CoverAuthor: 'Author (optional)',
+  v5TocPlaceholder: 'One per line: Chapter | Page',
+  v5GenerateBtn: 'Generate',
+  v5DeliveryIntro: 'Inspect and strip .docx/.xlsx/.pptx/.epub metadata, or bundle files into a verified delivery ZIP with checksums and audit reports.',
+  v5MetaInspect: 'Inspect Metadata',
+  v5MetaStrip: 'Strip Metadata Copy',
+  v5BuildPackage: 'Build Delivery ZIP',
+  v5TablePrivacyIntro: 'Infer CSV/TSV/XLSX/JSON column profiles and mask, hash, clear, or drop sensitive columns offline.',
+  v5TextCleanerIntro: 'Trim whitespace, drop empty/duplicate lines, and merge broken OCR/PDF wraps.',
+  v5DataSiteIntro: 'Semantic JSON/YAML/CSV diff, offline static knowledge-base ZIP builder, and directory tree reports.',
+  v5BuildSite: 'Build Offline KB',
+  v5DirReport: 'Dir Tree Report',
+  v5ContactSheetIntro: 'Arrange multiple images into 2×2 / 3×3 / 4×4 PNG or A4 PDF contact sheets.'
 
 };
 

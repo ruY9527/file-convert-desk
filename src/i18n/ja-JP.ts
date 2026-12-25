@@ -1194,7 +1194,33 @@ const jaJP: TranslationSchema = {
   workflowExport: '書き出し',
   workflowImport: '読み込み',
   workflowExported: 'ワークフローを書き出しました',
-  workflowImported: 'ワークフローを読み込みました'
+  workflowImported: 'ワークフローを読み込みました',
+
+  // v5.0：オフラインワークベンチ 5.0 新パネル
+  pdfCoverTocTab: '表紙と目次',
+  pdfAnalyzerTab: '構造分析',
+  pdfSideBySideTab: '並列比較',
+  docToolsTabDelivery: '浄化と梱包',
+  docToolsTabTablePrivacy: '表データ匿名化',
+  docToolsTabTextCleaner: 'テキスト整形',
+  docToolsTabDataSite: 'データDiff/KB',
+  docToolsTabContactSheet: 'コンタクトシート',
+  toolNoFile: 'ファイル未選択',
+  v5CoverTitle: '表紙タイトル',
+  v5CoverSubtitle: 'サブタイトル（任意）',
+  v5CoverAuthor: '著者（任意）',
+  v5TocPlaceholder: '1行1項目：章タイトル | ページ',
+  v5GenerateBtn: '生成する',
+  v5DeliveryIntro: '.docx/.xlsx/.pptx/.epub の隠しメタデータを確認・削除し、検証付き納品 ZIP を作成します。',
+  v5MetaInspect: 'メタデータ確認',
+  v5MetaStrip: '削除コピー作成',
+  v5BuildPackage: '納品 ZIP 作成',
+  v5TablePrivacyIntro: 'CSV/TSV/XLSX/JSON の列プロファイルを解析し、列ごとにマスク/ハッシュ/削除を行います。',
+  v5TextCleanerIntro: '空白整形、空行・重複削除、PDF/OCR の改行結合を一括で行います。',
+  v5DataSiteIntro: 'JSON/YAML/CSV の意味 Diff、オフライン KB ZIP 生成、ディレクトリツリー報告。',
+  v5BuildSite: 'オフライン KB 作成',
+  v5DirReport: 'ツリー報告',
+  v5ContactSheetIntro: '複数画像を 2×2 / 3×3 / 4×4 の PNG または A4 PDF コンタクトシートにします。'
 
 };
 

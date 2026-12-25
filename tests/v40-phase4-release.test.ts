@@ -16,6 +16,6 @@ describe('v4.0.0 Milestone Release Alignment', () => {
     const site = read('website/src/config/site.ts');
     expect(site).toContain('v4.0 · 完全离线');
     expect(site).toContain('v4.0 · Fully Offline');
-    expect(read('src/main/mcp-server.ts')).toMatch(/deps\.version \|\| '4\.\d+\.\d+'/);
+    expect(read('src/main/mcp-server.ts')).toMatch(/deps\.version \|\| '[45]\.\d+\.\d+'/);
   });
 });

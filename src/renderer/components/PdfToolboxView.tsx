@@ -26,6 +26,9 @@ const VisualDiffPanel = React.lazy(() => import('./pdf-tools/VisualDiffPanel'));
 const AnnotationsPanel = React.lazy(() => import('./pdf-tools/AnnotationsPanel'));
 const BatesPanel = React.lazy(() => import('./pdf-tools/BatesPanel'));
 const SheetComposerPanel = React.lazy(() => import('./pdf-tools/SheetComposerPanel'));
+const CoverTocPanel = React.lazy(() => import('./pdf-tools/CoverTocPanel'));
+const PdfAnalyzerPanel = React.lazy(() => import('./pdf-tools/PdfAnalyzerPanel'));
+const SideBySidePanel = React.lazy(() => import('./pdf-tools/SideBySidePanel'));
 const NUpPanel = React.lazy(() => import('./pdf-tools/NUpPanel'));
 const BookletPanel = React.lazy(() => import('./pdf-tools/BookletPanel'));
 const PdfOrganizer = React.lazy(() => import('./PdfOrganizer'));
@@ -601,6 +604,9 @@ const PdfToolboxView: React.FC<PdfToolboxViewProps> = ({
       case 'annotations': return <AnnotationsPanel />;
       case 'bates': return <BatesPanel />;
       case 'sheet-composer': return <SheetComposerPanel />;
+      case 'cover-toc': return <CoverTocPanel />;
+      case 'analyzer': return <PdfAnalyzerPanel />;
+      case 'side-by-side': return <SideBySidePanel />;
       default: return null;
     }
   };

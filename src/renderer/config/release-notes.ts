@@ -7,6 +7,15 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '5.0.0',
+    date: '2026-12-25',
+    highlights: [
+      'PDF 工具箱新增 3 大可视化面板：封面与目录、结构分析、双 PDF 并排对照',
+      '文档工具新增 5 大可视化面板：净化与封包、表格脱敏、文本清洗、语义数据 Diff / 离线知识库、图片联系表',
+      '全部新面板采用 React.lazy() 按需加载，四语言包（简中/繁中/英/日）全量同步'
+    ]
+  },
+  {
     version: '4.9.0',
     date: '2026-12-25',
     highlights: [

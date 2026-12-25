@@ -2,6 +2,14 @@
 
 本文件按版本记录「文件转换助手」的演进摘要；版本亮点亦可在应用内「帮助 → 查看更新日志」离线查看。所有核心转换 100% 离线运行，零遥测、零账号。
 
+## v5.0.0 — 2026-12-25（里程碑正式版：全能离线文档工作台 5.0）
+
+坚持 100% 离线、零新增依赖、零遥测、零账号，按需 `React.lazy()` 拆包，四语言全量一致。
+
+- **PDF 工具箱新增 3 大可视化面板**：`CoverTocPanel`（A4 封面与可点击 `/Link` 目录页）、`PdfAnalyzerPanel`（结构分析、尺寸分布与优化建议）、`SideBySidePanel`（双 PDF 横向并排对照合成）。
+- **文档工具新增 5 大可视化面板**：`DeliveryCenterView`（Office/EPUB 元数据查看与清空 + 合规交付 `.zip` 封包）、`TablePrivacyView`（表格字段画像与列级匿名化脱敏）、`TextCleanerView`（文本/OCR 清洗工坊）、`DataDiffAndSiteView`（语义数据 Diff / 离线静态知识库 ZIP / 目录树报告）、`ContactSheetView`（多图网格联系表 PNG/PDF）。
+- **里程碑发布同步**：四套语言包、`package.json`（`5.0.0`）、`README.md`、`release-notes.ts` 与 `mcp-server.ts` 默认版本全部对齐 `5.0.0`。
+
 ## v4.9.0 — 2026-12-25（8 大离线生产力功能大扩展）
 
 坚持 100% 离线、零新增外部/重型依赖、绝不覆盖源文件、零遥测、零账号。
