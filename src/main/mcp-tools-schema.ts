@@ -1,6 +1,5 @@
 /**
- * v3.7 阶段 4：从 mcp-server.ts 拆出的 MCP 静态工具 schema 定义（纯结构拆分）。
- * 工具名、描述、参数结构与 v3.6 完全一致（15 个原子工具，零变更）。
+ * v4.1 阶段 3：MCP 静态工具 schema 定义（19 个原子工具，严格白名单保护）。
  */
 export interface McpToolDefinition {
   name: string;
@@ -216,6 +215,30 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         startNumber: { type: 'number', description: '可选：起始编号，默认 1' }
       },
       required: ['inputPaths', 'outputDir']
+    }
+  },
+  {
+    name: 'audit_preflight',
+    description: '对白名单目录内的文档/图片/表格执行离线外发前合规体检（敏感信息、PDF 表单/元数据/危险链接、EXIF、公式注入）',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        inputPaths: { type: 'array', items: { type: 'string' }, description: '白名单目录内的文件路径列表' }
+      },
+      required: ['inputPaths']
+    }
+  },
+  {
+    name: 'run_workflow',
+    description: '按 Workflow Studio v2 节点顺序执行已保存的工作流，输入与输出路径必须全部在白名单内',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        workflowIdOrName: { type: 'string', description: '工作流 ID 或名称' },
+        inputPaths: { type: 'array', items: { type: 'string' }, description: '白名单目录内的输入文件路径列表' },
+        outputDir: { type: 'string', description: '白名单目录内的输出目录' }
+      },
+      required: ['workflowIdOrName', 'inputPaths', 'outputDir']
     }
   }
 ];

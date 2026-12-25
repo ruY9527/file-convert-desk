@@ -370,8 +370,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // v4.0：外发前合规体检 & 团队规范包
   preflightAudit: (inputPaths: string[]): Promise<import('../converter/preflight-audit').PreflightReport> =>
     ipcRenderer.invoke('preflight-audit', inputPaths),
-  preflightExport: (report: import('../converter/preflight-audit').PreflightReport, format: 'md' | 'html', outputPath: string): Promise<string> =>
+  preflightExport: (report: import('../converter/preflight-audit').PreflightReport, format: import('../converter/preflight-audit').PreflightExportFormat, outputPath: string): Promise<string> =>
     ipcRenderer.invoke('preflight-export', report, format, outputPath),
+  preflightFixSafe: (inputPaths: string[], outputDir: string): Promise<import('../converter/preflight-audit').PreflightSafeFixResult> =>
+    ipcRenderer.invoke('preflight-fix-safe', inputPaths, outputDir),
   bundleExport: (outputPath: string): Promise<import('../main/bundle-service').WorkspaceBundle> =>
     ipcRenderer.invoke('bundle-export', outputPath),
   bundleImport: (bundlePath: string): Promise<{ importedPresets: number; importedRecipes: number; importedWorkflows: number }> =>

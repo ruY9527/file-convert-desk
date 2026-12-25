@@ -2,6 +2,15 @@
 
 本文件按版本记录「文件转换助手」的演进摘要；版本亮点亦可在应用内「帮助 → 查看更新日志」离线查看。所有核心转换 100% 离线运行，零遥测、零账号。
 
+## v4.1.0 — 2026-12-25（合规体检深度增强、Workflow Studio v2 闭环与全链路对齐）
+
+坚持 100% 离线、零外部系统工具依赖、零遥测、零账号，100% 向下兼容 `v4.0.0` / `v3.x` 配置。
+
+- **阶段 1 · Workflow Studio v2 执行引擎闭环**：重构 `src/main/workflow-store.ts` 的 `executeWorkflow`，按 `steps[]` 实际顺序与 `enabled` 状态执行，真正接通 `preflight` 门禁节点（支持 `warn-only` / `block-on-high` 策略），返回逐步摘要 `stepResults[]` 并同步更新 `WorkflowPanel.tsx`。
+- **阶段 2 · Pre-flight Audit 2.0**：扩展 `src/converter/preflight-audit.ts` 覆盖 DOCX/XLSX/PPTX/EPUB/PDF 正文敏感词检测、PDF 危险外链协议扫描、PNG/WebP 元数据块检测；新增 JSON 报告导出与「安全修复副本」生成器 `applyPreflightSafeFixes`（绝不覆盖源文件）。
+- **阶段 3 · 团队规范包 2.0 与 CLI/MCP 全链路对齐**：`bundle-service.ts` 新增 Dry-Run 差异预览与 `overwrite` / `skip` / `rename` 冲突策略；`fcd` 新增 `preflight`（支持 `--fail-on` 退出码门禁）与 `bundle export|import`；MCP 扩展至 19 个原子工具（`audit_preflight`、`run_workflow`，严格白名单保护）。
+- **阶段 4 · CI 对齐与发布收口**：`deploy-pages.yml` 与 `release.yml` 升级 `actions/checkout` / `actions/setup-node` 至 `@v7`；`package.json` 升至 `4.1.0`，文档与测试同步更新。
+
 ## v4.0.0 — 2026-12-25（里程碑正式版：本地文档自动化工作台 & 外发合规体检）
 
 坚持 100% 离线、零外部系统工具依赖、零遥测、零账号，100% 平滑兼容 `v3.x` 配置与数据。

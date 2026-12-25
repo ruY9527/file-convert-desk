@@ -10,6 +10,7 @@ import { stripSecrets } from './backup-service';
 import { FileConverter } from '../converter';
 import { listPresets } from './preset-store';
 import { loadPdfRecipes, runPdfRecipe } from './pdf-pipeline';
+import { runPreflightAudit, PreflightReport } from '../converter/preflight-audit';
 
 export const WORKFLOW_FILE = 'workflows.json';
 export const WORKFLOW_EXT = '.fcd-workflow.json';
@@ -17,12 +18,23 @@ export const WORKFLOW_SCHEMA_VERSION = 2;
 const MAX_WORKFLOWS = 100;
 
 export type WorkflowStepKind = 'convert' | 'pdf-recipe' | 'preflight' | 'sha256';
+export type WorkflowPreflightPolicy = 'warn-only' | 'block-on-high';
 
 export interface WorkflowStep {
   id: string;
   kind: WorkflowStepKind;
   enabled: boolean;
   refId?: string;
+  preflightPolicy?: WorkflowPreflightPolicy;
+}
+
+export interface WorkflowStepResult {
+  stepId: string;
+  kind: WorkflowStepKind;
+  status: 'completed' | 'skipped' | 'blocked' | 'failed';
+  durationMs: number;
+  summary: string;
+  outputs?: string[];
 }
 
 export interface ConversionWorkflow {
@@ -43,6 +55,9 @@ export interface WorkflowRunResult {
   converted: string[];
   recipeOutput?: string;
   checksumFiles: string[];
+  preflightReport?: PreflightReport;
+  stepResults: WorkflowStepResult[];
+  blocked?: boolean;
   errors: string[];
 }
 
@@ -70,7 +85,8 @@ export function normalizeWorkflow(raw: unknown): ConversionWorkflow | null {
         id: typeof s.id === 'string' && s.id.trim() ? s.id.trim().slice(0, 60) : `step-${idx + 1}`,
         kind: (['convert', 'pdf-recipe', 'preflight', 'sha256'].includes(String(s.kind)) ? s.kind : 'convert') as WorkflowStepKind,
         enabled: s.enabled !== false,
-        refId: typeof s.refId === 'string' && s.refId.trim() ? s.refId.trim().slice(0, 80) : undefined
+        refId: typeof s.refId === 'string' && s.refId.trim() ? s.refId.trim().slice(0, 80) : undefined,
+        preflightPolicy: s.preflightPolicy === 'block-on-high' ? 'block-on-high' : (s.kind === 'preflight' ? 'warn-only' : undefined)
       }));
   } else {
     steps = [{ id: 'step-convert', kind: 'convert', enabled: true, refId: presetId }];
@@ -135,7 +151,7 @@ function writeSha256Sidecar(filePath: string): string {
   return sidecar;
 }
 
-/** 执行跨阶段工作流：转换 → 可选 PDF Recipe → 可选 SHA-256 存证 */
+/** 执行跨阶段工作流：按 steps[] 实际顺序与启停状态执行，支持 preflight 门禁阻断 */
 export async function executeWorkflow(options: {
   userDataDir: string;
   workflowIdOrName: string;
@@ -147,53 +163,200 @@ export async function executeWorkflow(options: {
   const wf = workflows.find(w => w.id === options.workflowIdOrName || w.name === options.workflowIdOrName);
   if (!wf) throw new Error(`找不到工作流：${options.workflowIdOrName}`);
 
-  const preset = listPresets(options.userDataDir).find(p => p.id === wf.presetId);
-  if (!preset) throw new Error(`工作流绑定的预设不存在：${wf.presetId}`);
+  const steps: WorkflowStep[] = (wf.steps && wf.steps.length > 0)
+    ? wf.steps
+    : [
+        { id: 'step-convert', kind: 'convert', enabled: true, refId: wf.presetId },
+        ...(wf.pdfRecipeId ? [{ id: 'step-recipe', kind: 'pdf-recipe' as const, enabled: true, refId: wf.pdfRecipeId }] : []),
+        ...(wf.generateSha256 ? [{ id: 'step-sha256', kind: 'sha256' as const, enabled: true }] : [])
+      ];
 
   const outputDir = path.resolve(options.outputDir);
   fs.mkdirSync(outputDir, { recursive: true });
   const converter = options.converter || new FileConverter();
+  const presets = listPresets(options.userDataDir);
+  const recipes = loadPdfRecipes(options.userDataDir);
+
   const converted: string[] = [];
   const errors: string[] = [];
   const checksumFiles: string[] = [];
-
-  for (const inputPath of options.inputPaths) {
-    try {
-      const res = await converter.convert(inputPath, {
-        ...preset.options,
-        targetFormat: preset.targetFormat,
-        outputDir
-      });
-      if (res.success && res.outputPath) converted.push(res.outputPath);
-      else errors.push(`${path.basename(inputPath)}: ${res.error || '转换失败'}`);
-    } catch (err) {
-      errors.push(`${path.basename(inputPath)}: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  }
-
+  const stepResults: WorkflowStepResult[] = [];
   let recipeOutput: string | undefined;
-  const pdfOutputs = converted.filter(p => p.toLowerCase().endsWith('.pdf'));
-  if (wf.pdfRecipeId && pdfOutputs.length > 0) {
-    const recipe = loadPdfRecipes(options.userDataDir).find(r => r.id === wf.pdfRecipeId);
-    if (recipe) {
+  let preflightReport: PreflightReport | undefined;
+  let blocked = false;
+  let currentFiles: string[] = options.inputPaths.map(p => path.resolve(p));
+
+  for (const step of steps) {
+    if (!step.enabled) {
+      stepResults.push({
+        stepId: step.id,
+        kind: step.kind,
+        status: 'skipped',
+        durationMs: 0,
+        summary: '节点已禁用，跳过执行'
+      });
+      continue;
+    }
+
+    const startedAt = Date.now();
+    if (step.kind === 'convert') {
+      const targetPresetId = step.refId || wf.presetId;
+      const preset = presets.find(p => p.id === targetPresetId);
+      if (!preset) {
+        const msg = `工作流绑定的预设不存在：${targetPresetId}`;
+        errors.push(msg);
+        stepResults.push({
+          stepId: step.id,
+          kind: step.kind,
+          status: 'failed',
+          durationMs: Date.now() - startedAt,
+          summary: msg
+        });
+        continue;
+      }
+
+      const stepOutputs: string[] = [];
+      for (const inputPath of currentFiles) {
+        try {
+          const res = await converter.convert(inputPath, {
+            ...preset.options,
+            targetFormat: preset.targetFormat,
+            outputDir
+          });
+          if (res.success && res.outputPath) {
+            stepOutputs.push(res.outputPath);
+            converted.push(res.outputPath);
+          } else {
+            errors.push(`${path.basename(inputPath)}: ${res.error || '转换失败'}`);
+          }
+        } catch (err) {
+          errors.push(`${path.basename(inputPath)}: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+      if (stepOutputs.length > 0) currentFiles = stepOutputs;
+      stepResults.push({
+        stepId: step.id,
+        kind: step.kind,
+        status: stepOutputs.length > 0 || currentFiles.length === 0 ? 'completed' : 'failed',
+        durationMs: Date.now() - startedAt,
+        summary: `转换成功 ${stepOutputs.length} 个文件（预设：${preset.name}）`,
+        outputs: stepOutputs
+      });
+      continue;
+    }
+
+    if (step.kind === 'pdf-recipe') {
+      const targetRecipeId = step.refId || wf.pdfRecipeId;
+      const pdfTargets = currentFiles.filter(p => p.toLowerCase().endsWith('.pdf') && fs.existsSync(p));
+      if (!targetRecipeId || pdfTargets.length === 0) {
+        stepResults.push({
+          stepId: step.id,
+          kind: step.kind,
+          status: 'skipped',
+          durationMs: Date.now() - startedAt,
+          summary: !targetRecipeId ? '未绑定 PDF Recipe，跳过' : '当前无 PDF 输入文件，跳过'
+        });
+        continue;
+      }
+      const recipe = recipes.find(r => r.id === targetRecipeId);
+      if (!recipe) {
+        const msg = `PDF Recipe 不存在：${targetRecipeId}`;
+        errors.push(msg);
+        stepResults.push({
+          stepId: step.id,
+          kind: step.kind,
+          status: 'failed',
+          durationMs: Date.now() - startedAt,
+          summary: msg
+        });
+        continue;
+      }
       const outPdf = path.join(outputDir, `${wf.name.replace(/[\\/:*?"<>|]/g, '_')}-workflow.pdf`);
       try {
-        const res = await runPdfRecipe({ inputPaths: pdfOutputs, outputPath: outPdf, recipe });
+        const res = await runPdfRecipe({ inputPaths: pdfTargets, outputPath: outPdf, recipe });
         recipeOutput = res.outputPath;
+        currentFiles = [res.outputPath];
+        stepResults.push({
+          stepId: step.id,
+          kind: step.kind,
+          status: 'completed',
+          durationMs: Date.now() - startedAt,
+          summary: `PDF Recipe 完成：${path.basename(res.outputPath)}`,
+          outputs: [res.outputPath]
+        });
       } catch (err) {
-        errors.push(`PDF Recipe: ${err instanceof Error ? err.message : String(err)}`);
+        const msg = `PDF Recipe: ${err instanceof Error ? err.message : String(err)}`;
+        errors.push(msg);
+        stepResults.push({
+          stepId: step.id,
+          kind: step.kind,
+          status: 'failed',
+          durationMs: Date.now() - startedAt,
+          summary: msg
+        });
       }
+      continue;
     }
-  }
 
-  if (wf.generateSha256) {
-    const targets = recipeOutput ? [recipeOutput] : converted;
-    for (const file of targets) {
+    if (step.kind === 'preflight') {
       try {
-        checksumFiles.push(writeSha256Sidecar(file));
+        const report = await runPreflightAudit(currentFiles);
+        preflightReport = report;
+        const policy: WorkflowPreflightPolicy = step.preflightPolicy === 'block-on-high' ? 'block-on-high' : 'warn-only';
+        if (policy === 'block-on-high' && report.highCount > 0) {
+          blocked = true;
+          const msg = `合规体检发现 ${report.highCount} 项高风险问题，已阻断后续步骤`;
+          errors.push(msg);
+          stepResults.push({
+            stepId: step.id,
+            kind: step.kind,
+            status: 'blocked',
+            durationMs: Date.now() - startedAt,
+            summary: msg
+          });
+          break;
+        }
+        stepResults.push({
+          stepId: step.id,
+          kind: step.kind,
+          status: 'completed',
+          durationMs: Date.now() - startedAt,
+          summary: `体检完成：高 ${report.highCount} / 中 ${report.mediumCount} / 低 ${report.lowCount}`
+        });
       } catch (err) {
-        errors.push(`SHA256 ${path.basename(file)}: ${err instanceof Error ? err.message : String(err)}`);
+        const msg = `合规体检失败：${err instanceof Error ? err.message : String(err)}`;
+        errors.push(msg);
+        stepResults.push({
+          stepId: step.id,
+          kind: step.kind,
+          status: 'failed',
+          durationMs: Date.now() - startedAt,
+          summary: msg
+        });
       }
+      continue;
+    }
+
+    if (step.kind === 'sha256') {
+      const stepChecksums: string[] = [];
+      for (const file of currentFiles) {
+        if (!fs.existsSync(file)) continue;
+        try {
+          const sidecar = writeSha256Sidecar(file);
+          checksumFiles.push(sidecar);
+          stepChecksums.push(sidecar);
+        } catch (err) {
+          errors.push(`SHA256 ${path.basename(file)}: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+      stepResults.push({
+        stepId: step.id,
+        kind: step.kind,
+        status: stepChecksums.length > 0 || currentFiles.length === 0 ? 'completed' : 'failed',
+        durationMs: Date.now() - startedAt,
+        summary: `生成 ${stepChecksums.length} 个 .sha256 校验文件`,
+        outputs: stepChecksums
+      });
     }
   }
 
@@ -203,6 +366,9 @@ export async function executeWorkflow(options: {
     converted,
     recipeOutput,
     checksumFiles,
+    preflightReport,
+    stepResults,
+    blocked,
     errors
   };
 }

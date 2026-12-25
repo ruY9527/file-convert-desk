@@ -7,6 +7,16 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '4.1.0',
+    date: '2026-12-25',
+    highlights: [
+      'Workflow Studio v2 执行引擎闭环：按 steps[] 实际顺序与启停状态执行，接通 preflight 门禁节点（warn-only / block-on-high）并输出逐步执行摘要',
+      'Pre-flight Audit 2.0：扩展覆盖 DOCX/XLSX/PPTX/EPUB/PDF 正文敏感词、PDF 危险外链、PNG/WebP 元数据块；新增 JSON 导出与安全修复副本（绝不覆盖源文件）',
+      '团队规范包 2.0：支持 Dry-Run 差异预览与 overwrite / skip / rename 冲突策略，强制 stripSecrets',
+      'CLI 与 MCP 全链路对齐：fcd 新增 preflight（--fail-on 门禁）与 bundle export|import；MCP 扩展至 19 个原子工具（audit_preflight、run_workflow）'
+    ]
+  },
+  {
     version: '4.0.0',
     date: '2026-12-25',
     highlights: [

@@ -6,7 +6,8 @@ import { app, ipcMain } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
 import {
-  formatPreflightHtml, formatPreflightMarkdown, PreflightReport, runPreflightAudit
+  applyPreflightSafeFixes, formatPreflightHtml, formatPreflightJson, formatPreflightMarkdown,
+  PreflightExportFormat, PreflightReport, runPreflightAudit
 } from '../../converter/preflight-audit';
 import { exportWorkspaceBundle, importWorkspaceBundle } from '../bundle-service';
 import {
@@ -93,14 +94,22 @@ export function registerMediaWorkflowIpc(ctx: IpcContext): void {
     runPreflightAudit(Array.isArray(inputPaths) ? inputPaths : []));
 
   ipcMain.handle('preflight-export', async (
-    _event, report: PreflightReport, format: 'md' | 'html', outputPath: string
+    _event, report: PreflightReport, format: PreflightExportFormat, outputPath: string
   ) => {
     const out = path.resolve(assertNonEmptyString(outputPath, '导出路径'));
     fs.mkdirSync(path.dirname(out), { recursive: true });
-    const content = format === 'html' ? formatPreflightHtml(report) : formatPreflightMarkdown(report);
+    const content = format === 'html'
+      ? formatPreflightHtml(report)
+      : format === 'json'
+        ? formatPreflightJson(report)
+        : formatPreflightMarkdown(report);
     fs.writeFileSync(out, content, 'utf-8');
     return out;
   });
+
+  ipcMain.handle('preflight-fix-safe', async (
+    _event, inputPaths: string[], outputDir: string
+  ) => applyPreflightSafeFixes(Array.isArray(inputPaths) ? inputPaths : [], assertNonEmptyString(outputDir, '输出目录')));
 
   ipcMain.handle('bundle-export', async (_event, outputPath: string) =>
     exportWorkspaceBundle(app.getPath('userData'), assertNonEmptyString(outputPath, '导出路径')));

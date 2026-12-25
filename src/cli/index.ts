@@ -15,6 +15,18 @@ import { extractPdfAnnotations } from '../converter/pdf-annotations';
 import { applyBatesNumbering } from '../converter/pdf-bates';
 import { buildBook, sortChaptersNaturally } from '../converter/book-builder';
 import { executeWorkflow, loadWorkflows } from '../main/workflow-store';
+import {
+  formatPreflightHtml,
+  formatPreflightJson,
+  formatPreflightMarkdown,
+  runPreflightAudit
+} from '../converter/preflight-audit';
+import {
+  BundleConflictPolicy,
+  exportWorkspaceBundle,
+  importWorkspaceBundle,
+  previewWorkspaceBundle
+} from '../main/bundle-service';
 import { runMailMerge, MailMergeTargetFormat, MAIL_MERGE_TARGET_FORMATS } from '../converter/mail-merge';
 import { searchDocuments } from '../converter/doc-search';
 import { compressPdf } from '../converter/pdf-compressor';
@@ -123,6 +135,10 @@ export async function runCli(argv: string[], options: CliRunOptions = {}): Promi
         prefix: { type: 'string' },
         digits: { type: 'string' },
         'start-number': { type: 'string' },
+        'fail-on': { type: 'string' },
+        format: { type: 'string' },
+        'dry-run': { type: 'boolean', default: false },
+        conflict: { type: 'string' },
         json: { type: 'boolean', default: false }
       },
       allowPositionals: true
@@ -524,8 +540,59 @@ export async function runCli(argv: string[], options: CliRunOptions = {}): Promi
       );
     }
 
+    // v4.1 阶段 3：fcd preflight <files...> [--format md|html|json] [--fail-on high|medium] [--output PATH] [--json]
+    if (command === 'preflight') {
+      if (positionals.length === 0) return fail('请提供待体检文件路径');
+      const report = await runPreflightAudit(positionals);
+      const failOn = values['fail-on'];
+      const shouldFail =
+        (failOn === 'high' && report.highCount > 0) ||
+        (failOn === 'medium' && (report.highCount > 0 || report.mediumCount > 0));
+      const fmt = values.format === 'html' ? 'html' : values.format === 'json' ? 'json' : 'md';
+      const formatted = fmt === 'html'
+        ? formatPreflightHtml(report)
+        : fmt === 'json'
+          ? formatPreflightJson(report)
+          : formatPreflightMarkdown(report);
+      if (values.output) {
+        const fsMod = await import('fs');
+        const out = path.resolve(values.output);
+        fsMod.mkdirSync(path.dirname(out), { recursive: true });
+        fsMod.writeFileSync(out, formatted, 'utf-8');
+      }
+      const exitCode: 0 | 1 | 2 = shouldFail ? 2 : 0;
+      return {
+        exitCode,
+        stdout: json
+          ? JSON.stringify(report)
+          : formatted
+      };
+    }
+
+    // v4.1 阶段 3：fcd bundle export <outPath> | import <bundlePath> [--dry-run] [--conflict overwrite|skip|rename] [--json]
+    if (command === 'bundle') {
+      const sub = positionals[0];
+      const filePath = positionals[1];
+      if (!filePath) return fail('用法：fcd bundle export <outPath> | import <bundlePath> [--dry-run] [--conflict overwrite|skip|rename]');
+      if (sub === 'export') {
+        const bundle = exportWorkspaceBundle(userDataDir, filePath);
+        return emit(bundle, `已导出团队规范包：${path.resolve(filePath)}`);
+      }
+      if (sub === 'import') {
+        if (values['dry-run']) {
+          const preview = previewWorkspaceBundle(userDataDir, filePath);
+          return emit(preview, `预览：新增预设 ${preview.newPresets.length} / 冲突 ${preview.conflictPresets.length}，新增 Recipe ${preview.newRecipes.length} / 冲突 ${preview.conflictRecipes.length}，新增工作流 ${preview.newWorkflows.length} / 冲突 ${preview.conflictWorkflows.length}`);
+        }
+        const conflictPolicy: BundleConflictPolicy =
+          values.conflict === 'skip' || values.conflict === 'rename' ? values.conflict : 'overwrite';
+        const res = importWorkspaceBundle(userDataDir, filePath, { conflictPolicy });
+        return emit(res, `已导入：预设 ${res.importedPresets}、Recipe ${res.importedRecipes}、工作流 ${res.importedWorkflows}（跳过冲突 ${res.skippedConflicts}）`);
+      }
+      return fail('用法：fcd bundle export <outPath> | import <bundlePath>');
+    }
+
     const target = parseTargetFormat(values.target);
-    if (command !== 'convert' && command !== 'batch') return fail('未知命令，可用：convert / batch / presets list / formats / stats / diff / project / pdf / mail-merge / search');
+    if (command !== 'convert' && command !== 'batch') return fail('未知命令，可用：convert / batch / presets list / formats / stats / diff / project / pdf / mail-merge / search / preflight / bundle');
     if (!target) return fail(`请通过 -t 指定目标格式：${dynamicTargetFormats().join('/')}`);
 
     const presets = listPresets(userDataDir);

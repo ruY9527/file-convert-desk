@@ -32,7 +32,7 @@ const PreflightView: React.FC<{ externalPaths?: string[] }> = ({ externalPaths }
     }
   };
 
-  const handleExport = async (format: 'md' | 'html') => {
+  const handleExport = async (format: 'md' | 'html' | 'json') => {
     if (!report || !window.electronAPI) return;
     const out = await window.electronAPI.selectSavePath(`preflight-report.${format}`, [format]);
     if (!out) return;
@@ -41,6 +41,23 @@ const PreflightView: React.FC<{ externalPaths?: string[] }> = ({ externalPaths }
       setOutputs([saved]);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleSafeFix = async () => {
+    if (files.length === 0 || !window.electronAPI) return;
+    const outDir = await window.electronAPI.selectOutputDir();
+    if (!outDir) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await window.electronAPI.preflightFixSafe(files, outDir);
+      setOutputs(res.fixedFiles);
+      if (res.errors.length > 0) setError(res.errors.join('；'));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -60,6 +77,12 @@ const PreflightView: React.FC<{ externalPaths?: string[] }> = ({ externalPaths }
             <>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => void handleExport('md')}>MD</button>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => void handleExport('html')}>HTML</button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => void handleExport('json')}>JSON</button>
+              {report.findings.length > 0 && (
+                <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void handleSafeFix()}>
+                  安全修复副本
+                </button>
+              )}
             </>
           )}
         </div>

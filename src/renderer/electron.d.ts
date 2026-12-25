@@ -211,7 +211,8 @@ interface ElectronAPI {
   workflowsDelete(id: string): Promise<import('../main/workflow-store').ConversionWorkflow[]>;
   workflowRun(workflowIdOrName: string, inputPaths: string[], outputDir: string): Promise<import('../main/workflow-store').WorkflowRunResult>;
   preflightAudit(inputPaths: string[]): Promise<import('../converter/preflight-audit').PreflightReport>;
-  preflightExport(report: import('../converter/preflight-audit').PreflightReport, format: 'md' | 'html', outputPath: string): Promise<string>;
+  preflightExport(report: import('../converter/preflight-audit').PreflightReport, format: import('../converter/preflight-audit').PreflightExportFormat, outputPath: string): Promise<string>;
+  preflightFixSafe(inputPaths: string[], outputDir: string): Promise<import('../converter/preflight-audit').PreflightSafeFixResult>;
   bundleExport(outputPath: string): Promise<import('../main/bundle-service').WorkspaceBundle>;
   bundleImport(bundlePath: string): Promise<{ importedPresets: number; importedRecipes: number; importedWorkflows: number }>;
   onConversionProgress(callback: (progress: ConversionProgress) => void): void;

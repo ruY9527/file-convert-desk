@@ -22,10 +22,12 @@ import { extractPdfFormsToTable, inspectPdfForm, PdfFormExtractFormat } from '..
 import { mergeTables } from '../converter/table-workbench';
 import { extractPdfAnnotations } from '../converter/pdf-annotations';
 import { applyBatesNumbering } from '../converter/pdf-bates';
+import { runPreflightAudit } from '../converter/preflight-audit';
 import { runMailMerge, MailMergeTargetFormat, MAIL_MERGE_TARGET_FORMATS } from '../converter/mail-merge';
 import { FileFormat } from '../types';
 import { listPresets } from './preset-store';
 import { expandProjectSources, loadProjects, planProjectBuild, resolveProjectOptions, summarizeBuild } from './project-store';
+import { executeWorkflow } from './workflow-store';
 
 import { MCP_TOOLS } from './mcp-tools-schema';
 export { MCP_TOOLS } from './mcp-tools-schema';
@@ -356,6 +358,29 @@ export async function callMcpTool(name: string, args: Record<string, unknown>, d
         startNumber: typeof args.startNumber === 'number' ? args.startNumber : undefined
       }));
     }
+    case 'audit_preflight': {
+      const rawInputs = Array.isArray(args.inputPaths) ? args.inputPaths : [];
+      if (rawInputs.length === 0 || !rawInputs.every(p => typeof p === 'string' && p.trim())) {
+        throw new Error('参数 inputPaths 至少需要 1 个有效文件路径');
+      }
+      const inputPaths = rawInputs.map(item => assertAllowedPath(item as string, allowedDirs));
+      return toolSuccess(await runPreflightAudit(inputPaths));
+    }
+    case 'run_workflow': {
+      const workflowIdOrName = stringArg(args, 'workflowIdOrName');
+      const rawInputs = Array.isArray(args.inputPaths) ? args.inputPaths : [];
+      if (rawInputs.length === 0 || !rawInputs.every(p => typeof p === 'string' && p.trim())) {
+        throw new Error('参数 inputPaths 至少需要 1 个有效文件路径');
+      }
+      const inputPaths = rawInputs.map(item => assertAllowedPath(item as string, allowedDirs));
+      const outputDir = assertAllowedPath(stringArg(args, 'outputDir'), allowedDirs);
+      return toolSuccess(await executeWorkflow({
+        userDataDir: deps.userDataDir,
+        workflowIdOrName,
+        inputPaths,
+        outputDir
+      }));
+    }
     default:
       throw new Error(`未知工具：${name}`);
   }
@@ -379,7 +404,7 @@ export async function handleMcpRequest(request: unknown, deps: McpToolDeps): Pro
         result: {
           protocolVersion: MCP_PROTOCOL_VERSION,
           capabilities: { tools: {} },
-          serverInfo: { name: MCP_SERVER_NAME, version: deps.version || '4.0.0' }
+          serverInfo: { name: MCP_SERVER_NAME, version: deps.version || '4.1.0' }
         }
       };
     case 'notifications/initialized':
