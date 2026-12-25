@@ -1,5 +1,5 @@
 /**
- * v4.1 阶段 3：MCP 静态工具 schema 定义（19 个原子工具，严格白名单保护）。
+ * v4.6：MCP 静态工具 schema 定义（20 个原子工具，严格白名单保护）。
  */
 export interface McpToolDefinition {
   name: string;
@@ -241,6 +241,18 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         outputDir: { type: 'string', description: '白名单目录内的输出目录' }
       },
       required: ['workflowIdOrName', 'inputPaths', 'outputDir']
+    }
+  },
+  {
+    name: 'apply_preflight_safe_fixes',
+    description: '对白名单目录内的文件生成安全修复副本（PDF 清元数据并展平表单、CSV 防公式注入、图片去 EXIF），绝不覆盖源文件',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        inputPaths: { type: 'array', items: { type: 'string' }, description: '白名单目录内的待修复文件路径列表' },
+        outputDir: { type: 'string', description: '白名单目录内的独立输出目录' }
+      },
+      required: ['inputPaths', 'outputDir']
     }
   }
 ];

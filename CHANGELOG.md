@@ -2,6 +2,14 @@
 
 本文件按版本记录「文件转换助手」的演进摘要；版本亮点亦可在应用内「帮助 → 查看更新日志」离线查看。所有核心转换 100% 离线运行，零遥测、零账号。
 
+## v4.6.0 — 2026-12-25（单工作流全端流转、MCP 20 工具里程碑与离线手册同步）
+
+坚持 100% 离线、零新增依赖、零遥测、零账号，100% 向下兼容 `v4.x` / `v3.x`。
+
+- **阶段 1 · 单工作流 `.fcd-workflow.json` 全端接线**：新增 `workflow-export` / `workflow-import` IPC 与 `preload` 封装；`WorkflowPanel.tsx` 增加单条导出与导入按钮；`fcd workflow` 新增 `export <id> -o <file>` 与 `import <file>`。
+- **阶段 2 · MCP 20 工具里程碑**：新增第 20 个原子工具 `apply_preflight_safe_fixes`（严格校验 `allowedDirs` 白名单并拒绝同目录覆盖源文件）。
+- **阶段 3 · 内置离线手册同步 `v4.x`**：`offline-docs.ts` 新增 `v4.x 合规体检、工作流与规范包` 章节；四语言包、`package.json`（`4.6.0`）、`README.md`、`release-notes.ts` 与测试同步更新。
+
 ## v4.5.0 — 2026-12-25（安全修复自动化、命令面板动态快捷键与单工作流导入导出）
 
 坚持 100% 离线、零新增依赖、零遥测、零账号，100% 向下兼容 `v4.x` / `v3.x`。

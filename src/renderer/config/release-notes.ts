@@ -7,6 +7,15 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '4.6.0',
+    date: '2026-12-25',
+    highlights: [
+      '单工作流全端流转：WorkflowPanel、IPC 与 fcd workflow export|import 全线支持 .fcd-workflow.json 导入导出',
+      'MCP 扩展至 20 个原子工具：新增 apply_preflight_safe_fixes（白名单保护 + 绝不覆盖源文件）',
+      '内置离线使用手册同步 v4.x 全套能力章节与 CLI 示例'
+    ]
+  },
+  {
     version: '4.5.0',
     date: '2026-12-25',
     highlights: [

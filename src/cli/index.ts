@@ -14,7 +14,7 @@ import { cleanTable, mergeTables, splitTable, TableExportFormat } from '../conve
 import { extractPdfAnnotations } from '../converter/pdf-annotations';
 import { applyBatesNumbering } from '../converter/pdf-bates';
 import { buildBook, sortChaptersNaturally } from '../converter/book-builder';
-import { executeWorkflow, loadWorkflows } from '../main/workflow-store';
+import { executeWorkflow, exportSingleWorkflow, importSingleWorkflow, loadWorkflows } from '../main/workflow-store';
 import {
   applyPreflightSafeFixes,
   formatPreflightHtml,
@@ -397,6 +397,18 @@ export async function runCli(argv: string[], options: CliRunOptions = {}): Promi
       if (sub === 'list') {
         const list = loadWorkflows(userDataDir);
         return emit(list, list.map(w => `${w.id}\t${w.name}\t${w.presetId}`).join('\n') || '（暂无工作流）');
+      }
+      if (sub === 'export') {
+        const wfId = positionals[1];
+        if (!wfId || !values.output) return fail('用法：fcd workflow export <id-or-name> -o <file.fcd-workflow.json> [--json]');
+        const wf = exportSingleWorkflow(userDataDir, wfId, values.output);
+        return emit(wf, `已导出工作流：${path.resolve(values.output)}`);
+      }
+      if (sub === 'import') {
+        const filePath = positionals[1];
+        if (!filePath) return fail('用法：fcd workflow import <file.fcd-workflow.json> [--json]');
+        const wf = importSingleWorkflow(userDataDir, filePath);
+        return emit(wf, `已导入工作流：${wf.name}（${wf.id}）`);
       }
       if (sub === 'run') {
         const wfId = positionals[1];

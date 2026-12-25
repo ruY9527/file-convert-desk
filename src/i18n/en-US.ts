@@ -1188,7 +1188,13 @@ const enUS: TranslationSchema = {
   preflightProfileLegal: 'Legal Contract',
   preflightProfileFinance: 'Finance / Tax',
   preflightProfileDevSecrets: 'Dev Secrets',
-  preflightKeywordsPlaceholder: 'Extra keywords (comma-separated)'
+  preflightKeywordsPlaceholder: 'Extra keywords (comma-separated)',
+
+  // v4.6: Single workflow import/export
+  workflowExport: 'Export',
+  workflowImport: 'Import Workflow',
+  workflowExported: 'Exported workflow',
+  workflowImported: 'Imported workflow'
 
 };
 

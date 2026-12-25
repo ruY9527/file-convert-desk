@@ -366,6 +366,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('workflows-delete', id),
   workflowRun: (workflowIdOrName: string, inputPaths: string[], outputDir: string): Promise<import('../main/workflow-store').WorkflowRunResult> =>
     ipcRenderer.invoke('workflow-run', workflowIdOrName, inputPaths, outputDir),
+  workflowExport: (idOrName: string, outputPath: string): Promise<import('../main/workflow-store').ConversionWorkflow> =>
+    ipcRenderer.invoke('workflow-export', idOrName, outputPath),
+  workflowImport: (filePath: string): Promise<import('../main/workflow-store').ConversionWorkflow> =>
+    ipcRenderer.invoke('workflow-import', filePath),
 
   // v4.0：外发前合规体检 & 团队规范包
   preflightAudit: (inputPaths: string[], options?: import('../converter/preflight-audit').PreflightAuditOptions): Promise<import('../converter/preflight-audit').PreflightReport> =>

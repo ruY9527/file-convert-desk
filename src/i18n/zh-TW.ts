@@ -1188,7 +1188,13 @@ const zhTW: TranslationSchema = {
   preflightProfileLegal: '法務合約',
   preflightProfileFinance: '財務稅務',
   preflightProfileDevSecrets: '研發金鑰',
-  preflightKeywordsPlaceholder: '附加敏感詞（逗號分隔）'
+  preflightKeywordsPlaceholder: '附加敏感詞（逗號分隔）',
+
+  // v4.6：單條工作流匯入匯出
+  workflowExport: '匯出',
+  workflowImport: '匯入工作流',
+  workflowExported: '已匯出工作流',
+  workflowImported: '已匯入工作流'
 
 };
 

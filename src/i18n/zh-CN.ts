@@ -1187,7 +1187,13 @@ const zhCN = {
   preflightProfileLegal: '法务合同',
   preflightProfileFinance: '财务税务',
   preflightProfileDevSecrets: '研发密钥',
-  preflightKeywordsPlaceholder: '附加敏感词（逗号分隔）'
+  preflightKeywordsPlaceholder: '附加敏感词（逗号分隔）',
+
+  // v4.6：单条工作流导入导出
+  workflowExport: '导出',
+  workflowImport: '导入工作流',
+  workflowExported: '已导出工作流',
+  workflowImported: '已导入工作流'
 
 } as const;
 

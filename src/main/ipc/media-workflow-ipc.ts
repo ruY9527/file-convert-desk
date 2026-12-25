@@ -18,7 +18,9 @@ import {
 } from '../../converter/table-workbench';
 import { ImageBatchOptions, processImageBatch } from '../../converter/image-batch';
 import { buildBook, BuildBookOptions } from '../../converter/book-builder';
-import { deleteWorkflow, executeWorkflow, loadWorkflows, upsertWorkflow } from '../workflow-store';
+import {
+  deleteWorkflow, executeWorkflow, exportSingleWorkflow, importSingleWorkflow, loadWorkflows, upsertWorkflow
+} from '../workflow-store';
 import { renderHtmlToPdf } from '../pdf-renderer';
 import { IpcContext } from './context';
 import { assertNonEmptyString, assertObject } from './validate';
@@ -89,6 +91,14 @@ export function registerMediaWorkflowIpc(ctx: IpcContext): void {
     outputDir: assertNonEmptyString(outputDir, '输出目录'),
     converter: ctx.converter
   }));
+  ipcMain.handle('workflow-export', async (_event, idOrName: string, outputPath: string) =>
+    exportSingleWorkflow(
+      app.getPath('userData'),
+      assertNonEmptyString(idOrName, '工作流 ID'),
+      assertNonEmptyString(outputPath, '导出路径')
+    ));
+  ipcMain.handle('workflow-import', async (_event, filePath: string) =>
+    importSingleWorkflow(app.getPath('userData'), assertNonEmptyString(filePath, '工作流文件路径')));
 
   /* ========== v4.0：外发前合规体检 & 团队规范包 ========== */
 

@@ -69,6 +69,33 @@ const WorkflowPanel: React.FC<{ presets: ConversionPreset[] }> = ({ presets }) =
     setWorkflows(await window.electronAPI.workflowsDelete(id));
   };
 
+  const handleExportOne = async (wf: ConversionWorkflow) => {
+    if (!window.electronAPI) return;
+    const safeName = wf.name.replace(/[\\/:*?"<>|]/g, '_') || wf.id;
+    const out = await window.electronAPI.selectSavePath(`${safeName}.fcd-workflow.json`, ['json']);
+    if (!out) return;
+    try {
+      await window.electronAPI.workflowExport(wf.id, out);
+      setMessage(`${t('workflowExported')}：${out}`);
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleImportOne = async () => {
+    if (!window.electronAPI) return;
+    const picked = await window.electronAPI.selectFiles();
+    const target = picked?.[0];
+    if (!target) return;
+    try {
+      await window.electronAPI.workflowImport(target);
+      await refresh();
+      setMessage(t('workflowImported'));
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const getEffectiveSteps = (wf: ConversionWorkflow): WorkflowStep[] => {
     if (wf.steps && wf.steps.length > 0) return wf.steps;
     const list: WorkflowStep[] = [{ id: 'step-convert', kind: 'convert', enabled: true, refId: wf.presetId }];
@@ -141,6 +168,9 @@ const WorkflowPanel: React.FC<{ presets: ConversionPreset[] }> = ({ presets }) =
         <button type="button" className="btn btn-primary btn-sm" disabled={!name.trim()} onClick={() => void handleSave()}>
           {t('workflowSave')}
         </button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => void handleImportOne()}>
+          {t('workflowImport')}
+        </button>
       </div>
 
       {message && <div style={{ marginTop: 8, fontSize: 13, color: 'var(--color-primary)' }}>{message}</div>}
@@ -171,6 +201,7 @@ const WorkflowPanel: React.FC<{ presets: ConversionPreset[] }> = ({ presets }) =
                   </div>
                   <div style={{ display: 'flex', gap: 6 }}>
                     <button type="button" className="btn btn-primary btn-sm" onClick={() => void handleRun(wf)}>{t('workflowRun')}</button>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => void handleExportOne(wf)}>{t('workflowExport')}</button>
                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => void handleDelete(wf.id)}>×</button>
                   </div>
                 </div>

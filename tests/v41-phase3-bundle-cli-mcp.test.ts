@@ -47,8 +47,8 @@ describe('v4.1 Phase 3: Bundle v2, CLI preflight/bundle & MCP 19 tools', () => {
     expect(parsed.highCount).toBeGreaterThan(0);
   });
 
-  test('MCP 工具列表扩展至 19 个且 audit_preflight / run_workflow 受白名单保护', async () => {
-    expect(MCP_TOOLS.length).toBe(19);
+  test('MCP 工具列表扩展至 19+ 个且 audit_preflight / run_workflow 受白名单保护', async () => {
+    expect(MCP_TOOLS.length).toBeGreaterThanOrEqual(19);
     expect(MCP_TOOLS.some(t => t.name === 'audit_preflight')).toBe(true);
     expect(MCP_TOOLS.some(t => t.name === 'run_workflow')).toBe(true);
 

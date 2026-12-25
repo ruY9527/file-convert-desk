@@ -163,6 +163,21 @@ export const OFFLINE_DOC_SECTIONS: DocSection[] = [
     ]
   },
   {
+    id: 'v4-workbench',
+    title: 'v4.x 合规体检、工作流与规范包',
+    paragraphs: [
+      'v4.0~v4.6 在 100% 离线前提下，提供外发前合规体检、多节点工作流编排、团队规范包与自定义快捷键。'
+    ],
+    bullets: [
+      'Pre-flight 合规体检 2.0：支持通用外发 / 法务合同 / 财务税务 / 研发密钥 4 套离线模板与附加敏感词；检出 PDF 未展平表单、隐藏元数据、危险外链、PNG/WebP/JPEG 元数据及 CSV 公式注入；支持导出 MD / HTML / JSON 报告与一键安全修复副本（绝不覆盖源文件）。',
+      'Workflow Studio v2：按 steps[] 实际顺序与启停状态执行，支持 preflight 门禁阻断（block-on-high / warn-only），支持节点上移/下移排序与单条 .fcd-workflow.json 导入导出。',
+      '团队规范包（.fcd-bundle.json）：设置 → 诊断可导出/导入预设、PDF Recipe、工作流与可选自定义快捷键；导入前支持 Dry-Run 预览与跳过/覆盖/重命名冲突策略，强制 stripSecrets。',
+      '自定义快捷键：设置 → 系统集成支持编辑快捷键并实时检测冲突，持久化至 settings.json，全局监听、帮助弹窗与命令面板实时同步。',
+      '本地 MCP Server 扩展至 20 个原子工具（含 audit_preflight / run_workflow / apply_preflight_safe_fixes），全部严格受 allowedDirs 白名单保护。'
+    ],
+    code: 'fcd preflight ./docs/file.pdf --profile dev-secrets --fail-on high --json\nfcd preflight ./docs/data.csv --fix-dir ./fixed --json\nfcd workflow export <id> -o my.fcd-workflow.json\nfcd bundle export team.fcd-bundle.json'
+  },
+  {
     id: 'faq',
     title: '排障 FAQ',
     paragraphs: ['遇到问题时可先按以下清单自查。'],

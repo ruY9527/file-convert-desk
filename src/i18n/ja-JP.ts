@@ -1188,7 +1188,13 @@ const jaJP: TranslationSchema = {
   preflightProfileLegal: '法務契約',
   preflightProfileFinance: '財務・税務',
   preflightProfileDevSecrets: '開発シークレット',
-  preflightKeywordsPlaceholder: '追加キーワード（カンマ区切り）'
+  preflightKeywordsPlaceholder: '追加キーワード（カンマ区切り）',
+
+  // v4.6：単一ワークフローの書き出し・読み込み
+  workflowExport: '書き出し',
+  workflowImport: '読み込み',
+  workflowExported: 'ワークフローを書き出しました',
+  workflowImported: 'ワークフローを読み込みました'
 
 };
 
