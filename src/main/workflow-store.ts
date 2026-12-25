@@ -144,6 +144,34 @@ export function deleteWorkflow(userDataDir: string, id: string): ConversionWorkf
   return saveWorkflows(userDataDir, list);
 }
 
+/** v4.5：导出单条工作流为 .fcd-workflow.json（强制剥离敏感字段） */
+export function exportSingleWorkflow(userDataDir: string, idOrName: string, outputPath: string): ConversionWorkflow {
+  const wf = loadWorkflows(userDataDir).find(w => w.id === idOrName || w.name === idOrName);
+  if (!wf) throw new Error(`找不到工作流：${idOrName}`);
+  const safe = stripSecrets(wf);
+  const full = path.resolve(outputPath);
+  fs.mkdirSync(path.dirname(full), { recursive: true });
+  fs.writeFileSync(full, JSON.stringify({
+    app: 'file-convert-desk',
+    kind: 'workflow',
+    schemaVersion: WORKFLOW_SCHEMA_VERSION,
+    workflow: safe
+  }, null, 2), 'utf-8');
+  return safe;
+}
+
+/** v4.5：导入单条 .fcd-workflow.json 工作流（强制 stripSecrets 与规范化校验） */
+export function importSingleWorkflow(userDataDir: string, filePath: string): ConversionWorkflow {
+  if (!fs.existsSync(filePath)) throw new Error('找不到工作流文件');
+  const raw = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as Record<string, unknown>;
+  const candidate = (raw && raw.kind === 'workflow' && raw.workflow) ? raw.workflow : raw;
+  const clean = stripSecrets(candidate);
+  const wf = normalizeWorkflow(clean);
+  if (!wf) throw new Error('无效的工作流文件格式');
+  upsertWorkflow(userDataDir, wf);
+  return wf;
+}
+
 function writeSha256Sidecar(filePath: string): string {
   const hash = crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
   const sidecar = `${filePath}.sha256`;

@@ -351,6 +351,7 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
   const paletteCommands = useMemo(() => buildCommandRegistry({
     t,
     resolvedTheme,
+    customShortcuts: settings.customShortcuts,
     queuePaused: jobSnapshot.paused,
     historyEntries,
     presets,

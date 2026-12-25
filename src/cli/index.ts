@@ -16,6 +16,7 @@ import { applyBatesNumbering } from '../converter/pdf-bates';
 import { buildBook, sortChaptersNaturally } from '../converter/book-builder';
 import { executeWorkflow, loadWorkflows } from '../main/workflow-store';
 import {
+  applyPreflightSafeFixes,
   formatPreflightHtml,
   formatPreflightJson,
   formatPreflightMarkdown,
@@ -138,8 +139,9 @@ export async function runCli(argv: string[], options: CliRunOptions = {}): Promi
         'start-number': { type: 'string' },
         'fail-on': { type: 'string' },
         format: { type: 'string' },
-        profile: { type: 'string' },
+        'profile': { type: 'string' },
         keywords: { type: 'string' },
+        'fix-dir': { type: 'string' },
         'dry-run': { type: 'boolean', default: false },
         conflict: { type: 'string' },
         json: { type: 'boolean', default: false }
@@ -553,6 +555,16 @@ export async function runCli(argv: string[], options: CliRunOptions = {}): Promi
         ? values.keywords.split(/[,，]/).map(s => s.trim()).filter(Boolean)
         : [];
       const report = await runPreflightAudit(positionals, { profile: profileId, customKeywords });
+      if (typeof values['fix-dir'] === 'string' && values['fix-dir'].trim()) {
+        const fixRes = await applyPreflightSafeFixes(positionals, values['fix-dir'].trim());
+        const fixExit: 0 | 1 | 2 = fixRes.errors.length > 0 && fixRes.fixedFiles.length === 0 ? 1 : 0;
+        return {
+          exitCode: fixExit,
+          stdout: json
+            ? JSON.stringify({ report, fix: fixRes })
+            : `${formatPreflightMarkdown(report)}\n\n已修复 ${fixRes.fixedFiles.length} 个文件 → ${fixRes.outputDir}${fixRes.errors.length > 0 ? `\n错误：${fixRes.errors.join('；')}` : ''}`
+        };
+      }
       const failOn = values['fail-on'];
       const shouldFail =
         (failOn === 'high' && report.highCount > 0) ||

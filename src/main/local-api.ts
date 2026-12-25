@@ -18,7 +18,7 @@ import { createAdapterRegistry, getCapabilityTable, getOutputFormats } from '../
 import { JobQueue } from './job-queue';
 import { assertEnum, assertNonEmptyString } from './ipc/validate';
 import { mergePdfs as mergePdfFiles } from '../converter/pdf-tools';
-import { PreflightAuditOptions, runPreflightAudit } from '../converter/preflight-audit';
+import { applyPreflightSafeFixes, PreflightAuditOptions, runPreflightAudit } from '../converter/preflight-audit';
 import { executeWorkflow, loadWorkflows } from './workflow-store';
 
 /** 硬编码回环地址，绝不从配置或环境变量读取 */
@@ -349,6 +349,25 @@ export async function handleApiRequest(
       const message = error instanceof Error ? error.message : String(error);
       const notFound = /不存在|找不到|not found/i.test(message);
       sendJson(res, notFound ? 404 : 400, { error: message });
+    }
+    return;
+  }
+
+  if (method === 'POST' && urlPath === '/api/v1/preflight/fix') {
+    try {
+      const body = await readJsonBody(req) as Record<string, unknown>;
+      if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('请求体格式无效');
+      const rawInputs = body.inputPaths;
+      if (!Array.isArray(rawInputs) || rawInputs.length === 0 || rawInputs.length > 50) {
+        throw new Error('inputPaths 必须为 1-50 个文件路径的数组');
+      }
+      const inputPaths = rawInputs.map(p => assertNonEmptyString(p, 'inputPaths'));
+      const outputDir = assertNonEmptyString(body.outputDir, 'outputDir');
+      const fixRes = await applyPreflightSafeFixes(inputPaths, outputDir);
+      sendJson(res, 200, fixRes);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      sendJson(res, 400, { error: message });
     }
     return;
   }

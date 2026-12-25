@@ -5,6 +5,7 @@
  */
 import type { ConversionPreset, HistoryEntry } from '../../types';
 import type { PdfPipelineRecipe } from '../../main/pdf-pipeline';
+import { formatShortcutDisplay, getEffectiveShortcuts } from '../utils/shortcuts';
 import type { Translator } from '../../i18n';
 import type { SubTab } from './pdf-tools/types';
 
@@ -26,6 +27,7 @@ export type DocToolsTabKey = 'diff' | 'split' | 'stats' | 'ocr' | 'assets' | 'ma
 export interface CommandRegistryDeps {
   t: Translator;
   resolvedTheme: 'light' | 'dark';
+  customShortcuts?: Record<string, string>;
   queuePaused: boolean;
   historyEntries: HistoryEntry[];
   presets: ConversionPreset[];
@@ -125,13 +127,14 @@ export function filterCommands<T extends Pick<CommandItem, 'label' | 'keywords' 
 /** 生成完整命令注册表（含 14 个 PDF 子工具、4 个文档工具、队列、设置与动态项） */
 export function buildCommandRegistry(deps: CommandRegistryDeps): CommandItem[] {
   const { t } = deps;
+  const activeShortcuts = getEffectiveShortcuts(deps.customShortcuts);
   const items: CommandItem[] = [];
   const add = (item: CommandItem) => items.push(item);
 
   // 快捷操作
   add({
     id: 'quick.add-files', category: 'quick', label: t('addMore'), description: t('cmdAddFilesDesc'),
-    keywords: ['tj', 'tianjia', 'add', 'open', 'file', '添加文件', '选择文件', '导入'], shortcut: 'Ctrl/Cmd + O',
+    keywords: ['tj', 'tianjia', 'add', 'open', 'file', '添加文件', '选择文件', '导入'], shortcut: formatShortcutDisplay(activeShortcuts.addFiles),
     action: deps.onAddFiles
   });
   add({
@@ -141,7 +144,7 @@ export function buildCommandRegistry(deps: CommandRegistryDeps): CommandItem[] {
   });
   add({
     id: 'quick.clipboard-paste', category: 'quick', label: t('clipboardPaste'), description: t('cmdClipboardPasteDesc'),
-    keywords: ['jt', 'jian tie', 'clipboard', 'paste', '截图', '粘贴', '即贴即转'], shortcut: 'Ctrl/Cmd + V',
+    keywords: ['jt', 'jian tie', 'clipboard', 'paste', '截图', '粘贴', '即贴即转'], shortcut: formatShortcutDisplay(activeShortcuts.pasteClipboard),
     action: deps.onClipboardPaste
   });
   add({

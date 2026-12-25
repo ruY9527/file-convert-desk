@@ -7,6 +7,15 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '4.5.0',
+    date: '2026-12-25',
+    highlights: [
+      'CLI 与 Local API 补齐安全修复副本：fcd preflight --fix-dir 与 POST /api/v1/preflight/fix',
+      '命令面板（Ctrl/Cmd + K）动态同步用户自定义快捷键展示',
+      '支持单条工作流 .fcd-workflow.json 导入导出（强制 stripSecrets 与规范化校验）'
+    ]
+  },
+  {
     version: '4.4.0',
     date: '2026-12-25',
     highlights: [

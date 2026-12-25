@@ -2,6 +2,15 @@
 
 本文件按版本记录「文件转换助手」的演进摘要；版本亮点亦可在应用内「帮助 → 查看更新日志」离线查看。所有核心转换 100% 离线运行，零遥测、零账号。
 
+## v4.5.0 — 2026-12-25（安全修复自动化、命令面板动态快捷键与单工作流导入导出）
+
+坚持 100% 离线、零新增依赖、零遥测、零账号，100% 向下兼容 `v4.x` / `v3.x`。
+
+- **阶段 1 · CLI 与 Local API 安全修复副本**：`fcd preflight` 新增 `--fix-dir <DIR>`，`local-api.ts` 新增 `POST /api/v1/preflight/fix`（鉴权 + 限流 + 拒绝同目录覆盖原文件）。
+- **阶段 2 · 命令面板动态快捷键**：`command-registry.ts` 与 `App.tsx` 动态同步 `settings.customShortcuts` 展示生效组合键。
+- **阶段 3 · 单条工作流 `.fcd-workflow.json` 导入导出**：`workflow-store.ts` 新增 `exportSingleWorkflow` / `importSingleWorkflow`（强制 `stripSecrets` 与规范化校验）。
+- **阶段 4 · 发布同步**：`package.json` 升至 `4.5.0`，文档与单测同步更新。
+
 ## v4.4.0 — 2026-12-25（合规规则模板引擎、备份恢复修复与规范包 3.0）
 
 坚持 100% 离线、零新增依赖、零遥测、零账号，100% 向下兼容 `v4.x` / `v3.x`。
