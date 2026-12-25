@@ -10,7 +10,7 @@ import { stripSecrets } from './backup-service';
 import { FileConverter } from '../converter';
 import { listPresets } from './preset-store';
 import { loadPdfRecipes, runPdfRecipe } from './pdf-pipeline';
-import { runPreflightAudit, PreflightReport } from '../converter/preflight-audit';
+import { PreflightProfileId, runPreflightAudit, PreflightReport } from '../converter/preflight-audit';
 
 export const WORKFLOW_FILE = 'workflows.json';
 export const WORKFLOW_EXT = '.fcd-workflow.json';
@@ -26,6 +26,7 @@ export interface WorkflowStep {
   enabled: boolean;
   refId?: string;
   preflightPolicy?: WorkflowPreflightPolicy;
+  preflightProfile?: PreflightProfileId;
 }
 
 export interface WorkflowStepResult {
@@ -86,7 +87,10 @@ export function normalizeWorkflow(raw: unknown): ConversionWorkflow | null {
         kind: (['convert', 'pdf-recipe', 'preflight', 'sha256'].includes(String(s.kind)) ? s.kind : 'convert') as WorkflowStepKind,
         enabled: s.enabled !== false,
         refId: typeof s.refId === 'string' && s.refId.trim() ? s.refId.trim().slice(0, 80) : undefined,
-        preflightPolicy: s.preflightPolicy === 'block-on-high' ? 'block-on-high' : (s.kind === 'preflight' ? 'warn-only' : undefined)
+        preflightPolicy: s.preflightPolicy === 'block-on-high' ? 'block-on-high' : (s.kind === 'preflight' ? 'warn-only' : undefined),
+        preflightProfile: (['general', 'legal', 'finance', 'dev-secrets'].includes(String(s.preflightProfile))
+          ? s.preflightProfile
+          : (s.kind === 'preflight' ? 'general' : undefined)) as PreflightProfileId | undefined
       }));
   } else {
     steps = [{ id: 'step-convert', kind: 'convert', enabled: true, refId: presetId }];
@@ -328,7 +332,7 @@ export async function executeWorkflow(options: {
 
     if (step.kind === 'preflight') {
       try {
-        const report = await runPreflightAudit(currentFiles);
+        const report = await runPreflightAudit(currentFiles, { profile: step.preflightProfile || 'general' });
         preflightReport = report;
         const policy: WorkflowPreflightPolicy = step.preflightPolicy === 'block-on-high' ? 'block-on-high' : 'warn-only';
         if (policy === 'block-on-high' && report.highCount > 0) {

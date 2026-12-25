@@ -7,6 +7,15 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '4.7.0',
+    date: '2026-12-25',
+    highlights: [
+      'Workflow preflight 节点支持行业规则模板（general / legal / finance / dev-secrets）',
+      'CLI fcd preflight <dir> 支持递归目录扫描（上限 500 文件）与批量安全修复',
+      '产出 plan/v5.0-QA手测清单.md，为 Electron 升级与 v5.0 做好全量回归准备'
+    ]
+  },
+  {
     version: '4.6.0',
     date: '2026-12-25',
     highlights: [

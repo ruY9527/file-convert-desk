@@ -59,6 +59,7 @@
 - **PDF 表单与视觉比对、离线表格工坊与媒体精修（v3.6）**：PDF AcroForm 表单读取/填写/Flatten 展平、数据表批量填表（含 ZIP 打包）与多表单汇总导出 CSV/XLSX/JSON；PDF 逐页像素级视觉对比（红蓝高亮、容差调节、差异报告 PDF 导出）；离线表格数据工坊（Excel/CSV/TSV/JSON 多表纵向/多 Sheet 合并、按列值/行数拆分、去重清洗、防公式注入与 UTF-8 BOM 统一）；批量图片缩放/调质/水印与隐私去 EXIF/GPS（不覆盖原图）；文档工具升级 3 组左侧导航；`fcd` 新增 `pdf form` / `pdf visual-diff` / `table` 子命令，MCP 扩展至 15 个原子工具，`global.css` 完成 5 分片模块化。
 - **数字出版、票据/法务精修与跨工具工作流（v3.8）**：PDF 批注与超链接离线提取（过滤危险协议，导出 Markdown / CSV / JSON）；跨文档连续贝茨编号（奇偶页镜像/跳过首页 + 索引 CSV）与证件（`85.6×54mm`）/ 发票（1/2/4/6/9 宫格）A4 一键拼版；多文档电子书生成器 Book Builder（自然数字序排章、封面与元数据，导出 EPUB 3 或带中文书签 PDF）；跨阶段工作流 Workflow Chain（转换预设 → PDF Recipe → SHA-256 存证并纳入配置备份）；MCP 扩展至 17 个原子工具。
 - **Pre-4.0 稳定化与全链路对齐（v3.9）**：`fcd` 新增 `book` / `pdf annotations` / `pdf bates` / `workflow list|run`；`SendToMenu` 补齐 v3.8 接力项；`convert-ipc.ts` 拆出 `media-workflow-ipc.ts`；新增安全审计单测与 `plan/v4.0-QA手测清单.md`。
+- **工作流模板透传与目录级合规扫描（v4.7.0）**：Workflow `preflight` 节点支持 `preflightProfile`（法务/财务/研发密钥门禁）；`fcd preflight <dir>` 支持递归扫描目录（上限 500 文件）；产出 `plan/v5.0-QA手测清单.md`。
 - **单工作流全端流转与 MCP 20 工具里程碑（v4.6.0）**：`WorkflowPanel` 与 `fcd workflow export|import` 接通单条 `.fcd-workflow.json` 导出/导入；MCP 扩展至 20 个原子工具（新增 `apply_preflight_safe_fixes`）；内置离线手册同步 `v4.x` 章节。
 - **安全修复自动化与单工作流导入导出（v4.5.0）**：`fcd preflight --fix-dir` 与 Local API `POST /api/v1/preflight/fix` 支持自动化生成安全修复副本；命令面板动态同步自定义快捷键；支持单条 `.fcd-workflow.json` 工作流导入导出。
 - **合规规则模板引擎与备份修复（v4.4.0）**：修复 `backup-service.ts` 恢复遗漏 `workflows.json` 的缺陷；Pre-flight Audit 新增 4 套离线行业合规模板（通用 / 法务 / 财务 / 研发密钥）与自定义敏感词，打通 UI / CLI / MCP / Local API；团队规范包支持可选携带 `customShortcuts`。

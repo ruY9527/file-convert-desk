@@ -557,18 +557,28 @@ export async function runCli(argv: string[], options: CliRunOptions = {}): Promi
       );
     }
 
-    // v4.4：fcd preflight <files...> [--profile general|legal|finance|dev-secrets] [--keywords a,b] [--format md|html|json] [--fail-on high|medium] [--output PATH] [--json]
+    // v4.7：fcd preflight <files-or-dirs...> [--profile general|legal|finance|dev-secrets] [--keywords a,b] [--fix-dir DIR] [--format md|html|json] [--fail-on high|medium] [--output PATH] [--json]
     if (command === 'preflight') {
-      if (positionals.length === 0) return fail('请提供待体检文件路径');
+      if (positionals.length === 0) return fail('请提供待体检文件或目录路径');
+      const fsMod = await import('fs');
+      const targets: string[] = [];
+      for (const rawPath of positionals) {
+        if (fsMod.existsSync(rawPath) && fsMod.statSync(rawPath).isDirectory()) {
+          const scanned = scanFolder(rawPath, 500);
+          targets.push(...scanned.files);
+        } else {
+          targets.push(rawPath);
+        }
+      }
       const profileId = (['general', 'legal', 'finance', 'dev-secrets'].includes(String(values.profile))
         ? values.profile
         : 'general') as PreflightProfileId;
       const customKeywords = typeof values.keywords === 'string'
         ? values.keywords.split(/[,，]/).map(s => s.trim()).filter(Boolean)
         : [];
-      const report = await runPreflightAudit(positionals, { profile: profileId, customKeywords });
+      const report = await runPreflightAudit(targets, { profile: profileId, customKeywords });
       if (typeof values['fix-dir'] === 'string' && values['fix-dir'].trim()) {
-        const fixRes = await applyPreflightSafeFixes(positionals, values['fix-dir'].trim());
+        const fixRes = await applyPreflightSafeFixes(targets, values['fix-dir'].trim());
         const fixExit: 0 | 1 | 2 = fixRes.errors.length > 0 && fixRes.fixedFiles.length === 0 ? 1 : 0;
         return {
           exitCode: fixExit,
