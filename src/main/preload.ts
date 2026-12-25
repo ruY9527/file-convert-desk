@@ -376,8 +376,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('preflight-fix-safe', inputPaths, outputDir),
   bundleExport: (outputPath: string): Promise<import('../main/bundle-service').WorkspaceBundle> =>
     ipcRenderer.invoke('bundle-export', outputPath),
-  bundleImport: (bundlePath: string): Promise<{ importedPresets: number; importedRecipes: number; importedWorkflows: number }> =>
-    ipcRenderer.invoke('bundle-import', bundlePath),
+  bundlePreview: (bundlePath: string): Promise<import('../main/bundle-service').BundleImportPreview> =>
+    ipcRenderer.invoke('bundle-preview', bundlePath),
+  bundleImport: (bundlePath: string, conflictPolicy?: import('../main/bundle-service').BundleConflictPolicy): Promise<{ importedPresets: number; importedRecipes: number; importedWorkflows: number; skippedConflicts: number }> =>
+    ipcRenderer.invoke('bundle-import', bundlePath, conflictPolicy),
 
   onConversionProgress: (callback: (progress: ConversionProgress) => void) => {
     ipcRenderer.on('conversion-progress', (_, progress) => callback(progress));

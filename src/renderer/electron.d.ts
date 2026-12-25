@@ -214,7 +214,8 @@ interface ElectronAPI {
   preflightExport(report: import('../converter/preflight-audit').PreflightReport, format: import('../converter/preflight-audit').PreflightExportFormat, outputPath: string): Promise<string>;
   preflightFixSafe(inputPaths: string[], outputDir: string): Promise<import('../converter/preflight-audit').PreflightSafeFixResult>;
   bundleExport(outputPath: string): Promise<import('../main/bundle-service').WorkspaceBundle>;
-  bundleImport(bundlePath: string): Promise<{ importedPresets: number; importedRecipes: number; importedWorkflows: number }>;
+  bundlePreview(bundlePath: string): Promise<import('../main/bundle-service').BundleImportPreview>;
+  bundleImport(bundlePath: string, conflictPolicy?: import('../main/bundle-service').BundleConflictPolicy): Promise<{ importedPresets: number; importedRecipes: number; importedWorkflows: number; skippedConflicts: number }>;
   onConversionProgress(callback: (progress: ConversionProgress) => void): void;
   removeConversionProgressListener(): void;
   onHistoryUpdated(callback: () => void): void;

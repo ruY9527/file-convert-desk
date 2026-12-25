@@ -225,6 +225,8 @@ export interface AppSettings {
   concurrency: 1 | 2 | 4;
   /** 迷你悬浮窗全局快捷键（默认关闭） */
   miniWindowShortcut?: string;
+  /** v4.2：自定义快捷键映射（actionId -> 规范化组合键） */
+  customShortcuts?: Record<string, string>;
   /** Windows 用户级右键菜单（默认关闭） */
   contextMenuEnabled: boolean;
   /** 批量输出目录结构：平坦 / 保留相对层级（默认 flat） */
@@ -296,6 +298,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   themeMode: 'system',
   concurrency: 2,
   miniWindowShortcut: undefined,
+  customShortcuts: undefined,
   contextMenuEnabled: false,
   folderOutputMode: 'flat',
   filenameTemplate: '',

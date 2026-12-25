@@ -2,6 +2,15 @@
 
 本文件按版本记录「文件转换助手」的演进摘要；版本亮点亦可在应用内「帮助 → 查看更新日志」离线查看。所有核心转换 100% 离线运行，零遥测、零账号。
 
+## v4.2.0 — 2026-12-25（桌面端工作台 UI 闭环、本地 API 对齐与四语言收口）
+
+坚持 100% 离线、零新增重型依赖、零遥测、零账号，100% 向下兼容 `v4.x` / `v3.x` 配置。
+
+- **阶段 1 · 团队规范包 UI 闭环**：新增 `bundle-preview` IPC、`bundleImport` 支持 `conflictPolicy`；在设置页 `SystemIntegrationPanel.tsx` 接入导出/导入 `.fcd-bundle.json`、Dry-Run 差异预览与跳过/覆盖/重命名冲突策略。
+- **阶段 2 · 自定义快捷键设置面板与持久化**：`AppSettings` 新增 `customShortcuts` 字段；新增 `ShortcutSettingsPanel.tsx`（编辑、实时冲突检测与恢复默认）并挂载至设置页。
+- **阶段 3 · Workflow 可视化节点编辑 & Local API 对齐**：`WorkflowPanel.tsx` 支持已保存工作流的节点上移/下移排序与单步启停；`local-api.ts` 新增 `GET /api/v1/workflows`、`POST /api/v1/workflows/:id/run`、`POST /api/v1/preflight`。
+- **阶段 4 · 四语言全量收口与发布同步**：补齐 `zh-CN` / `zh-TW` / `en-US` / `ja-JP` 全部新增 key（消除硬编码中文），`package.json` 升至 `4.2.0`，同步 `README.md`、`release-notes.ts` 与测试。
+
 ## v4.1.0 — 2026-12-25（合规体检深度增强、Workflow Studio v2 闭环与全链路对齐）
 
 坚持 100% 离线、零外部系统工具依赖、零遥测、零账号，100% 向下兼容 `v4.0.0` / `v3.x` 配置。

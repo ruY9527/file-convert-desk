@@ -69,6 +69,38 @@ const WorkflowPanel: React.FC<{ presets: ConversionPreset[] }> = ({ presets }) =
     setWorkflows(await window.electronAPI.workflowsDelete(id));
   };
 
+  const getEffectiveSteps = (wf: ConversionWorkflow): WorkflowStep[] => {
+    if (wf.steps && wf.steps.length > 0) return wf.steps;
+    const list: WorkflowStep[] = [{ id: 'step-convert', kind: 'convert', enabled: true, refId: wf.presetId }];
+    if (wf.pdfRecipeId) list.push({ id: 'step-recipe', kind: 'pdf-recipe', enabled: true, refId: wf.pdfRecipeId });
+    if (wf.generateSha256) list.push({ id: 'step-sha256', kind: 'sha256', enabled: true });
+    return list;
+  };
+
+  const updateWorkflowSteps = async (wf: ConversionWorkflow, nextSteps: WorkflowStep[]) => {
+    if (!window.electronAPI) return;
+    const next = await window.electronAPI.workflowsSave({
+      ...wf,
+      steps: nextSteps,
+      updatedAt: new Date().toISOString()
+    });
+    setWorkflows(next);
+  };
+
+  const handleToggleStep = async (wf: ConversionWorkflow, index: number) => {
+    const steps = [...getEffectiveSteps(wf)];
+    steps[index] = { ...steps[index], enabled: !steps[index].enabled };
+    await updateWorkflowSteps(wf, steps);
+  };
+
+  const handleMoveStep = async (wf: ConversionWorkflow, index: number, delta: -1 | 1) => {
+    const steps = [...getEffectiveSteps(wf)];
+    const target = index + delta;
+    if (target < 0 || target >= steps.length) return;
+    [steps[index], steps[target]] = [steps[target], steps[index]];
+    await updateWorkflowSteps(wf, steps);
+  };
+
   return (
     <div className="card" style={{ marginTop: 16 }}>
       <h3 style={{ marginBottom: 6 }}>{t('workflowTitle')}</h3>
@@ -98,8 +130,8 @@ const WorkflowPanel: React.FC<{ presets: ConversionPreset[] }> = ({ presets }) =
         </label>
         {enablePreflight && (
           <select className="select" value={preflightPolicy} onChange={e => setPreflightPolicy(e.target.value as WorkflowPreflightPolicy)}>
-            <option value="block-on-high">阻断高风险</option>
-            <option value="warn-only">仅警告</option>
+            <option value="block-on-high">{t('workflowPreflightBlock')}</option>
+            <option value="warn-only">{t('workflowPreflightWarn')}</option>
           </select>
         )}
         <label className="checkbox-label">
@@ -126,22 +158,46 @@ const WorkflowPanel: React.FC<{ presets: ConversionPreset[] }> = ({ presets }) =
 
       {workflows.length > 0 && (
         <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {workflows.map(wf => (
-            <div key={wf.id} className="tool-picker-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px' }}>
-              <div>
-                <strong>{wf.name}</strong>
-                <span style={{ marginLeft: 8, fontSize: 12, color: 'var(--text-muted)' }}>
-                  {(wf.steps && wf.steps.length > 0)
-                    ? wf.steps.filter(s => s.enabled).map(s => s.kind === 'convert' ? (s.refId || wf.presetId) : s.kind).join(' → ')
-                    : `${wf.presetId}${wf.pdfRecipeId ? ` → ${wf.pdfRecipeId}` : ''}${wf.generateSha256 ? ' → SHA-256' : ''}`}
-                </span>
+          {workflows.map(wf => {
+            const steps = getEffectiveSteps(wf);
+            return (
+              <div key={wf.id} className="tool-picker-card" style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '8px 12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div>
+                    <strong>{wf.name}</strong>
+                    <span style={{ marginLeft: 8, fontSize: 12, color: 'var(--text-muted)' }}>
+                      {steps.filter(s => s.enabled).map(s => s.kind === 'convert' ? (s.refId || wf.presetId) : s.kind).join(' → ')}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={() => void handleRun(wf)}>{t('workflowRun')}</button>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => void handleDelete(wf.id)}>×</button>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 12 }}>
+                  {steps.map((s, idx) => (
+                    <span
+                      key={s.id}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        padding: '2px 6px',
+                        borderRadius: 4,
+                        border: '1px solid var(--border-color, rgba(128,128,128,0.25))',
+                        opacity: s.enabled ? 1 : 0.55
+                      }}
+                    >
+                      <input type="checkbox" checked={s.enabled} onChange={() => void handleToggleStep(wf, idx)} />
+                      <span>{s.kind}</span>
+                      <button type="button" className="btn btn-secondary btn-sm" style={{ padding: '0 4px', fontSize: 11 }} disabled={idx === 0} onClick={() => void handleMoveStep(wf, idx, -1)}>↑</button>
+                      <button type="button" className="btn btn-secondary btn-sm" style={{ padding: '0 4px', fontSize: 11 }} disabled={idx === steps.length - 1} onClick={() => void handleMoveStep(wf, idx, 1)}>↓</button>
+                    </span>
+                  ))}
+                </div>
               </div>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => void handleRun(wf)}>{t('workflowRun')}</button>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => void handleDelete(wf.id)}>×</button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

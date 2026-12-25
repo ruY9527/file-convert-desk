@@ -1160,7 +1160,27 @@ const zhCN = {
   preflightIntro: '100% 离线扫描待外发文件：检出敏感信息（手机/身份证/邮箱/银行卡）、PDF 未展平表单与隐藏元数据、图片 EXIF 风险及 CSV 公式注入',
   preflightRun: '开始合规体检',
   preflightSummary: '共扫描 {total} 个文件（通过 {passed} 个）：高风险 {high} · 中风险 {medium} · 低风险 {low}',
-  preflightAllClean: '全部文件通过离线合规体检，未发现风险项。'
+  preflightAllClean: '全部文件通过离线合规体检，未发现风险项。',
+
+  // v4.2：工作台 UI 闭环（规范包 / 自定义快捷键 / 合规修复 / 门禁策略）
+  preflightSafeFix: '安全修复副本',
+  workflowPreflightBlock: '阻断高风险',
+  workflowPreflightWarn: '仅警告',
+  bundleTitle: '团队规范包（.fcd-bundle.json）',
+  bundleExport: '导出规范包',
+  bundleExported: '已导出团队规范包',
+  bundleImport: '导入规范包',
+  bundlePreviewSummary: '预览：预设 +{newPresets}（冲突 {conflictPresets}）· Recipe +{newRecipes}（冲突 {conflictRecipes}）· 工作流 +{newWorkflows}（冲突 {conflictWorkflows}）',
+  bundleConflictSkip: '跳过冲突项',
+  bundleConflictOverwrite: '覆盖冲突项',
+  bundleConflictRename: '重命名保留',
+  bundleConfirmImport: '确认导入',
+  bundleImportedSummary: '已导入：预设 {presets}、Recipe {recipes}、工作流 {workflows}（跳过冲突 {skipped}）',
+  shortcutCommandPalette: '打开命令面板',
+  shortcutPasteClipboard: '粘贴剪贴板即转',
+  customShortcutsTitle: '自定义快捷键',
+  customShortcutsReset: '恢复默认',
+  customShortcutsConflict: '检测到快捷键冲突：{combos}'
 
 } as const;
 

@@ -1161,7 +1161,27 @@ const jaJP: TranslationSchema = {
   preflightIntro: '100% オフラインで個人情報、未フラット化 PDF フォーム、隠しメタデータ、JPEG EXIF、CSV 数式インジェクションを検出します',
   preflightRun: 'チェック開始',
   preflightSummary: '{total} ファイルをスキャン（合格 {passed} 件）：高 {high} · 中 {medium} · 低 {low}',
-  preflightAllClean: 'すべてのファイルがオフライン診断に合格しました。'
+  preflightAllClean: 'すべてのファイルがオフライン診断に合格しました。',
+
+  // v4.2：ワークベンチ UI 完成（バンドル / カスタムショートカット / 安全修復 / ゲート）
+  preflightSafeFix: '安全修復コピー',
+  workflowPreflightBlock: '高リスクで停止',
+  workflowPreflightWarn: '警告のみ',
+  bundleTitle: 'チーム規範バンドル (.fcd-bundle.json)',
+  bundleExport: 'バンドルを書き出し',
+  bundleExported: 'チーム規範バンドルを書き出しました',
+  bundleImport: 'バンドルを読み込み',
+  bundlePreviewSummary: 'プレビュー：プリセット +{newPresets}（競合 {conflictPresets}）· レシピ +{newRecipes}（競合 {conflictRecipes}）· ワークフロー +{newWorkflows}（競合 {conflictWorkflows}）',
+  bundleConflictSkip: '競合をスキップ',
+  bundleConflictOverwrite: '競合を上書き',
+  bundleConflictRename: '別名で保持',
+  bundleConfirmImport: '読み込みを確定',
+  bundleImportedSummary: '読み込み完了：プリセット {presets}、レシピ {recipes}、ワークフロー {workflows}（スキップ {skipped}）',
+  shortcutCommandPalette: 'コマンドパレットを開く',
+  shortcutPasteClipboard: 'クリップボードを貼り付けて変換',
+  customShortcutsTitle: 'カスタムショートカット',
+  customShortcutsReset: '初期値に戻す',
+  customShortcutsConflict: 'ショートカットの競合を検出しました：{combos}'
 
 };
 

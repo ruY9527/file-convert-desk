@@ -1161,7 +1161,27 @@ const zhTW: TranslationSchema = {
   preflightIntro: '100% 離線掃描待外發檔案：檢出敏感資訊（手機/身分證/信箱/銀行卡）、PDF 未展平表單與隱藏中繼資料、圖片 EXIF 風險及 CSV 公式注入',
   preflightRun: '開始合規體檢',
   preflightSummary: '共掃描 {total} 個檔案（通過 {passed} 個）：高風險 {high} · 中風險 {medium} · 低風險 {low}',
-  preflightAllClean: '全部檔案通過離線合規體檢，未發現風險項目。'
+  preflightAllClean: '全部檔案通過離線合規體檢，未發現風險項目。',
+
+  // v4.2：工作台 UI 閉環（規範包 / 自訂快捷鍵 / 合規修復 / 門禁策略）
+  preflightSafeFix: '安全修復副本',
+  workflowPreflightBlock: '阻斷高風險',
+  workflowPreflightWarn: '僅警告',
+  bundleTitle: '團隊規範包（.fcd-bundle.json）',
+  bundleExport: '匯出規範包',
+  bundleExported: '已匯出團隊規範包',
+  bundleImport: '匯入規範包',
+  bundlePreviewSummary: '預覽：預設 +{newPresets}（衝突 {conflictPresets}）· Recipe +{newRecipes}（衝突 {conflictRecipes}）· 工作流 +{newWorkflows}（衝突 {conflictWorkflows}）',
+  bundleConflictSkip: '略過衝突項',
+  bundleConflictOverwrite: '覆蓋衝突項',
+  bundleConflictRename: '重新命名保留',
+  bundleConfirmImport: '確認匯入',
+  bundleImportedSummary: '已匯入：預設 {presets}、Recipe {recipes}、工作流 {workflows}（略過衝突 {skipped}）',
+  shortcutCommandPalette: '開啟命令面板',
+  shortcutPasteClipboard: '貼上剪貼簿即轉',
+  customShortcutsTitle: '自訂快捷鍵',
+  customShortcutsReset: '恢復預設',
+  customShortcutsConflict: '偵測到快捷鍵衝突：{combos}'
 
 };
 

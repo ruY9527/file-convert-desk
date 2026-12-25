@@ -80,7 +80,7 @@ const PreflightView: React.FC<{ externalPaths?: string[] }> = ({ externalPaths }
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => void handleExport('json')}>JSON</button>
               {report.findings.length > 0 && (
                 <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void handleSafeFix()}>
-                  安全修复副本
+                  {t('preflightSafeFix')}
                 </button>
               )}
             </>

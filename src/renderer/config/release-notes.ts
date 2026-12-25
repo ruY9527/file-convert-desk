@@ -7,6 +7,16 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '4.2.0',
+    date: '2026-12-25',
+    highlights: [
+      '团队规范包 UI 闭环：设置页支持一键导出/导入 .fcd-bundle.json、Dry-Run 差异预览与跳过/覆盖/重命名冲突策略',
+      '自定义快捷键面板：新增 ShortcutSettingsPanel，支持编辑、实时冲突检测与恢复默认，持久化至 settings.json',
+      'Workflow 可视化节点编辑：支持对已保存工作流进行节点上移/下移排序与单节点启停',
+      'Local API 对齐 v4.1：新增 GET /api/v1/workflows、POST /api/v1/workflows/:id/run 与 POST /api/v1/preflight；四语言包全量对齐'
+    ]
+  },
+  {
     version: '4.1.0',
     date: '2026-12-25',
     highlights: [

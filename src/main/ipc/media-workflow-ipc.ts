@@ -9,7 +9,9 @@ import {
   applyPreflightSafeFixes, formatPreflightHtml, formatPreflightJson, formatPreflightMarkdown,
   PreflightExportFormat, PreflightReport, runPreflightAudit
 } from '../../converter/preflight-audit';
-import { exportWorkspaceBundle, importWorkspaceBundle } from '../bundle-service';
+import {
+  BundleConflictPolicy, exportWorkspaceBundle, importWorkspaceBundle, previewWorkspaceBundle
+} from '../bundle-service';
 import {
   cleanTable, inspectTable, mergeTables, splitTable,
   TableCleanOptions, TableMergeOptions, TableSplitOptions
@@ -114,6 +116,13 @@ export function registerMediaWorkflowIpc(ctx: IpcContext): void {
   ipcMain.handle('bundle-export', async (_event, outputPath: string) =>
     exportWorkspaceBundle(app.getPath('userData'), assertNonEmptyString(outputPath, '导出路径')));
 
-  ipcMain.handle('bundle-import', async (_event, bundlePath: string) =>
-    importWorkspaceBundle(app.getPath('userData'), assertNonEmptyString(bundlePath, '规范包路径')));
+  ipcMain.handle('bundle-preview', async (_event, bundlePath: string) =>
+    previewWorkspaceBundle(app.getPath('userData'), assertNonEmptyString(bundlePath, '规范包路径')));
+
+  ipcMain.handle('bundle-import', async (_event, bundlePath: string, conflictPolicy?: BundleConflictPolicy) =>
+    importWorkspaceBundle(
+      app.getPath('userData'),
+      assertNonEmptyString(bundlePath, '规范包路径'),
+      conflictPolicy ? { conflictPolicy } : undefined
+    ));
 }

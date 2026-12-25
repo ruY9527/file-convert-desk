@@ -1161,7 +1161,27 @@ const enUS: TranslationSchema = {
   preflightIntro: '100% offline scan before sharing: detects sensitive PII, unflattened PDF forms, hidden metadata, JPEG EXIF markers, and CSV formula injection',
   preflightRun: 'Run Audit',
   preflightSummary: 'Scanned {total} files ({passed} passed): {high} high · {medium} medium · {low} low',
-  preflightAllClean: 'All files passed the offline compliance audit with zero findings.'
+  preflightAllClean: 'All files passed the offline compliance audit with zero findings.',
+
+  // v4.2: Workbench UI closure (Bundle / Custom Shortcuts / Safe Fix / Gate Policy)
+  preflightSafeFix: 'Safe Fix Copy',
+  workflowPreflightBlock: 'Block High Risk',
+  workflowPreflightWarn: 'Warn Only',
+  bundleTitle: 'Team Workspace Bundle (.fcd-bundle.json)',
+  bundleExport: 'Export Bundle',
+  bundleExported: 'Exported team bundle',
+  bundleImport: 'Import Bundle',
+  bundlePreviewSummary: 'Preview: presets +{newPresets} ({conflictPresets} conflicts) · recipes +{newRecipes} ({conflictRecipes} conflicts) · workflows +{newWorkflows} ({conflictWorkflows} conflicts)',
+  bundleConflictSkip: 'Skip conflicts',
+  bundleConflictOverwrite: 'Overwrite conflicts',
+  bundleConflictRename: 'Keep both (rename)',
+  bundleConfirmImport: 'Confirm Import',
+  bundleImportedSummary: 'Imported: {presets} presets, {recipes} recipes, {workflows} workflows ({skipped} skipped)',
+  shortcutCommandPalette: 'Open Command Palette',
+  shortcutPasteClipboard: 'Paste Clipboard to Queue',
+  customShortcutsTitle: 'Custom Shortcuts',
+  customShortcutsReset: 'Reset Defaults',
+  customShortcutsConflict: 'Shortcut conflict detected: {combos}'
 
 };
 
