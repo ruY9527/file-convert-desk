@@ -1180,7 +1180,14 @@ const zhCN = {
   shortcutPasteClipboard: '粘贴剪贴板即转',
   customShortcutsTitle: '自定义快捷键',
   customShortcutsReset: '恢复默认',
-  customShortcutsConflict: '检测到快捷键冲突：{combos}'
+  customShortcutsConflict: '检测到快捷键冲突：{combos}',
+
+  // v4.4：合规规则模板与自定义敏感词
+  preflightProfileGeneral: '通用外发',
+  preflightProfileLegal: '法务合同',
+  preflightProfileFinance: '财务税务',
+  preflightProfileDevSecrets: '研发密钥',
+  preflightKeywordsPlaceholder: '附加敏感词（逗号分隔）'
 
 } as const;
 

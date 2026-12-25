@@ -1181,7 +1181,14 @@ const jaJP: TranslationSchema = {
   shortcutPasteClipboard: 'クリップボードを貼り付けて変換',
   customShortcutsTitle: 'カスタムショートカット',
   customShortcutsReset: '初期値に戻す',
-  customShortcutsConflict: 'ショートカットの競合を検出しました：{combos}'
+  customShortcutsConflict: 'ショートカットの競合を検出しました：{combos}',
+
+  // v4.4：コンプライアンスルールテンプレートとカスタムキーワード
+  preflightProfileGeneral: '一般送信',
+  preflightProfileLegal: '法務契約',
+  preflightProfileFinance: '財務・税務',
+  preflightProfileDevSecrets: '開発シークレット',
+  preflightKeywordsPlaceholder: '追加キーワード（カンマ区切り）'
 
 };
 

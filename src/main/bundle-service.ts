@@ -8,9 +8,10 @@ import { stripSecrets } from './backup-service';
 import { listPresets, savePreset } from './preset-store';
 import { loadPdfRecipes, upsertPdfRecipe, PdfPipelineRecipe } from './pdf-pipeline';
 import { loadWorkflows, upsertWorkflow, ConversionWorkflow } from './workflow-store';
+import { loadSettings, saveSettings } from './settings-store';
 import type { ConversionPreset } from '../types';
 
-export const BUNDLE_SCHEMA_VERSION = 1;
+export const BUNDLE_SCHEMA_VERSION = 2;
 export const BUNDLE_EXT = '.fcd-bundle.json';
 
 export type BundleConflictPolicy = 'overwrite' | 'skip' | 'rename';
@@ -23,6 +24,8 @@ export interface WorkspaceBundle {
   presets: ConversionPreset[];
   pdfRecipes: PdfPipelineRecipe[];
   workflows: ConversionWorkflow[];
+  /** v4.4：可选携带团队统一的自定义快捷键映射 */
+  customShortcuts?: Record<string, string>;
 }
 
 export interface BundleImportPreview {
@@ -96,6 +99,7 @@ export function previewWorkspaceBundle(userDataDir: string, bundlePath: string):
 }
 
 export function exportWorkspaceBundle(userDataDir: string, outputPath: string): WorkspaceBundle {
+  const settings = loadSettings(userDataDir);
   const bundle: WorkspaceBundle = stripSecrets({
     app: 'file-convert-desk',
     kind: 'workspace-bundle',
@@ -103,7 +107,8 @@ export function exportWorkspaceBundle(userDataDir: string, outputPath: string): 
     exportedAt: new Date().toISOString(),
     presets: listPresets(userDataDir),
     pdfRecipes: loadPdfRecipes(userDataDir),
-    workflows: loadWorkflows(userDataDir)
+    workflows: loadWorkflows(userDataDir),
+    ...(settings.customShortcuts ? { customShortcuts: settings.customShortcuts } : {})
   });
   const full = path.resolve(outputPath);
   fs.mkdirSync(path.dirname(full), { recursive: true });
@@ -175,6 +180,17 @@ export function importWorkspaceBundle(
         importedWorkflows += 1;
       }
     }
+  }
+
+  if (clean.customShortcuts && typeof clean.customShortcuts === 'object' && !Array.isArray(clean.customShortcuts)) {
+    const current = loadSettings(userDataDir);
+    saveSettings(userDataDir, {
+      ...current,
+      customShortcuts: {
+        ...(current.customShortcuts || {}),
+        ...clean.customShortcuts
+      }
+    });
   }
 
   return { importedPresets, importedRecipes, importedWorkflows, skippedConflicts };

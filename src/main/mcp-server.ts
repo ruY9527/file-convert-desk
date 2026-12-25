@@ -22,7 +22,7 @@ import { extractPdfFormsToTable, inspectPdfForm, PdfFormExtractFormat } from '..
 import { mergeTables } from '../converter/table-workbench';
 import { extractPdfAnnotations } from '../converter/pdf-annotations';
 import { applyBatesNumbering } from '../converter/pdf-bates';
-import { runPreflightAudit } from '../converter/preflight-audit';
+import { PreflightProfileId, runPreflightAudit } from '../converter/preflight-audit';
 import { runMailMerge, MailMergeTargetFormat, MAIL_MERGE_TARGET_FORMATS } from '../converter/mail-merge';
 import { FileFormat } from '../types';
 import { listPresets } from './preset-store';
@@ -364,7 +364,13 @@ export async function callMcpTool(name: string, args: Record<string, unknown>, d
         throw new Error('参数 inputPaths 至少需要 1 个有效文件路径');
       }
       const inputPaths = rawInputs.map(item => assertAllowedPath(item as string, allowedDirs));
-      return toolSuccess(await runPreflightAudit(inputPaths));
+      const profile = (['general', 'legal', 'finance', 'dev-secrets'].includes(String(args.profile))
+        ? args.profile
+        : undefined) as PreflightProfileId | undefined;
+      const customKeywords = Array.isArray(args.customKeywords)
+        ? args.customKeywords.filter((k): k is string => typeof k === 'string' && Boolean(k.trim()))
+        : undefined;
+      return toolSuccess(await runPreflightAudit(inputPaths, { profile, customKeywords }));
     }
     case 'run_workflow': {
       const workflowIdOrName = stringArg(args, 'workflowIdOrName');
@@ -404,7 +410,7 @@ export async function handleMcpRequest(request: unknown, deps: McpToolDeps): Pro
         result: {
           protocolVersion: MCP_PROTOCOL_VERSION,
           capabilities: { tools: {} },
-          serverInfo: { name: MCP_SERVER_NAME, version: deps.version || '4.1.0' }
+          serverInfo: { name: MCP_SERVER_NAME, version: deps.version || '4.4.0' }
         }
       };
     case 'notifications/initialized':

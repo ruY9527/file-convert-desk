@@ -18,7 +18,7 @@ import { createAdapterRegistry, getCapabilityTable, getOutputFormats } from '../
 import { JobQueue } from './job-queue';
 import { assertEnum, assertNonEmptyString } from './ipc/validate';
 import { mergePdfs as mergePdfFiles } from '../converter/pdf-tools';
-import { runPreflightAudit } from '../converter/preflight-audit';
+import { PreflightAuditOptions, runPreflightAudit } from '../converter/preflight-audit';
 import { executeWorkflow, loadWorkflows } from './workflow-store';
 
 /** 硬编码回环地址，绝不从配置或环境变量读取 */
@@ -76,7 +76,7 @@ export interface ApiDeps {
   /** v4.2：执行工作流（可选） */
   runWorkflow?: (workflowId: string, inputPaths: string[], outputDir: string) => Promise<unknown>;
   /** v4.2：执行外发前合规体检（缺省直接调用 runPreflightAudit） */
-  runPreflight?: (inputPaths: string[]) => Promise<unknown>;
+  runPreflight?: (inputPaths: string[], options?: PreflightAuditOptions) => Promise<unknown>;
   /** v3.7：执行项目构建（返回 { summary, project }） */
   runProject?: (projectId: string, force: boolean) => Promise<unknown>;
   /** v3.7：合并 PDF（缺省直接复用内置 mergePdfs） */
@@ -362,9 +362,15 @@ export async function handleApiRequest(
         throw new Error('inputPaths 必须为 1-50 个文件路径的数组');
       }
       const inputPaths = rawInputs.map(p => assertNonEmptyString(p, 'inputPaths'));
+      const profile = (['general', 'legal', 'finance', 'dev-secrets'].includes(String(body.profile))
+        ? body.profile
+        : undefined) as PreflightAuditOptions['profile'];
+      const customKeywords = Array.isArray(body.customKeywords)
+        ? body.customKeywords.filter((k): k is string => typeof k === 'string' && Boolean(k.trim()))
+        : undefined;
       const report = deps.runPreflight
-        ? await deps.runPreflight(inputPaths)
-        : await runPreflightAudit(inputPaths);
+        ? await deps.runPreflight(inputPaths, { profile, customKeywords })
+        : await runPreflightAudit(inputPaths, { profile, customKeywords });
       sendJson(res, 200, report);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

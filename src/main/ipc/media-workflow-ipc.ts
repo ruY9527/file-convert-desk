@@ -7,7 +7,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import {
   applyPreflightSafeFixes, formatPreflightHtml, formatPreflightJson, formatPreflightMarkdown,
-  PreflightExportFormat, PreflightReport, runPreflightAudit
+  PreflightAuditOptions, PreflightExportFormat, PreflightReport, runPreflightAudit
 } from '../../converter/preflight-audit';
 import {
   BundleConflictPolicy, exportWorkspaceBundle, importWorkspaceBundle, previewWorkspaceBundle
@@ -92,8 +92,8 @@ export function registerMediaWorkflowIpc(ctx: IpcContext): void {
 
   /* ========== v4.0：外发前合规体检 & 团队规范包 ========== */
 
-  ipcMain.handle('preflight-audit', async (_event, inputPaths: string[]) =>
-    runPreflightAudit(Array.isArray(inputPaths) ? inputPaths : []));
+  ipcMain.handle('preflight-audit', async (_event, inputPaths: string[], options?: PreflightAuditOptions) =>
+    runPreflightAudit(Array.isArray(inputPaths) ? inputPaths : [], options));
 
   ipcMain.handle('preflight-export', async (
     _event, report: PreflightReport, format: PreflightExportFormat, outputPath: string

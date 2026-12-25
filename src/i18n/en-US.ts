@@ -1181,7 +1181,14 @@ const enUS: TranslationSchema = {
   shortcutPasteClipboard: 'Paste Clipboard to Queue',
   customShortcutsTitle: 'Custom Shortcuts',
   customShortcutsReset: 'Reset Defaults',
-  customShortcutsConflict: 'Shortcut conflict detected: {combos}'
+  customShortcutsConflict: 'Shortcut conflict detected: {combos}',
+
+  // v4.4: Compliance rule profiles & custom keywords
+  preflightProfileGeneral: 'General',
+  preflightProfileLegal: 'Legal Contract',
+  preflightProfileFinance: 'Finance / Tax',
+  preflightProfileDevSecrets: 'Dev Secrets',
+  preflightKeywordsPlaceholder: 'Extra keywords (comma-separated)'
 
 };
 

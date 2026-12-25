@@ -1181,7 +1181,14 @@ const zhTW: TranslationSchema = {
   shortcutPasteClipboard: '貼上剪貼簿即轉',
   customShortcutsTitle: '自訂快捷鍵',
   customShortcutsReset: '恢復預設',
-  customShortcutsConflict: '偵測到快捷鍵衝突：{combos}'
+  customShortcutsConflict: '偵測到快捷鍵衝突：{combos}',
+
+  // v4.4：合規規則範本與自訂敏感詞
+  preflightProfileGeneral: '通用外發',
+  preflightProfileLegal: '法務合約',
+  preflightProfileFinance: '財務稅務',
+  preflightProfileDevSecrets: '研發金鑰',
+  preflightKeywordsPlaceholder: '附加敏感詞（逗號分隔）'
 
 };
 

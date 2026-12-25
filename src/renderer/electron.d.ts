@@ -210,7 +210,7 @@ interface ElectronAPI {
   workflowsSave(raw: unknown): Promise<import('../main/workflow-store').ConversionWorkflow[]>;
   workflowsDelete(id: string): Promise<import('../main/workflow-store').ConversionWorkflow[]>;
   workflowRun(workflowIdOrName: string, inputPaths: string[], outputDir: string): Promise<import('../main/workflow-store').WorkflowRunResult>;
-  preflightAudit(inputPaths: string[]): Promise<import('../converter/preflight-audit').PreflightReport>;
+  preflightAudit(inputPaths: string[], options?: import('../converter/preflight-audit').PreflightAuditOptions): Promise<import('../converter/preflight-audit').PreflightReport>;
   preflightExport(report: import('../converter/preflight-audit').PreflightReport, format: import('../converter/preflight-audit').PreflightExportFormat, outputPath: string): Promise<string>;
   preflightFixSafe(inputPaths: string[], outputDir: string): Promise<import('../converter/preflight-audit').PreflightSafeFixResult>;
   bundleExport(outputPath: string): Promise<import('../main/bundle-service').WorkspaceBundle>;

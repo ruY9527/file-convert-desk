@@ -112,6 +112,8 @@ export interface BackupImportResult {
   /** v3.7：恢复的项目配置（projects.json）与插件配置（plugin-configs.json），v2 备份包中不存在 */
   projects?: unknown;
   pluginConfigs?: unknown;
+  /** v4.4：恢复的工作流配置（workflows.json） */
+  workflows?: unknown;
   backedUpFiles: string[];
 }
 
@@ -189,9 +191,10 @@ export async function importBackup(userDataDir: string, zipContent: Buffer): Pro
   }
   const nextProjects = nextExtra['projects.json'];
   const nextPluginConfigs = nextExtra['plugin-configs.json'];
+  const nextWorkflows = nextExtra['workflows.json'];
 
   if (!nextSettings && !nextPresets && !nextRecipes
-    && nextProjects === undefined && nextPluginConfigs === undefined) {
+    && nextProjects === undefined && nextPluginConfigs === undefined && nextWorkflows === undefined) {
     return { ok: false, error: '备份中没有可恢复的配置', backedUpFiles: [] };
   }
 
@@ -225,6 +228,10 @@ export async function importBackup(userDataDir: string, zipContent: Buffer): Pro
       backupCurrent(getPluginConfigsPath(userDataDir));
       fs.writeFileSync(getPluginConfigsPath(userDataDir), JSON.stringify(nextPluginConfigs, null, 2), 'utf-8');
     }
+    if (nextWorkflows !== undefined) {
+      backupCurrent(getWorkflowsPath(userDataDir));
+      fs.writeFileSync(getWorkflowsPath(userDataDir), JSON.stringify(nextWorkflows, null, 2), 'utf-8');
+    }
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : '恢复失败', backedUpFiles };
   }
@@ -235,6 +242,7 @@ export async function importBackup(userDataDir: string, zipContent: Buffer): Pro
     presets: nextPresets,
     projects: nextProjects,
     pluginConfigs: nextPluginConfigs,
+    workflows: nextWorkflows,
     backedUpFiles
   };
 }

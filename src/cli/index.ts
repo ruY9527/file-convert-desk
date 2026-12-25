@@ -19,6 +19,7 @@ import {
   formatPreflightHtml,
   formatPreflightJson,
   formatPreflightMarkdown,
+  PreflightProfileId,
   runPreflightAudit
 } from '../converter/preflight-audit';
 import {
@@ -137,6 +138,8 @@ export async function runCli(argv: string[], options: CliRunOptions = {}): Promi
         'start-number': { type: 'string' },
         'fail-on': { type: 'string' },
         format: { type: 'string' },
+        profile: { type: 'string' },
+        keywords: { type: 'string' },
         'dry-run': { type: 'boolean', default: false },
         conflict: { type: 'string' },
         json: { type: 'boolean', default: false }
@@ -540,10 +543,16 @@ export async function runCli(argv: string[], options: CliRunOptions = {}): Promi
       );
     }
 
-    // v4.1 阶段 3：fcd preflight <files...> [--format md|html|json] [--fail-on high|medium] [--output PATH] [--json]
+    // v4.4：fcd preflight <files...> [--profile general|legal|finance|dev-secrets] [--keywords a,b] [--format md|html|json] [--fail-on high|medium] [--output PATH] [--json]
     if (command === 'preflight') {
       if (positionals.length === 0) return fail('请提供待体检文件路径');
-      const report = await runPreflightAudit(positionals);
+      const profileId = (['general', 'legal', 'finance', 'dev-secrets'].includes(String(values.profile))
+        ? values.profile
+        : 'general') as PreflightProfileId;
+      const customKeywords = typeof values.keywords === 'string'
+        ? values.keywords.split(/[,，]/).map(s => s.trim()).filter(Boolean)
+        : [];
+      const report = await runPreflightAudit(positionals, { profile: profileId, customKeywords });
       const failOn = values['fail-on'];
       const shouldFail =
         (failOn === 'high' && report.highCount > 0) ||

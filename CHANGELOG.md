@@ -2,6 +2,15 @@
 
 本文件按版本记录「文件转换助手」的演进摘要；版本亮点亦可在应用内「帮助 → 查看更新日志」离线查看。所有核心转换 100% 离线运行，零遥测、零账号。
 
+## v4.4.0 — 2026-12-25（合规规则模板引擎、备份恢复修复与规范包 3.0）
+
+坚持 100% 离线、零新增依赖、零遥测、零账号，100% 向下兼容 `v4.x` / `v3.x`。
+
+- **阶段 1 · 修复备份恢复遗漏 `workflows.json`**：修复 `backup-service.ts` 在 `importBackup` 中未写回 `workflows.json` 的缺陷，确保完整「导出 → 清空 → 恢复」闭环。
+- **阶段 2 · Pre-flight 行业合规规则模板引擎**：新增 4 套 100% 离线场景模板（`general` / `legal` / `finance` / `dev-secrets`）与纯字面量自定义敏感词匹配（免疫 ReDoS），可检出模拟 API Key / 私钥头与法务/财务敏感标识。
+- **阶段 3 · 全链路接入 & 团队规范包 3.0**：UI、CLI（`--profile` / `--keywords`）、MCP `audit_preflight` 与 Local API `POST /api/v1/preflight` 全部支持规则模板；`bundle-service.ts` 升级至 `schemaVersion: 2` 支持可选携带 `customShortcuts`。
+- **阶段 4 · 四语言全量同步与发布对齐**：`zh-CN` / `zh-TW` / `en-US` / `ja-JP`、`package.json`（`4.4.0`）、`README.md`、`release-notes.ts` 与测试同步更新。
+
 ## v4.3.0 — 2026-12-25（运行时真实闭环、跨工具送检接力与模块瘦身）
 
 坚持 100% 离线、零新增依赖、零行为回归、100% 兼容 `v4.x` / `v3.x`。

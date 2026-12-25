@@ -14,6 +14,12 @@ import { escapeFormulaCell } from './pdf-form';
 
 export type PreflightSeverity = 'high' | 'medium' | 'low';
 export type PreflightExportFormat = 'md' | 'html' | 'json';
+export type PreflightProfileId = 'general' | 'legal' | 'finance' | 'dev-secrets';
+
+export interface PreflightAuditOptions {
+  profile?: PreflightProfileId;
+  customKeywords?: string[];
+}
 
 export interface PreflightFinding {
   filePath: string;
@@ -21,6 +27,8 @@ export interface PreflightFinding {
   severity: PreflightSeverity;
   code:
     | 'sensitive-data'
+    | 'secret-leak'
+    | 'custom-keyword'
     | 'pdf-unflattened-form'
     | 'pdf-metadata'
     | 'pdf-dangerous-link'
@@ -35,6 +43,7 @@ export interface PreflightFinding {
 
 export interface PreflightReport {
   scannedAt: string;
+  profile?: PreflightProfileId;
   totalFiles: number;
   passedFiles: number;
   highCount: number;
@@ -57,6 +66,70 @@ const IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp']);
 const DEFAULT_RULES = { phone: true, 'id-card': true, email: true, 'bank-card': true, ip: false };
 const DANGEROUS_URI_RE = /(?:javascript|vbscript)\s*:|data\s*:\s*text\/html/gi;
 const MAX_SCAN_CHARS = 200_000;
+
+export const PREFLIGHT_PROFILES: Record<PreflightProfileId, {
+  rules: typeof DEFAULT_RULES;
+  keywords: string[];
+  checkSecrets: boolean;
+}> = {
+  general: {
+    rules: { ...DEFAULT_RULES },
+    keywords: [],
+    checkSecrets: false
+  },
+  legal: {
+    rules: { ...DEFAULT_RULES },
+    keywords: ['机密', '绝密', '内部资料', '保密协议', 'CONFIDENTIAL', 'STRICTLY CONFIDENTIAL'],
+    checkSecrets: false
+  },
+  finance: {
+    rules: { ...DEFAULT_RULES, 'bank-card': true },
+    keywords: ['纳税人识别号', '开户行', '银行账号', '财务报表', '工资表'],
+    checkSecrets: false
+  },
+  'dev-secrets': {
+    rules: { ...DEFAULT_RULES, ip: true },
+    keywords: ['INTERNAL_ONLY'],
+    checkSecrets: true
+  }
+};
+
+const SECRET_PATTERNS: RegExp[] = [
+  /\bsk-[A-Za-z0-9_-]{20,}/g,
+  /\bghp_[A-Za-z0-9]{20,}/g,
+  /\bAKIA[0-9A-Z]{16}\b/g,
+  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/g
+];
+
+/** 纯字面量统计敏感关键词命中次数（大小写不敏感，免疫 ReDoS） */
+export function countKeywordHits(text: string, keywords: string[]): { keyword: string; count: number }[] {
+  const low = text.toLowerCase();
+  const hits: { keyword: string; count: number }[] = [];
+  for (const raw of keywords) {
+    const kw = raw.trim();
+    if (!kw) continue;
+    const needle = kw.toLowerCase();
+    let count = 0;
+    let idx = 0;
+    while ((idx = low.indexOf(needle, idx)) !== -1) {
+      count += 1;
+      idx += needle.length;
+    }
+    if (count > 0) hits.push({ keyword: kw, count });
+  }
+  return hits;
+}
+
+/** 扫描常见 API Key / 私钥头泄漏 */
+export function countSecretLeaks(text: string): number {
+  let total = 0;
+  for (const pat of SECRET_PATTERNS) {
+    pat.lastIndex = 0;
+    const m = text.match(pat);
+    if (m) total += m.length;
+  }
+  return total;
+}
 
 function escapeHtml(text: string): string {
   return (text || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -181,14 +254,52 @@ export function countPdfDangerousLinks(rawBytes: Buffer): number {
   return matches ? matches.length : 0;
 }
 
-/** 批量执行离线外发前合规体检 */
-export async function runPreflightAudit(inputPaths: string[]): Promise<PreflightReport> {
+/** 批量执行离线外发前合规体检（支持行业场景模板与自定义敏感词） */
+export async function runPreflightAudit(
+  inputPaths: string[],
+  options?: PreflightAuditOptions
+): Promise<PreflightReport> {
+  const profileId: PreflightProfileId = options?.profile && options.profile in PREFLIGHT_PROFILES
+    ? options.profile
+    : 'general';
+  const profile = PREFLIGHT_PROFILES[profileId];
+  const keywords = Array.from(new Set([
+    ...profile.keywords,
+    ...((options?.customKeywords || []).map(k => k.trim()).filter(Boolean))
+  ]));
+
   const findings: PreflightFinding[] = [];
   const filesWithIssues = new Set<string>();
 
   const pushFinding = (f: PreflightFinding) => {
     findings.push(f);
     filesWithIssues.add(f.filePath);
+  };
+
+  const scanTextExtras = (filePath: string, fileName: string, text: string) => {
+    if (profile.checkSecrets) {
+      const secretCount = countSecretLeaks(text);
+      if (secretCount > 0) {
+        pushFinding({
+          filePath, fileName, severity: 'high', code: 'secret-leak',
+          message: `检测到 ${secretCount} 处疑似 API Key / 私钥泄漏`,
+          count: secretCount,
+          fixHint: '立即移除或轮换密钥后再外发'
+        });
+      }
+    }
+    if (keywords.length > 0) {
+      const kwHits = countKeywordHits(text, keywords);
+      if (kwHits.length > 0) {
+        const total = kwHits.reduce((acc, h) => acc + h.count, 0);
+        pushFinding({
+          filePath, fileName, severity: 'medium', code: 'custom-keyword',
+          message: `命中敏感关键词：${kwHits.map(h => `${h.keyword}(${h.count})`).join('、')}`,
+          count: total,
+          fixHint: '请确认上述敏感标识是否允许外发'
+        });
+      }
+    }
   };
 
   for (const raw of inputPaths || []) {
@@ -257,7 +368,7 @@ export async function runPreflightAudit(inputPaths: string[]): Promise<Preflight
           const extracted = await extractDocText(filePath);
           const pdfText = (extracted.text || '').slice(0, MAX_SCAN_CHARS);
           if (pdfText) {
-            const matches = scanSensitiveText(pdfText, DEFAULT_RULES);
+            const matches = scanSensitiveText(pdfText, profile.rules);
             if (matches.length > 0) {
               pushFinding({
                 filePath, fileName, severity: 'high', code: 'sensitive-data',
@@ -266,6 +377,7 @@ export async function runPreflightAudit(inputPaths: string[]): Promise<Preflight
                 fixHint: '使用「隐私脱敏」或 PDF 涂黑功能处理后再外发'
               });
             }
+            scanTextExtras(filePath, fileName, pdfText);
           }
         } catch { /* ignore encrypted or scanned PDF */ }
       } else if (OFFICE_DOC_EXTS.has(ext)) {
@@ -273,7 +385,7 @@ export async function runPreflightAudit(inputPaths: string[]): Promise<Preflight
           const extracted = await extractDocText(filePath);
           const docText = (extracted.text || '').slice(0, MAX_SCAN_CHARS);
           if (docText) {
-            const matches = scanSensitiveText(docText, DEFAULT_RULES);
+            const matches = scanSensitiveText(docText, profile.rules);
             if (matches.length > 0) {
               pushFinding({
                 filePath, fileName, severity: 'high', code: 'sensitive-data',
@@ -282,6 +394,7 @@ export async function runPreflightAudit(inputPaths: string[]): Promise<Preflight
                 fixHint: '使用「隐私脱敏」生成脱敏副本后再外发'
               });
             }
+            scanTextExtras(filePath, fileName, docText);
           }
         } catch { /* ignore malformed office doc */ }
       } else if (IMAGE_EXTS.has(ext)) {
@@ -315,7 +428,7 @@ export async function runPreflightAudit(inputPaths: string[]): Promise<Preflight
         }
       } else if (TEXT_EXTS.has(ext)) {
         const text = readTextWithEncoding(filePath).slice(0, MAX_SCAN_CHARS);
-        const matches = scanSensitiveText(text, DEFAULT_RULES);
+        const matches = scanSensitiveText(text, profile.rules);
         if (matches.length > 0) {
           pushFinding({
             filePath, fileName, severity: 'high', code: 'sensitive-data',
@@ -324,6 +437,7 @@ export async function runPreflightAudit(inputPaths: string[]): Promise<Preflight
             fixHint: '使用「隐私脱敏」生成脱敏副本后再外发'
           });
         }
+        scanTextExtras(filePath, fileName, text);
         if (ext === '.csv' || ext === '.tsv') {
           const formulaCount = countFormulaInjectionCells(text);
           if (formulaCount > 0) {
@@ -347,6 +461,7 @@ export async function runPreflightAudit(inputPaths: string[]): Promise<Preflight
 
   return {
     scannedAt: new Date().toISOString(),
+    profile: profileId,
     totalFiles: (inputPaths || []).length,
     passedFiles: Math.max(0, (inputPaths || []).length - filesWithIssues.size),
     highCount: findings.filter(f => f.severity === 'high').length,

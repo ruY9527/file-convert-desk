@@ -7,6 +7,16 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '4.4.0',
+    date: '2026-12-25',
+    highlights: [
+      '修复备份恢复遗漏 workflows.json 的缺陷，完整闭环导出 → 恢复工作流配置',
+      'Pre-flight 合规规则模板引擎：内置通用外发 / 法务合同 / 财务税务 / 研发密钥 4 套离线模板与自定义敏感关键词',
+      'UI / CLI（--profile / --keywords）/ MCP / Local API 全链路支持合规规则模板',
+      '团队规范包升级至 schemaVersion: 2，支持可选导出/导入自定义快捷键映射'
+    ]
+  },
+  {
     version: '4.3.0',
     date: '2026-12-25',
     highlights: [

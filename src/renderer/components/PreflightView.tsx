@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import { useTranslation } from '../../i18n/I18nProvider';
-import type { PreflightReport } from '../../converter/preflight-audit';
+import type { PreflightProfileId, PreflightReport } from '../../converter/preflight-audit';
 import ToolFileList from './pdf-tools/ToolFileList';
 import ToolOutputBanner from './pdf-tools/ToolOutputBanner';
 
-/** v4.0 阶段 1：外发前合规与质量体检中心 */
+/** v4.4：外发前合规与质量体检中心（支持行业规则模板与自定义关键词） */
 const PreflightView: React.FC<{ externalPaths?: string[] }> = ({ externalPaths }) => {
   const { t } = useTranslation();
   const [files, setFiles] = useState<string[]>(() => externalPaths || []);
+  const [profile, setProfile] = useState<PreflightProfileId>('general');
+  const [keywordsText, setKeywordsText] = useState('');
   const [report, setReport] = useState<PreflightReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +26,8 @@ const PreflightView: React.FC<{ externalPaths?: string[] }> = ({ externalPaths }
     setError(null);
     setOutputs([]);
     try {
-      setReport(await window.electronAPI.preflightAudit(files));
+      const customKeywords = keywordsText.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+      setReport(await window.electronAPI.preflightAudit(files, { profile, customKeywords }));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -73,6 +76,20 @@ const PreflightView: React.FC<{ externalPaths?: string[] }> = ({ externalPaths }
           <button type="button" className="btn btn-primary btn-sm" disabled={busy || files.length === 0} onClick={() => void handleScan()}>
             {t('preflightRun')}
           </button>
+          <select className="select" value={profile} onChange={e => setProfile(e.target.value as PreflightProfileId)}>
+            <option value="general">{t('preflightProfileGeneral')}</option>
+            <option value="legal">{t('preflightProfileLegal')}</option>
+            <option value="finance">{t('preflightProfileFinance')}</option>
+            <option value="dev-secrets">{t('preflightProfileDevSecrets')}</option>
+          </select>
+          <input
+            type="text"
+            className="input"
+            style={{ width: 180 }}
+            value={keywordsText}
+            onChange={e => setKeywordsText(e.target.value)}
+            placeholder={t('preflightKeywordsPlaceholder')}
+          />
           {report && (
             <>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => void handleExport('md')}>MD</button>

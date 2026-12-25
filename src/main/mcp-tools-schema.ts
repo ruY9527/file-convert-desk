@@ -219,11 +219,13 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: 'audit_preflight',
-    description: '对白名单目录内的文档/图片/表格执行离线外发前合规体检（敏感信息、PDF 表单/元数据/危险链接、EXIF、公式注入）',
+    description: '对白名单目录内的文档/图片/表格执行离线外发前合规体检（支持行业模板与自定义关键词）',
     inputSchema: {
       type: 'object',
       properties: {
-        inputPaths: { type: 'array', items: { type: 'string' }, description: '白名单目录内的文件路径列表' }
+        inputPaths: { type: 'array', items: { type: 'string' }, description: '白名单目录内的文件路径列表' },
+        profile: { type: 'string', enum: ['general', 'legal', 'finance', 'dev-secrets'], description: '可选：合规规则模板，默认 general' },
+        customKeywords: { type: 'array', items: { type: 'string' }, description: '可选：附加敏感关键词列表' }
       },
       required: ['inputPaths']
     }
