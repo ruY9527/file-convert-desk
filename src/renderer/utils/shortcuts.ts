@@ -67,3 +67,48 @@ export function findShortcutConflicts(
     .filter(([, actions]) => actions.length > 1)
     .map(([combo, actions]) => ({ combo, actions }));
 }
+
+/** 合并用户自定义快捷键与默认快捷键 */
+export function getEffectiveShortcuts(
+  custom?: Record<string, string> | null
+): Record<ShortcutActionId, string> {
+  const merged: Record<ShortcutActionId, string> = { ...DEFAULT_SHORTCUTS };
+  if (!custom) return merged;
+  for (const id of Object.keys(DEFAULT_SHORTCUTS) as ShortcutActionId[]) {
+    const raw = custom[id];
+    if (typeof raw === 'string' && raw.trim()) {
+      const norm = normalizeShortcut(raw);
+      if (norm) merged[id] = norm;
+    }
+  }
+  return merged;
+}
+
+/** 判断键盘事件是否匹配规范化后的快捷键组合 */
+export function matchesShortcutEvent(
+  event: { key: string; ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean; altKey?: boolean },
+  combo: string
+): boolean {
+  const norm = normalizeShortcut(combo);
+  if (!norm) return false;
+  const parts = norm.split('+');
+  const key = parts[parts.length - 1];
+  const wantMod = parts.includes('Mod');
+  const wantShift = parts.includes('Shift');
+  const wantAlt = parts.includes('Alt');
+
+  const hasMod = Boolean(event.ctrlKey || event.metaKey);
+  if (hasMod !== wantMod) return false;
+  if (Boolean(event.shiftKey) !== wantShift) return false;
+  if (Boolean(event.altKey) !== wantAlt) return false;
+
+  const evKey = event.key.length === 1 ? event.key.toUpperCase() : event.key;
+  return evKey.toLowerCase() === key.toLowerCase();
+}
+
+/** 格式化快捷键供帮助弹窗展示 */
+export function formatShortcutDisplay(combo: string): string {
+  return normalizeShortcut(combo)
+    .replace(/\bMod\b/g, 'Ctrl / ⌘')
+    .replace(/\+/g, ' + ');
+}

@@ -29,25 +29,29 @@ const PDF_ACTIONS: SendToAction[] = [
   { id: 'pdf.annotations', labelKey: 'sendToAnnotations', target: { nav: 'pdf-toolbox', subTab: 'annotations' } },
   { id: 'pdf.bates', labelKey: 'sendToBates', target: { nav: 'pdf-toolbox', subTab: 'bates' } },
   { id: 'docs.ocr', labelKey: 'sendToOcr', target: { nav: 'doc-tools', docTab: 'ocr' } },
-  { id: 'docs.docsearch', labelKey: 'sendToDocSearch', target: { nav: 'doc-tools', docTab: 'docsearch' } }
+  { id: 'docs.docsearch', labelKey: 'sendToDocSearch', target: { nav: 'doc-tools', docTab: 'docsearch' } },
+  { id: 'docs.preflight', labelKey: 'docToolsTabPreflight', target: { nav: 'doc-tools', docTab: 'preflight' } }
 ];
 
 const SPREADSHEET_ACTIONS: SendToAction[] = [
   { id: 'docs.tables', labelKey: 'sendToTableWorkbench', target: { nav: 'doc-tools', docTab: 'tables' } },
-  { id: 'docs.mailmerge', labelKey: 'sendToMailMerge', target: { nav: 'doc-tools', docTab: 'mailmerge' } }
+  { id: 'docs.mailmerge', labelKey: 'sendToMailMerge', target: { nav: 'doc-tools', docTab: 'mailmerge' } },
+  { id: 'docs.preflight', labelKey: 'docToolsTabPreflight', target: { nav: 'doc-tools', docTab: 'preflight' } }
 ];
 
 const IMAGE_ACTIONS: SendToAction[] = [
   { id: 'docs.imagebatch', labelKey: 'sendToImageBatch', target: { nav: 'doc-tools', docTab: 'imagebatch' } },
   { id: 'pdf.imagesToPdf', labelKey: 'sendToImagesToPdf', target: { nav: 'pdf-toolbox', subTab: 'images-to-pdf' } },
-  { id: 'docs.ocr', labelKey: 'sendToOcr', target: { nav: 'doc-tools', docTab: 'ocr' } }
+  { id: 'docs.ocr', labelKey: 'sendToOcr', target: { nav: 'doc-tools', docTab: 'ocr' } },
+  { id: 'docs.preflight', labelKey: 'docToolsTabPreflight', target: { nav: 'doc-tools', docTab: 'preflight' } }
 ];
 
 const OFFICE_ACTIONS: SendToAction[] = [
   { id: 'docs.assets', labelKey: 'sendToAssetExtract', target: { nav: 'doc-tools', docTab: 'assets' } },
   { id: 'docs.stats', labelKey: 'sendToDocStats', target: { nav: 'doc-tools', docTab: 'stats' } },
   { id: 'docs.bookbuilder', labelKey: 'sendToBookBuilder', target: { nav: 'doc-tools', docTab: 'bookbuilder' } },
-  { id: 'docs.diff', labelKey: 'sendToDocDiff', target: { nav: 'doc-tools', docTab: 'diff' } }
+  { id: 'docs.diff', labelKey: 'sendToDocDiff', target: { nav: 'doc-tools', docTab: 'diff' } },
+  { id: 'docs.preflight', labelKey: 'docToolsTabPreflight', target: { nav: 'doc-tools', docTab: 'preflight' } }
 ];
 
 const TEXT_ACTIONS: SendToAction[] = [
@@ -55,7 +59,8 @@ const TEXT_ACTIONS: SendToAction[] = [
   { id: 'docs.diff', labelKey: 'sendToDocDiff', target: { nav: 'doc-tools', docTab: 'diff' } },
   { id: 'docs.split', labelKey: 'sendToDocSplit', target: { nav: 'doc-tools', docTab: 'split' } },
   { id: 'docs.stats', labelKey: 'sendToDocStats', target: { nav: 'doc-tools', docTab: 'stats' } },
-  { id: 'docs.bookbuilder', labelKey: 'sendToBookBuilder', target: { nav: 'doc-tools', docTab: 'bookbuilder' } }
+  { id: 'docs.bookbuilder', labelKey: 'sendToBookBuilder', target: { nav: 'doc-tools', docTab: 'bookbuilder' } },
+  { id: 'docs.preflight', labelKey: 'docToolsTabPreflight', target: { nav: 'doc-tools', docTab: 'preflight' } }
 ];
 
 const FALLBACK_ACTIONS: SendToAction[] = [

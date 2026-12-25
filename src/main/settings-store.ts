@@ -151,6 +151,18 @@ export function normalizeSettings(raw: unknown): AppSettings {
     miniWindowShortcut: typeof source.miniWindowShortcut === 'string' && source.miniWindowShortcut.trim()
       ? source.miniWindowShortcut
       : undefined,
+    customShortcuts: (() => {
+      if (!source.customShortcuts || typeof source.customShortcuts !== 'object' || Array.isArray(source.customShortcuts)) {
+        return undefined;
+      }
+      const out: Record<string, string> = {};
+      for (const [k, v] of Object.entries(source.customShortcuts as Record<string, unknown>).slice(0, 20)) {
+        if (typeof v === 'string' && v.trim() && v.trim().length <= 60 && k.trim()) {
+          out[k.trim().slice(0, 40)] = v.trim();
+        }
+      }
+      return Object.keys(out).length > 0 ? out : undefined;
+    })(),
     contextMenuEnabled: source.contextMenuEnabled === true,
     folderOutputMode: pick(source.folderOutputMode, FOLDER_OUTPUT_MODES, DEFAULT_SETTINGS.folderOutputMode),
     filenameTemplate: typeof source.filenameTemplate === 'string' ? source.filenameTemplate.slice(0, 200) : '',

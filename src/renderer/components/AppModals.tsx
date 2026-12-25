@@ -117,6 +117,7 @@ const AppModals: React.FC<AppModalsProps> = ({
       {helpOpen && (
         <HelpModal
           outputFormats={outputFormats}
+          customShortcuts={settings.customShortcuts}
           onOpenDocs={onOpenDocsFromHelp}
           onOpenWhatsNew={onOpenWhatsNewFromHelp}
           onClose={onCloseHelp}

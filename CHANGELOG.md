@@ -2,6 +2,14 @@
 
 本文件按版本记录「文件转换助手」的演进摘要；版本亮点亦可在应用内「帮助 → 查看更新日志」离线查看。所有核心转换 100% 离线运行，零遥测、零账号。
 
+## v4.3.0 — 2026-12-25（运行时真实闭环、跨工具送检接力与模块瘦身）
+
+坚持 100% 离线、零新增依赖、零行为回归、100% 兼容 `v4.x` / `v3.x`。
+
+- **阶段 1 · 自定义快捷键全链路生效**：`settings-store.ts` 新增 `customShortcuts` 规范化持久化（重启不丢失）；`shortcuts.ts` 新增 `getEffectiveShortcuts` / `matchesShortcutEvent` / `formatShortcutDisplay`；`App.tsx` 全局 `keydown` 监听与 `HelpModal.tsx` 动态读取生效绑定。
+- **阶段 2 · Local API 主进程宿主接线与 SendTo 接力**：`LocalApiManager.start()` 真实注入 `listWorkflows`（`loadWorkflows`）与 `runWorkflow`（`executeWorkflow`）；`send-to.ts` 为 PDF / DOCX / 表格 / 图片 / 文本统一补齐「外发合规体检」接力入口。
+- **阶段 3 · `doc-replace.ts` 独立职责入口**：新增 `src/converter/doc-replace.ts` 保持与 `doc-search.ts` 原有替换导出 100% 兼容；`package.json` 升至 `4.3.0`，文档与单测同步更新。
+
 ## v4.2.0 — 2026-12-25（桌面端工作台 UI 闭环、本地 API 对齐与四语言收口）
 
 坚持 100% 离线、零新增重型依赖、零遥测、零账号，100% 向下兼容 `v4.x` / `v3.x` 配置。

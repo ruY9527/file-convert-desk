@@ -19,6 +19,7 @@ import { JobQueue } from './job-queue';
 import { assertEnum, assertNonEmptyString } from './ipc/validate';
 import { mergePdfs as mergePdfFiles } from '../converter/pdf-tools';
 import { runPreflightAudit } from '../converter/preflight-audit';
+import { executeWorkflow, loadWorkflows } from './workflow-store';
 
 /** 硬编码回环地址，绝不从配置或环境变量读取 */
 export const LOCAL_API_HOST = '127.0.0.1';
@@ -531,6 +532,9 @@ export class LocalApiManager {
       },
       getJob: jobId => this.jobQueue.getJob(jobId),
       listPresets: () => this.listPresets(),
+      listWorkflows: () => loadWorkflows(userData),
+      runWorkflow: (workflowId, inputPaths, outputDir) =>
+        executeWorkflow({ userDataDir: userData, workflowIdOrName: workflowId, inputPaths, outputDir }),
       runProject: this.runProject
         ? (projectId, force) => this.runProject!(projectId, force)
         : undefined,

@@ -18,6 +18,7 @@ import MainContent, { type PreviewRequest } from './components/MainContent';
 import AppModals from './components/AppModals';
 import { SendToProvider } from './components/SendToMenu';
 import type { SendToAction } from './utils/send-to';
+import { getEffectiveShortcuts, matchesShortcutEvent } from './utils/shortcuts';
 
 type SettingsTab = SettingsTabKey;
 
@@ -219,19 +220,18 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
     }
   }, [handleAppendFiles, t, toast]);
 
-  // v2.6 全局快捷键：1~5 导航、逗号设置、B 折叠侧边栏、O 添加文件、Enter 转换、Esc 关闭弹窗
+  // v4.3 全局快捷键：动态读取 settings.customShortcuts，无自定义时回退默认映射
   useEffect(() => {
+    const shortcuts = getEffectiveShortcuts(settings.customShortcuts);
     const onKeyDown = (event: KeyboardEvent) => {
       const modifier = event.ctrlKey || event.metaKey;
-      // v3.3 阶段 1：全局 Ctrl/Cmd + K 命令面板（输入框内与其他弹窗之上均可用）
-      if (modifier && !event.altKey && event.key.toLowerCase() === 'k') {
+      if (matchesShortcutEvent(event, shortcuts.commandPalette)) {
         event.preventDefault();
         setPaletteOpen(open => !open);
         return;
       }
       const modalOpen = helpOpen || whatsNewOpen || onboardingOpen || docsOpen || previewRequest !== null || redactOpen || !!passwordRequest || taskCenterOpen || duplicatePending !== null || paletteOpen;
-      // v3.4 阶段 1：Ctrl/Cmd + V 仅在非可编辑区触发，避免干扰输入框正常粘贴
-      if (modifier && !event.altKey && event.key.toLowerCase() === 'v' && !modalOpen) {
+      if (matchesShortcutEvent(event, shortcuts.pasteClipboard) && !modalOpen) {
         const target = event.target as HTMLElement | null;
         const editable = target && (
           target.tagName === 'INPUT' || target.tagName === 'TEXTAREA'
@@ -243,30 +243,29 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
           return;
         }
       }
-      if (modifier && !event.altKey && !modalOpen) {
-        const key = event.key.toLowerCase();
-        if (/^[1-6]$/.test(key)) {
+      if (!modalOpen) {
+        if (modifier && !event.altKey && /^[1-6]$/.test(event.key)) {
           event.preventDefault();
-          setActiveNav(NAV_ORDER[Number(key) - 1]);
+          setActiveNav(NAV_ORDER[Number(event.key) - 1]);
           return;
         }
-        if (key === ',') {
+        if (matchesShortcutEvent(event, shortcuts.openSettings)) {
           event.preventDefault();
           setActiveNav('settings');
           return;
         }
-        if (key === 'b') {
+        if (matchesShortcutEvent(event, shortcuts.toggleSidebar)) {
           event.preventDefault();
           toggleSidebar();
           return;
         }
-        if (key === 'o') {
+        if (matchesShortcutEvent(event, shortcuts.addFiles)) {
           event.preventDefault();
           setActiveNav('convert');
           void handleAddMore();
           return;
         }
-        if (event.key === 'Enter') {
+        if (matchesShortcutEvent(event, shortcuts.startConvert)) {
           event.preventDefault();
           if (activeNav === 'convert' && state === 'files-selected') void handleConvert();
           return;
@@ -282,7 +281,7 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [state, activeNav, handleAddMore, handleConvert, handlePasswordCancel, toggleSidebar, handleClipboardPaste,
+  }, [state, activeNav, settings.customShortcuts, handleAddMore, handleConvert, handlePasswordCancel, toggleSidebar, handleClipboardPaste,
     helpOpen, whatsNewOpen, onboardingOpen, docsOpen, previewRequest, redactOpen, passwordRequest, taskCenterOpen, duplicatePending, paletteOpen]);
 
   const titleKey: Record<NavKey, 'tabConvert' | 'tabPdfToolbox' | 'navDocTools' | 'tabHistory' | 'navAutomation' | 'navSettings'> = {

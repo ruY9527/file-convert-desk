@@ -7,6 +7,16 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '4.3.0',
+    date: '2026-12-25',
+    highlights: [
+      '自定义快捷键全链路生效：settings.json 规范化持久化，App 全局监听与 HelpModal 帮助弹窗实时同步',
+      'Local API 主进程宿主接线：真实挂载工作流列表与执行器（GET /api/v1/workflows 与 POST /api/v1/workflows/:id/run）',
+      'SendToMenu 补齐「外发合规体检」接力入口，高频文档格式可一键送检',
+      '新增 src/converter/doc-replace.ts 独立替换职责入口，零回归兼容既有接口'
+    ]
+  },
+  {
     version: '4.2.0',
     date: '2026-12-25',
     highlights: [

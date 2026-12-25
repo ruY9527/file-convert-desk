@@ -4,27 +4,32 @@ import { useTranslation } from '../../i18n/I18nProvider';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { FORMAT_NAMES } from '../utils/file';
 import { X } from './Icons';
+import { formatShortcutDisplay, getEffectiveShortcuts } from '../utils/shortcuts';
 
 interface HelpModalProps {
   outputFormats: FileFormat[];
+  customShortcuts?: Record<string, string>;
   onOpenWhatsNew?: () => void;
   onOpenDocs?: () => void;
   onClose: () => void;
 }
 
-/** v2.6 帮助弹窗：接入 useModalA11y 焦点陷阱，双列结构化快捷键表格 */
-const HelpModal: React.FC<HelpModalProps> = ({ outputFormats, onOpenWhatsNew, onOpenDocs, onClose }) => {
+/** v4.3 帮助弹窗：动态展示生效的自定义快捷键 */
+const HelpModal: React.FC<HelpModalProps> = ({ outputFormats, customShortcuts, onOpenWhatsNew, onOpenDocs, onClose }) => {
   const { t } = useTranslation();
   const dialogRef = useRef<HTMLDivElement>(null);
   const handleClose = useCallback(() => onClose(), [onClose]);
   useModalA11y(dialogRef, handleClose);
 
+  const active = getEffectiveShortcuts(customShortcuts);
   const rows: { keys: string; label: string }[] = [
+    { keys: formatShortcutDisplay(active.commandPalette), label: t('shortcutCommandPalette') },
     { keys: 'Ctrl / ⌘ + 1 ~ 6', label: t('shortcutSwitchNav') },
-    { keys: 'Ctrl / ⌘ + ,', label: t('shortcutSettings') },
-    { keys: 'Ctrl / ⌘ + B', label: t('shortcutToggleSidebar') },
-    { keys: 'Ctrl / ⌘ + O', label: t('shortcutAddFiles') },
-    { keys: 'Ctrl / ⌘ + Enter', label: t('shortcutStartConvert') },
+    { keys: formatShortcutDisplay(active.openSettings), label: t('shortcutSettings') },
+    { keys: formatShortcutDisplay(active.toggleSidebar), label: t('shortcutToggleSidebar') },
+    { keys: formatShortcutDisplay(active.addFiles), label: t('shortcutAddFiles') },
+    { keys: formatShortcutDisplay(active.pasteClipboard), label: t('shortcutPasteClipboard') },
+    { keys: formatShortcutDisplay(active.startConvert), label: t('shortcutStartConvert') },
     { keys: 'Esc', label: t('shortcutCloseModal') }
   ];
 
