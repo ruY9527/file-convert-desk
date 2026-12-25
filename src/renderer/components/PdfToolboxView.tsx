@@ -23,6 +23,9 @@ const BookmarksPanel = React.lazy(() => import('./pdf-tools/BookmarksPanel'));
 const PageNormalizePanel = React.lazy(() => import('./pdf-tools/PageNormalizePanel'));
 const FormPanel = React.lazy(() => import('./pdf-tools/FormPanel'));
 const VisualDiffPanel = React.lazy(() => import('./pdf-tools/VisualDiffPanel'));
+const AnnotationsPanel = React.lazy(() => import('./pdf-tools/AnnotationsPanel'));
+const BatesPanel = React.lazy(() => import('./pdf-tools/BatesPanel'));
+const SheetComposerPanel = React.lazy(() => import('./pdf-tools/SheetComposerPanel'));
 const NUpPanel = React.lazy(() => import('./pdf-tools/NUpPanel'));
 const BookletPanel = React.lazy(() => import('./pdf-tools/BookletPanel'));
 const PdfOrganizer = React.lazy(() => import('./PdfOrganizer'));
@@ -595,6 +598,9 @@ const PdfToolboxView: React.FC<PdfToolboxViewProps> = ({
           initialRightPath={standalonePath?.subTab === 'visual-diff' && standalonePath.role === 'right' ? standalonePath.path : undefined}
         />
       );
+      case 'annotations': return <AnnotationsPanel />;
+      case 'bates': return <BatesPanel />;
+      case 'sheet-composer': return <SheetComposerPanel />;
       default: return null;
     }
   };

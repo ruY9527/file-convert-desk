@@ -20,6 +20,8 @@ import { applyRedactions, RedactRuleConfig, scanSensitiveText } from '../convert
 import { searchDocuments } from '../converter/doc-search';
 import { extractPdfFormsToTable, inspectPdfForm, PdfFormExtractFormat } from '../converter/pdf-form';
 import { mergeTables } from '../converter/table-workbench';
+import { extractPdfAnnotations } from '../converter/pdf-annotations';
+import { applyBatesNumbering } from '../converter/pdf-bates';
 import { runMailMerge, MailMergeTargetFormat, MAIL_MERGE_TARGET_FORMATS } from '../converter/mail-merge';
 import { FileFormat } from '../types';
 import { listPresets } from './preset-store';
@@ -331,6 +333,29 @@ export async function callMcpTool(name: string, args: Record<string, unknown>, d
         includeSourceColumn: args.includeSourceColumn !== false
       }));
     }
+    case 'extract_pdf_annotations': {
+      const inputPath = assertAllowedPath(stringArg(args, 'inputPath'), allowedDirs);
+      return toolSuccess(await extractPdfAnnotations({
+        inputPath,
+        pageRanges: typeof args.pageRanges === 'string' ? args.pageRanges : undefined,
+        includeLinks: args.includeLinks !== false
+      }));
+    }
+    case 'apply_bates_numbering': {
+      const rawInputs = Array.isArray(args.inputPaths) ? args.inputPaths : [];
+      if (rawInputs.length === 0 || !rawInputs.every(p => typeof p === 'string' && p.trim())) {
+        throw new Error('参数 inputPaths 至少需要 1 个有效 PDF 路径');
+      }
+      const inputPaths = rawInputs.map(item => assertAllowedPath(item as string, allowedDirs));
+      const outputDir = assertAllowedPath(stringArg(args, 'outputDir'), allowedDirs);
+      return toolSuccess(await applyBatesNumbering({
+        inputPaths,
+        outputDir,
+        prefix: typeof args.prefix === 'string' ? args.prefix : undefined,
+        digits: typeof args.digits === 'number' ? args.digits : undefined,
+        startNumber: typeof args.startNumber === 'number' ? args.startNumber : undefined
+      }));
+    }
     default:
       throw new Error(`未知工具：${name}`);
   }
@@ -354,7 +379,7 @@ export async function handleMcpRequest(request: unknown, deps: McpToolDeps): Pro
         result: {
           protocolVersion: MCP_PROTOCOL_VERSION,
           capabilities: { tools: {} },
-          serverInfo: { name: MCP_SERVER_NAME, version: deps.version || '3.7.0' }
+          serverInfo: { name: MCP_SERVER_NAME, version: deps.version || '3.8.0' }
         }
       };
     case 'notifications/initialized':

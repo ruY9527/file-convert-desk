@@ -7,6 +7,16 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '3.8.0',
+    date: '2026-12-25',
+    highlights: [
+      'PDF 批注与超链接离线提取：提取高亮/便签/文本标注与安全外链（过滤危险协议），导出 Markdown 读书笔记 / CSV / JSON',
+      'PDF 跨文档贝茨编号与证件/发票 A4 拼版：多份合同连续编号（奇偶页镜像/跳过首页 + 索引 CSV）；身份证 85.6×54mm 真实比例拼版与发票 1/2/4/6/9 宫格 A4',
+      '多文档电子书生成器（Book Builder）：多份 MD / DOCX / HTML / TXT 自然序排章、封面与元数据，一键生成 EPUB 3 或带中文书签 PDF',
+      '跨阶段工作流（Workflow Chain）与 MCP 17 工具：串联转换预设 → PDF Recipe → SHA-256 存证并纳入配置备份；MCP 新增 extract_pdf_annotations / apply_bates_numbering'
+    ]
+  },
+  {
     version: '3.7.0',
     date: '2026-12-25',
     highlights: [

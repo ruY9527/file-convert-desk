@@ -2,6 +2,15 @@
 
 本文件按版本记录「文件转换助手」的演进摘要；版本亮点亦可在应用内「帮助 → 查看更新日志」离线查看。所有核心转换 100% 离线运行，零遥测、零账号。
 
+## v3.8.0 — 2026-12-25（数字出版、票据/法务精修与跨工具工作流版）
+
+坚持 100% 离线、零外部系统工具依赖、零新增重型依赖，不膨胀主侧边栏顶级导航，四语言包与文档同步对齐。
+
+- **阶段 1 · PDF 批注与超链接提取 / 贝茨编号 / 证件与发票 A4 拼版**：新增 `pdf-annotations.ts`（`pdfjs-dist` `getAnnotations()` 离线提取并过滤 `javascript:` 等危险协议，导出 Markdown / CSV / JSON）、`pdf-bates.ts`（跨多份 PDF 连续递增编号、6 锚点、奇偶页镜像、跳过首页与索引 CSV）与 `pdf-sheet-composer.ts`（身份证 `85.6×54mm` 真实比例拼版与发票 1/2/4/6/9 宫格 A4 拼版）；新增 `AnnotationsPanel` / `BatesPanel` / `SheetComposerPanel`。
+- **阶段 2 · 多文档合集 → 电子书生成器（Book Builder）**：新增 `book-builder.ts` 与 `BookBuilderView.tsx`，支持 `.md / .docx / .html / .txt` 自然数字序排章、自定义标题/封面/元数据，生成合法 EPUB 3（`mimetype` 首条 `STORE` 无压缩、`content.opf`、`nav.xhtml`、HTML 安全清洗）或带中文书签的精装 PDF。
+- **阶段 3 · 跨阶段工作流（Workflow Chain）**：新增 `workflow-store.ts`（`userData/workflows.json`，纳入 `backup-service.ts` 备份并 `stripSecrets`）与 `WorkflowPanel.tsx`，串联「转换预设 → 可选 PDF Recipe → 可选 SHA-256 存证校验」。
+- **阶段 4 · CLI / MCP 扩展与发布同步**：本地 MCP Server 扩展至 17 个原子工具（`extract_pdf_annotations` / `apply_bates_numbering`，严格白名单）；`package.json` 升至 `3.8.0`，四套语言包、`CHANGELOG.md`、`README.md`、`release-notes.ts` 与 `website/src/config/site.ts` 同步更新。
+
 ## v3.7.0 — 2026-12-25（工作流接力、书籍/归档精修与全量备份加固版）
 
 坚持 100% 离线、零外部系统工具依赖、零新增重型依赖（复用 `pdf-lib` / `crypto` / `fs` / `jszip` 等），不膨胀主侧边栏顶级导航，四语言包、离线手册与官网同步对齐。

@@ -537,12 +537,13 @@ describe('v3.7 阶段 4：MCP schema 拆分与发布同步', () => {
     expect(serverSrc).not.toContain('export const MCP_TOOLS: McpToolDefinition[] = [');
 
     expect(SERVER_MCP_TOOLS).toBe(SCHEMA_MCP_TOOLS);
-    expect(SCHEMA_MCP_TOOLS).toHaveLength(15);
+    expect(SCHEMA_MCP_TOOLS).toHaveLength(17);
     expect(SCHEMA_MCP_TOOLS.map(t => t.name)).toEqual([
       'convert_document', 'get_document_stats', 'extract_pdf_pages',
       'redact_text', 'diff_documents', 'list_presets', 'list_supported_formats',
       'merge_pdfs', 'compress_pdf', 'run_project', 'search_documents', 'mail_merge',
-      'inspect_pdf_form', 'extract_pdf_forms_to_table', 'merge_tables'
+      'inspect_pdf_form', 'extract_pdf_forms_to_table', 'merge_tables',
+      'extract_pdf_annotations', 'apply_bates_numbering'
     ]);
     for (const tool of SCHEMA_MCP_TOOLS) {
       expect(tool.inputSchema.type).toBe('object');
@@ -557,20 +558,20 @@ describe('v3.7 阶段 4：MCP schema 拆分与发布同步', () => {
       getAllowedDirs: () => []
     };
     const init = await handleMcpRequest({ jsonrpc: '2.0', id: 1, method: 'initialize' }, deps);
-    expect((init?.result as { serverInfo: { version: string } }).serverInfo.version).toBe('3.7.0');
+    expect((init?.result as { serverInfo: { version: string } }).serverInfo.version).toBe('3.8.0');
     const list = await handleMcpRequest({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, deps);
-    expect((list?.result as { tools: unknown[] }).tools).toHaveLength(15);
-    expect(read('src/main/mcp-server.ts')).toContain("deps.version || '3.7.0'");
+    expect((list?.result as { tools: unknown[] }).tools).toHaveLength(17);
+    expect(read('src/main/mcp-server.ts')).toContain("deps.version || '3.8.0'");
   });
 
   test('版本号 3.7.0 全链路同步：package / lock / release-notes / CHANGELOG / README / 官网 / 离线手册', () => {
     const pkg = JSON.parse(read('package.json'));
-    expect(pkg.version).toBe('3.7.0');
+    expect(pkg.version).toBe('3.8.0');
     const lock = JSON.parse(read('package-lock.json'));
     expect(lock.version).toBe('3.7.0');
     expect(lock.packages[''].version).toBe('3.7.0');
 
-    expect(RELEASE_NOTES[0].version).toBe('3.7.0');
+    expect(RELEASE_NOTES[0].version).toBe('3.8.0');
     expect(getReleaseNote('3.7.0')).toBeDefined();
     expect(RELEASE_NOTES[0].highlights.length).toBeGreaterThanOrEqual(4);
     const notesSrc = read('src/renderer/config/release-notes.ts');
@@ -580,7 +581,7 @@ describe('v3.7 阶段 4：MCP schema 拆分与发布同步', () => {
     const changelog = read('CHANGELOG.md');
     expect(changelog).toContain('## v3.7.0');
     expect(changelog).toContain('## v3.6.0');
-    const changelog37 = changelog.split('## v3.6.0')[0];
+    const changelog37 = changelog.split('## v3.7.0')[1]?.split('## v3.6.0')[0] || '';
     for (const needle of ['pdf-booklet.ts', 'file-dedupe.ts', 'batch-rename.ts', 'shell.trashItem', 'SendToMenu', 'BACKUP_SCHEMA_VERSION', 'plugin-configs.json', '429', 'mcp-tools-schema.ts']) {
       expect(changelog37).toContain(needle);
     }
@@ -590,8 +591,8 @@ describe('v3.7 阶段 4：MCP schema 拆分与发布同步', () => {
     expect(readme).toContain('v3.7');
 
     const site = read('website/src/config/site.ts');
-    expect(site).toContain('v3.7 · 完全离线 · MIT 开源');
-    expect(site).toContain('v3.7 · Fully Offline · MIT Open Source');
+    expect(site).toContain('v3.8 · 完全离线 · MIT 开源');
+    expect(site).toContain('v3.8 · Fully Offline · MIT Open Source');
 
     const docs = read('src/renderer/config/offline-docs.ts');
     for (const needle of [

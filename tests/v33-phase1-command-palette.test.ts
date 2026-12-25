@@ -63,7 +63,7 @@ describe('v3.3 阶段 1：Ctrl/Cmd + K 全局命令面板', () => {
       expect(ids.has(id)).toBe(true);
     }
     const allPdfTabs = MENU_GROUPS.flatMap(g => g.items.map(i => i.value));
-    expect(allPdfTabs.length).toBe(19);
+    expect(allPdfTabs.length).toBe(22);
     for (const tab of allPdfTabs) expect(ids.has(`pdf.${tab}`)).toBe(true);
 
     for (const id of ['docs.diff', 'docs.split', 'docs.stats', 'docs.ocr']) expect(ids.has(id)).toBe(true);

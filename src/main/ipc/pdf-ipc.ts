@@ -15,6 +15,11 @@ import {
 import { bookmarksToMarkdown, markdownToBookmarks, PdfBookmarkNode, readPdfBookmarks, writePdfBookmarks } from '../../converter/pdf-bookmarks';
 import { normalizePdfPages, PdfNormalizeOptions } from '../../converter/pdf-page-box';
 import { imposeBooklet, splitPdfSpreads } from '../../converter/pdf-booklet';
+import { extractPdfAnnotations, ExtractPdfAnnotationsOptions } from '../../converter/pdf-annotations';
+import { applyBatesNumbering, BatesNumberingOptions } from '../../converter/pdf-bates';
+import {
+  composeIdCardToA4, composeReceiptsGridToA4, IdCardComposeOptions, ReceiptGridOptions
+} from '../../converter/pdf-sheet-composer';
 import {
   batchFillPdfForm, extractPdfFormsToTable, fillPdfForm, inspectPdfForm,
   PdfFormBatchFillOptions, PdfFormExtractOptions
@@ -332,6 +337,44 @@ export function registerPdfIpc(_ctx: IpcContext): void {
       ...options,
       leftPath: assertNonEmptyString(options.leftPath, '左侧 PDF 路径'),
       rightPath: assertNonEmptyString(options.rightPath, '右侧 PDF 路径')
+    });
+  });
+
+  /* ========== v3.8 阶段 1：PDF 批注提取 / 贝茨编号 / 证件与发票 A4 拼版 ========== */
+
+  ipcMain.handle('pdf-extract-annotations', async (_event, options: ExtractPdfAnnotationsOptions) => {
+    if (!options || typeof options !== 'object') throw new Error('缺少批注提取参数');
+    return extractPdfAnnotations({
+      ...options,
+      inputPath: assertNonEmptyString(options.inputPath, 'PDF 路径')
+    });
+  });
+
+  ipcMain.handle('pdf-bates-numbering', async (_event, options: BatesNumberingOptions) => {
+    if (!options || typeof options !== 'object') throw new Error('缺少贝茨编号参数');
+    return applyBatesNumbering({
+      ...options,
+      inputPaths: Array.isArray(options.inputPaths) ? options.inputPaths : [],
+      outputDir: assertNonEmptyString(options.outputDir, '输出目录')
+    });
+  });
+
+  ipcMain.handle('pdf-compose-id-card', async (_event, options: IdCardComposeOptions) => {
+    if (!options || typeof options !== 'object') throw new Error('缺少证件拼版参数');
+    return composeIdCardToA4({
+      ...options,
+      frontImagePath: assertNonEmptyString(options.frontImagePath, '证件正面图片路径'),
+      outputPath: assertNonEmptyString(options.outputPath, '输出 PDF 路径')
+    });
+  });
+
+  ipcMain.handle('pdf-compose-receipts', async (_event, options: ReceiptGridOptions) => {
+    if (!options || typeof options !== 'object') throw new Error('缺少发票拼版参数');
+    return composeReceiptsGridToA4({
+      ...options,
+      inputPaths: Array.isArray(options.inputPaths) ? options.inputPaths : [],
+      outputPath: assertNonEmptyString(options.outputPath, '输出 PDF 路径'),
+      perSheet: assertEnum(options.perSheet, [1, 2, 4, 6, 9] as const, '每页票据数')
     });
   });
 }

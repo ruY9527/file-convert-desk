@@ -5,9 +5,9 @@ import type { PdfPipelineRecipe, PdfPipelineStep } from '../../../main/pdf-pipel
 
 export type PdfBatchTool = 'watermark' | 'compress' | 'page-numbers' | 'encrypt' | 'strip-metadata';
 
-export type SubTab = 'merge' | 'split' | 'watermark' | 'metadata' | 'outline' | 'images' | 'organize' | 'security' | 'pipeline' | 'images-to-pdf' | 'compress' | 'page-numbers' | 'nup' | 'booklet' | 'annotate' | 'bookmarks' | 'normalize' | 'form' | 'visual-diff';
+export type SubTab = 'merge' | 'split' | 'watermark' | 'metadata' | 'outline' | 'images' | 'organize' | 'security' | 'pipeline' | 'images-to-pdf' | 'compress' | 'page-numbers' | 'nup' | 'booklet' | 'annotate' | 'bookmarks' | 'normalize' | 'form' | 'visual-diff' | 'annotations' | 'bates' | 'sheet-composer';
 
-export type TabKey = 'pdfMergeTab' | 'pdfSplitTab' | 'pdfWatermarkTab' | 'pdfMetadataTab' | 'pdfOutlineTab' | 'pdfToImagesTab' | 'pdfOrganizerTab' | 'pdfSecurityTab' | 'pdfPipelineTab' | 'pdfImagesToPdfTab' | 'pdfCompressTab' | 'pdfPageNumbersTitle' | 'pdfNUpTitle' | 'pdfBookletTab' | 'pdfAnnotateTitle' | 'pdfBookmarksTab' | 'pdfNormalizeTab' | 'pdfFormTab' | 'pdfVisualDiffTab';
+export type TabKey = 'pdfMergeTab' | 'pdfSplitTab' | 'pdfWatermarkTab' | 'pdfMetadataTab' | 'pdfOutlineTab' | 'pdfToImagesTab' | 'pdfOrganizerTab' | 'pdfSecurityTab' | 'pdfPipelineTab' | 'pdfImagesToPdfTab' | 'pdfCompressTab' | 'pdfPageNumbersTitle' | 'pdfNUpTitle' | 'pdfBookletTab' | 'pdfAnnotateTitle' | 'pdfBookmarksTab' | 'pdfNormalizeTab' | 'pdfFormTab' | 'pdfVisualDiffTab' | 'pdfAnnotationsTab' | 'pdfBatesTab' | 'pdfSheetComposerTab';
 
 export const MENU_GROUPS: { titleKey: 'toolboxGroupPage' | 'toolboxGroupTransform' | 'toolboxGroupSecurity'; items: { value: SubTab; key: TabKey }[] }[] = [
   {
@@ -21,7 +21,8 @@ export const MENU_GROUPS: { titleKey: 'toolboxGroupPage' | 'toolboxGroupTransfor
       { value: 'organize', key: 'pdfOrganizerTab' },
       { value: 'images-to-pdf', key: 'pdfImagesToPdfTab' },
       { value: 'nup', key: 'pdfNUpTitle' },
-      { value: 'booklet', key: 'pdfBookletTab' }
+      { value: 'booklet', key: 'pdfBookletTab' },
+      { value: 'sheet-composer', key: 'pdfSheetComposerTab' }
     ]
   },
   {
@@ -39,6 +40,8 @@ export const MENU_GROUPS: { titleKey: 'toolboxGroupPage' | 'toolboxGroupTransfor
       { value: 'annotate', key: 'pdfAnnotateTitle' },
       { value: 'watermark', key: 'pdfWatermarkTab' },
       { value: 'page-numbers', key: 'pdfPageNumbersTitle' },
+      { value: 'bates', key: 'pdfBatesTab' },
+      { value: 'annotations', key: 'pdfAnnotationsTab' },
       { value: 'security', key: 'pdfSecurityTab' },
       { value: 'metadata', key: 'pdfMetadataTab' },
       { value: 'pipeline', key: 'pdfPipelineTab' }

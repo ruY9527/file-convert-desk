@@ -201,6 +201,15 @@ interface ElectronAPI {
   batchRenameExecute(options: import('../converter/batch-rename').BatchRenameOptions): Promise<import('../converter/batch-rename').BatchRenameExecutionResult>;
   batchRenameHistory(): Promise<import('../converter/batch-rename').BatchRenameRecord[]>;
   batchRenameUndo(): Promise<import('../converter/batch-rename').BatchRenameUndoResult>;
+  pdfExtractAnnotations(options: import('../converter/pdf-annotations').ExtractPdfAnnotationsOptions): Promise<import('../converter/pdf-annotations').ExtractPdfAnnotationsResult>;
+  pdfBatesNumbering(options: import('../converter/pdf-bates').BatesNumberingOptions): Promise<import('../converter/pdf-bates').BatesNumberingResult>;
+  pdfComposeIdCard(options: import('../converter/pdf-sheet-composer').IdCardComposeOptions): Promise<string>;
+  pdfComposeReceipts(options: import('../converter/pdf-sheet-composer').ReceiptGridOptions): Promise<{ outputPath: string; itemCount: number; sheetCount: number }>;
+  bookBuild(options: import('../converter/book-builder').BuildBookOptions): Promise<import('../converter/book-builder').BuildBookResult>;
+  workflowsList(): Promise<import('../main/workflow-store').ConversionWorkflow[]>;
+  workflowsSave(raw: unknown): Promise<import('../main/workflow-store').ConversionWorkflow[]>;
+  workflowsDelete(id: string): Promise<import('../main/workflow-store').ConversionWorkflow[]>;
+  workflowRun(workflowIdOrName: string, inputPaths: string[], outputDir: string): Promise<import('../main/workflow-store').WorkflowRunResult>;
   onConversionProgress(callback: (progress: ConversionProgress) => void): void;
   removeConversionProgressListener(): void;
   onHistoryUpdated(callback: () => void): void;

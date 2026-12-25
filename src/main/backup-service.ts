@@ -11,6 +11,7 @@ import { getPresetsPath } from './preset-store';
 import { getPdfRecipesPath } from './pdf-pipeline';
 import { getProjectsPath } from './project-store';
 import { getPluginConfigsPath } from './plugin-loader';
+import { getWorkflowsPath } from './workflow-store';
 
 export const BACKUP_SCHEMA_VERSION = 3;
 /** 仍然向下兼容的最老备份版本（v3 仅新增 projects.json 与 plugin-configs.json，缺失时跳过） */
@@ -18,7 +19,8 @@ export const BACKUP_COMPAT_MIN_VERSION = 2;
 /** 备份包内的可选扩展配置文件（v3 新增，v2 备份缺失不报错） */
 const EXTRA_BACKUP_FILES = [
   { name: 'projects.json', resolve: getProjectsPath, label: '项目配置' },
-  { name: 'plugin-configs.json', resolve: getPluginConfigsPath, label: '插件配置' }
+  { name: 'plugin-configs.json', resolve: getPluginConfigsPath, label: '插件配置' },
+  { name: 'workflows.json', resolve: getWorkflowsPath, label: '工作流配置' }
 ] as const;
 
 export interface BackupManifest {

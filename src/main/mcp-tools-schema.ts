@@ -188,5 +188,34 @@ export const MCP_TOOLS: McpToolDefinition[] = [
       },
       required: ['inputPaths', 'outputPath']
     }
+  },
+  {
+    name: 'extract_pdf_annotations',
+    description: '离线提取白名单目录内 PDF 的高亮/便签/批注与安全超链接（过滤 javascript: 协议）',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        inputPath: { type: 'string', description: '白名单目录内的 PDF 绝对路径' },
+        pageRanges: { type: 'string', description: '可选：页码范围，如 1-10' },
+        includeLinks: { type: 'boolean', description: '可选：是否包含超链接，默认 true' },
+        format: { type: 'string', enum: ['md', 'csv', 'json'], description: '可选：返回格式' }
+      },
+      required: ['inputPath']
+    }
+  },
+  {
+    name: 'apply_bates_numbering',
+    description: '对白名单目录内多份 PDF 执行跨文档连续贝茨编号并输出起止索引 CSV',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        inputPaths: { type: 'array', items: { type: 'string' }, description: '白名单目录内的 PDF 路径列表' },
+        outputDir: { type: 'string', description: '白名单目录内的输出目录' },
+        prefix: { type: 'string', description: '可选：前缀，如 CASE-' },
+        digits: { type: 'number', description: '可选：数字位数（1~12），默认 6' },
+        startNumber: { type: 'number', description: '可选：起始编号，默认 1' }
+      },
+      required: ['inputPaths', 'outputDir']
+    }
   }
 ];

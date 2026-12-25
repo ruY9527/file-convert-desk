@@ -146,11 +146,12 @@ describe('v3.5 阶段 4：MCP 扩展至 12 个原子工具并严格白名单校�
     'convert_document', 'get_document_stats', 'extract_pdf_pages',
     'redact_text', 'diff_documents', 'list_presets', 'list_supported_formats',
     'merge_pdfs', 'compress_pdf', 'run_project', 'search_documents', 'mail_merge',
-    'inspect_pdf_form', 'extract_pdf_forms_to_table', 'merge_tables'
+    'inspect_pdf_form', 'extract_pdf_forms_to_table', 'merge_tables',
+    'extract_pdf_annotations', 'apply_bates_numbering'
   ];
 
   test('工具清单包含 search_documents / mail_merge，默认版本 3.5.0', async () => {
-    expect(MCP_TOOLS).toHaveLength(15);
+    expect(MCP_TOOLS).toHaveLength(17);
     expect(MCP_TOOLS.map(tool => tool.name)).toEqual(allowedToolNames);
     const searchSchema = MCP_TOOLS.find(tool => tool.name === 'search_documents')!;
     expect(searchSchema.inputSchema.required).toEqual(['targetPath', 'query']);
@@ -168,7 +169,7 @@ describe('v3.5 阶段 4：MCP 扩展至 12 个原子工具并严格白名单校�
       getAllowedDirs: () => [path.join(tmp, 'allowed')]
     };
     const init = await handleMcpRequest({ jsonrpc: '2.0', id: 1, method: 'initialize' }, deps);
-    expect((init?.result as { serverInfo: { version: string } }).serverInfo.version).toBe('3.7.0');
+    expect((init?.result as { serverInfo: { version: string } }).serverInfo.version).toBe('3.8.0');
   });
 
   test('search_documents / mail_merge 白名单内成功，越界路径与空白名单一律拒绝', async () => {
@@ -288,7 +289,7 @@ describe('v3.5 阶段 4：App.tsx 结构拆分与发布文档对齐', () => {
 
   test('版本号 / 更新日志 / README / 官网 / 离线手册 / 四语言全部对齐 3.5.0', () => {
     const pkg = JSON.parse(read('package.json'));
-    expect(pkg.version).toBe('3.7.0');
+    expect(pkg.version).toBe('3.8.0');
     expect(pkg.dependencies).not.toHaveProperty('axios');
     expect(pkg.dependencies).not.toHaveProperty('puppeteer');
     expect(pkg.dependencies).not.toHaveProperty('sharp');
@@ -296,12 +297,12 @@ describe('v3.5 阶段 4：App.tsx 结构拆分与发布文档对齐', () => {
     const note = getReleaseNote('3.5.0');
     expect(note).toBeDefined();
     expect(note!.highlights.length).toBeGreaterThanOrEqual(4);
-    expect(RELEASE_NOTES[0].version).toBe('3.7.0');
+    expect(RELEASE_NOTES[0].version).toBe('3.8.0');
     expect(read('CHANGELOG.md')).toContain('## v3.5.0');
     expect(read('README.md')).toContain('v3.5');
     const site = read('website/src/config/site.ts');
-    expect(site).toContain('v3.7 · 完全离线');
-    expect(site).toContain('v3.7 · Fully Offline');
+    expect(site).toContain('v3.8 · 完全离线');
+    expect(site).toContain('v3.8 · Fully Offline');
     const docs = read('src/renderer/config/offline-docs.ts');
     for (const needle of [
       'fcd mail-merge', 'fcd search', '--auto-bookmarks', 'pdf normalize',

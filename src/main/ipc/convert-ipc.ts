@@ -41,6 +41,8 @@ import {
   OcrOutputFormat, PdfOcrResult, PdfOcrRunRequest, ocrExtensionForFormat, runPdfOcr
 } from '../../converter/pdf-ocr';
 import { renderHtmlToPdf } from '../pdf-renderer';
+import { buildBook, BuildBookOptions } from '../../converter/book-builder';
+import { deleteWorkflow, executeWorkflow, loadWorkflows, upsertWorkflow } from '../workflow-store';
 import { loadSettings } from '../settings-store';
 import { loadHistory } from '../history-store';
 import { checkDuplicates, DuplicateCheckItem, DuplicateCheckResult } from '../duplicate-check';
@@ -637,6 +639,31 @@ export function registerConvertIpc(ctx: IpcContext): void {
     if (result.restored.length > 0) saveRenameHistory(renameHistoryPath(), result.remaining);
     return result;
   });
+
+  /* ========== v3.8 阶段 2 & 3：电子书生成器 & 跨阶段工作流 ========== */
+
+  ipcMain.handle('book-build', async (_event, options: BuildBookOptions) => {
+    assertObject(options, '电子书参数');
+    return buildBook({
+      ...options,
+      outputPath: assertNonEmptyString(options.outputPath, '输出路径'),
+      htmlToPdf: renderHtmlToPdf
+    });
+  });
+
+  ipcMain.handle('workflows-list', async () => loadWorkflows(app.getPath('userData')));
+  ipcMain.handle('workflows-save', async (_event, raw: unknown) => upsertWorkflow(app.getPath('userData'), raw));
+  ipcMain.handle('workflows-delete', async (_event, id: string) =>
+    deleteWorkflow(app.getPath('userData'), assertNonEmptyString(id, '工作流 ID')));
+  ipcMain.handle('workflow-run', async (
+    _event, workflowIdOrName: string, inputPaths: string[], outputDir: string
+  ) => executeWorkflow({
+    userDataDir: app.getPath('userData'),
+    workflowIdOrName: assertNonEmptyString(workflowIdOrName, '工作流 ID'),
+    inputPaths: Array.isArray(inputPaths) ? inputPaths : [],
+    outputDir: assertNonEmptyString(outputDir, '输出目录'),
+    converter: ctx.converter
+  }));
 
   ipcMain.handle('url-fetch-convert', async (
     _event, rawUrl: string, targetFormat: FileFormat

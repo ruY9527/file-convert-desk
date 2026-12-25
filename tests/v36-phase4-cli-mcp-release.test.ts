@@ -71,7 +71,7 @@ describe('v3.6 Phase 4: CLI, MCP (15 tools), CSS Modularization & Version Sync',
   });
 
   test('MCP 扩展至 15 个原子工具并严格执行白名单越界拦截', async () => {
-    expect(MCP_TOOLS.length).toBe(15);
+    expect(MCP_TOOLS.length).toBe(17);
     const names = MCP_TOOLS.map(t => t.name);
     expect(names).toEqual(expect.arrayContaining([
       'inspect_pdf_form', 'extract_pdf_forms_to_table', 'merge_tables'
@@ -108,7 +108,7 @@ describe('v3.6 Phase 4: CLI, MCP (15 tools), CSS Modularization & Version Sync',
 
   test('global.css 已模块化拆分且 package.json 版本为 3.6.0', () => {
     const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../package.json'), 'utf-8'));
-    expect(pkg.version).toBe('3.7.0');
+    expect(pkg.version).toBe('3.8.0');
 
     const stylesDir = path.resolve(__dirname, '../src/renderer/styles');
     const globalCss = fs.readFileSync(path.join(stylesDir, 'global.css'), 'utf-8');

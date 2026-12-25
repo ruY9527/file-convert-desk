@@ -11,6 +11,7 @@ const DocSearchView = React.lazy(() => import('./DocSearchView'));
 const TableWorkbenchView = React.lazy(() => import('./TableWorkbenchView'));
 const ImageBatchView = React.lazy(() => import('./ImageBatchView'));
 const FileOrganizeView = React.lazy(() => import('./FileOrganizeView'));
+const BookBuilderView = React.lazy(() => import('./BookBuilderView'));
 
 export type DocToolsTab =
   | 'diff'
@@ -22,7 +23,8 @@ export type DocToolsTab =
   | 'docsearch'
   | 'tables'
   | 'imagebatch'
-  | 'organize';
+  | 'organize'
+  | 'bookbuilder';
 
 interface DocToolsViewProps {
   /** 打开预览校对态（复用 PreviewModal 编辑模式） */
@@ -54,7 +56,8 @@ const DOC_TOOL_GROUPS: {
     titleKey: 'docToolsGroupData',
     items: [
       { key: 'mailmerge', labelKey: 'docToolsTabMailMerge' },
-      { key: 'tables', labelKey: 'docToolsTabTables' }
+      { key: 'tables', labelKey: 'docToolsTabTables' },
+      { key: 'bookbuilder', labelKey: 'docToolsTabBookBuilder' }
     ]
   },
   {
@@ -95,6 +98,7 @@ const DocToolsView: React.FC<DocToolsViewProps> = ({ onOpenProofread, externalPa
       case 'tables': return <TableWorkbenchView externalPaths={effectivePaths} />;
       case 'imagebatch': return <ImageBatchView externalPaths={effectivePaths} />;
       case 'organize': return <FileOrganizeView externalPaths={effectivePaths} />;
+      case 'bookbuilder': return <BookBuilderView externalPaths={effectivePaths} />;
       default: return null;
     }
   };

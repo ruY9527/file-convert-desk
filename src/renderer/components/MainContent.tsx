@@ -11,6 +11,7 @@ import SystemIntegrationPanel from './SystemIntegrationPanel';
 import WatchFolderPanel from './WatchFolderPanel';
 import ScheduledTasksPanel from './ScheduledTasksPanel';
 import ProjectBuildPanel from './ProjectBuildPanel';
+import WorkflowPanel from './WorkflowPanel';
 import PluginsPanel from './PluginsPanel';
 import LocalApiPanel from './LocalApiPanel';
 import McpPanel from './McpPanel';
@@ -307,6 +308,7 @@ const MainContent: React.FC<MainContentProps> = ({
                 <ProjectBuildPanel presets={presets} />
               </div>
             )}
+            {isElectron && <WorkflowPanel presets={presets} />}
             <div className="card">
               {isElectron && (
                 <WatchFolderPanel settings={settings} presets={presets} onSettingsChange={updateSettings} standalone />

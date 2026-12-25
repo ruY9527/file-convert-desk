@@ -347,6 +347,26 @@ contextBridge.exposeInMainWorld('electronAPI', {
   batchRenameUndo: (): Promise<import('../converter/batch-rename').BatchRenameUndoResult> =>
     ipcRenderer.invoke('batch-rename-undo'),
 
+  // v3.8：PDF 批注/贝茨编号/证件与发票 A4 拼版 / 电子书生成器 / 跨阶段工作流
+  pdfExtractAnnotations: (options: import('../converter/pdf-annotations').ExtractPdfAnnotationsOptions): Promise<import('../converter/pdf-annotations').ExtractPdfAnnotationsResult> =>
+    ipcRenderer.invoke('pdf-extract-annotations', options),
+  pdfBatesNumbering: (options: import('../converter/pdf-bates').BatesNumberingOptions): Promise<import('../converter/pdf-bates').BatesNumberingResult> =>
+    ipcRenderer.invoke('pdf-bates-numbering', options),
+  pdfComposeIdCard: (options: import('../converter/pdf-sheet-composer').IdCardComposeOptions): Promise<string> =>
+    ipcRenderer.invoke('pdf-compose-id-card', options),
+  pdfComposeReceipts: (options: import('../converter/pdf-sheet-composer').ReceiptGridOptions): Promise<{ outputPath: string; itemCount: number; sheetCount: number }> =>
+    ipcRenderer.invoke('pdf-compose-receipts', options),
+  bookBuild: (options: import('../converter/book-builder').BuildBookOptions): Promise<import('../converter/book-builder').BuildBookResult> =>
+    ipcRenderer.invoke('book-build', options),
+  workflowsList: (): Promise<import('../main/workflow-store').ConversionWorkflow[]> =>
+    ipcRenderer.invoke('workflows-list'),
+  workflowsSave: (raw: unknown): Promise<import('../main/workflow-store').ConversionWorkflow[]> =>
+    ipcRenderer.invoke('workflows-save', raw),
+  workflowsDelete: (id: string): Promise<import('../main/workflow-store').ConversionWorkflow[]> =>
+    ipcRenderer.invoke('workflows-delete', id),
+  workflowRun: (workflowIdOrName: string, inputPaths: string[], outputDir: string): Promise<import('../main/workflow-store').WorkflowRunResult> =>
+    ipcRenderer.invoke('workflow-run', workflowIdOrName, inputPaths, outputDir),
+
   onConversionProgress: (callback: (progress: ConversionProgress) => void) => {
     ipcRenderer.on('conversion-progress', (_, progress) => callback(progress));
   },
