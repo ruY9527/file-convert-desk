@@ -23,6 +23,10 @@ import { mergePdfsSideBySide } from '../converter/pdf-side-by-side';
 import { diffStructuredFiles, formatDataDiffMarkdown } from '../converter/data-diff';
 import { buildStaticSiteZip } from '../converter/static-site-builder';
 import { formatDirTreeMarkdown, generateDirTreeReport } from '../converter/dir-tree-report';
+import { buildMarkdownSlidesFile } from '../converter/md-slides';
+import { formatTableSummaryMarkdown, summarizeTable } from '../converter/table-summary';
+import { inferSchema, loadStructuredData, validateAgainstSchema } from '../converter/schema-validator';
+import { lintDirectoryFilenames } from '../converter/filename-lint';
 import {
   applyPreflightSafeFixes,
   formatPreflightHtml,
@@ -563,6 +567,47 @@ export async function runCli(argv: string[], options: CliRunOptions = {}): Promi
         presets,
         presets.map(p => `${p.id}\t${p.name}\t${p.targetFormat}`).join('\n') || '（暂无预设）'
       );
+    }
+
+    // v5.1：fcd slides <input.md> -o <out.html> [--title NAME] [--json]
+    if (command === 'slides') {
+      const input = positionals[0];
+      if (!input || !values.output) return fail('用法：fcd slides <input.md> -o <out.html> [--title NAME] [--json]');
+      const res = buildMarkdownSlidesFile(input, values.output, values.title);
+      return emit(res, `已生成离线幻灯片：${res.outputPath}（${res.slideCount} 页）`);
+    }
+
+    // v5.1：fcd table-summary <file> --column GROUP [--query VALUE_COL] [--json]
+    if (command === 'table-summary') {
+      const filePath = positionals[0];
+      if (!filePath || !values.column) return fail('用法：fcd table-summary <file> --column GROUP [--query VALUE_COL] [--json]');
+      const res = summarizeTable(filePath, values.column, values.query);
+      return emit(res, formatTableSummaryMarkdown(res));
+    }
+
+    // v5.1：fcd schema-infer <sample.json|yaml> [--json]
+    if (command === 'schema-infer') {
+      const filePath = positionals[0];
+      if (!filePath) return fail('用法：fcd schema-infer <sample.json|yaml> [--json]');
+      const schema = inferSchema(loadStructuredData(filePath));
+      return emit(schema, JSON.stringify(schema, null, 2));
+    }
+
+    // v5.1：fcd schema-validate <sample> <target> [--json]
+    if (command === 'schema-validate') {
+      const [samplePath, targetPath] = positionals;
+      if (!samplePath || !targetPath) return fail('用法：fcd schema-validate <sample> <target> [--json]');
+      const schema = inferSchema(loadStructuredData(samplePath));
+      const res = validateAgainstSchema(loadStructuredData(targetPath), schema);
+      return { exitCode: res.valid ? 0 : 2, stdout: json ? JSON.stringify(res) : (res.valid ? '校验通过' : res.issues.map(i => `${i.path}: ${i.message}`).join('\n')) };
+    }
+
+    // v5.1：fcd filename-lint <dir> [--json]
+    if (command === 'filename-lint') {
+      const dir = positionals[0];
+      if (!dir) return fail('用法：fcd filename-lint <dir> [--json]');
+      const res = lintDirectoryFilenames(dir);
+      return { exitCode: res.issueCount === 0 ? 0 : 2, stdout: json ? JSON.stringify(res) : (res.issueCount === 0 ? '命名规范体检通过' : res.issues.map(i => `[${i.code}] ${i.fileName}: ${i.message}`).join('\n')) };
     }
 
     // v4.9：fcd pdf-analyze <file> [--json]

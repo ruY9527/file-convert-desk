@@ -7,6 +7,16 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '5.1.0',
+    date: '2026-12-25',
+    highlights: [
+      'PDF 骑缝章自动切片与多页盖章（合同/标书防替换）',
+      'Markdown 一键编译为单文件离线 HTML 幻灯片（←/→ 翻页、深浅色、打印友好）',
+      '表格分组汇总（count/sum/avg/min/max）、轻量 Schema 推断与校验、跨平台文件名规范体检',
+      'SendToMenu 补齐 v5.0 新面板接力入口与 5 个新 CLI 子命令'
+    ]
+  },
+  {
     version: '5.0.0',
     date: '2026-12-25',
     highlights: [

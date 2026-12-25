@@ -30,12 +30,16 @@ const PDF_ACTIONS: SendToAction[] = [
   { id: 'pdf.bates', labelKey: 'sendToBates', target: { nav: 'pdf-toolbox', subTab: 'bates' } },
   { id: 'docs.ocr', labelKey: 'sendToOcr', target: { nav: 'doc-tools', docTab: 'ocr' } },
   { id: 'docs.docsearch', labelKey: 'sendToDocSearch', target: { nav: 'doc-tools', docTab: 'docsearch' } },
-  { id: 'docs.preflight', labelKey: 'docToolsTabPreflight', target: { nav: 'doc-tools', docTab: 'preflight' } }
+  { id: 'docs.preflight', labelKey: 'docToolsTabPreflight', target: { nav: 'doc-tools', docTab: 'preflight' } },
+  { id: 'pdf.analyzer', labelKey: 'pdfAnalyzerTab', target: { nav: 'pdf-toolbox', subTab: 'analyzer' } },
+  { id: 'pdf.coverToc', labelKey: 'pdfCoverTocTab', target: { nav: 'pdf-toolbox', subTab: 'cover-toc' } },
+  { id: 'docs.delivery', labelKey: 'docToolsTabDelivery', target: { nav: 'doc-tools', docTab: 'delivery' } }
 ];
 
 const SPREADSHEET_ACTIONS: SendToAction[] = [
   { id: 'docs.tables', labelKey: 'sendToTableWorkbench', target: { nav: 'doc-tools', docTab: 'tables' } },
   { id: 'docs.mailmerge', labelKey: 'sendToMailMerge', target: { nav: 'doc-tools', docTab: 'mailmerge' } },
+  { id: 'docs.tableprivacy', labelKey: 'docToolsTabTablePrivacy', target: { nav: 'doc-tools', docTab: 'tableprivacy' } },
   { id: 'docs.preflight', labelKey: 'docToolsTabPreflight', target: { nav: 'doc-tools', docTab: 'preflight' } }
 ];
 
@@ -43,6 +47,7 @@ const IMAGE_ACTIONS: SendToAction[] = [
   { id: 'docs.imagebatch', labelKey: 'sendToImageBatch', target: { nav: 'doc-tools', docTab: 'imagebatch' } },
   { id: 'pdf.imagesToPdf', labelKey: 'sendToImagesToPdf', target: { nav: 'pdf-toolbox', subTab: 'images-to-pdf' } },
   { id: 'docs.ocr', labelKey: 'sendToOcr', target: { nav: 'doc-tools', docTab: 'ocr' } },
+  { id: 'docs.contactsheet', labelKey: 'docToolsTabContactSheet', target: { nav: 'doc-tools', docTab: 'contactsheet' } },
   { id: 'docs.preflight', labelKey: 'docToolsTabPreflight', target: { nav: 'doc-tools', docTab: 'preflight' } }
 ];
 
@@ -51,6 +56,7 @@ const OFFICE_ACTIONS: SendToAction[] = [
   { id: 'docs.stats', labelKey: 'sendToDocStats', target: { nav: 'doc-tools', docTab: 'stats' } },
   { id: 'docs.bookbuilder', labelKey: 'sendToBookBuilder', target: { nav: 'doc-tools', docTab: 'bookbuilder' } },
   { id: 'docs.diff', labelKey: 'sendToDocDiff', target: { nav: 'doc-tools', docTab: 'diff' } },
+  { id: 'docs.delivery', labelKey: 'docToolsTabDelivery', target: { nav: 'doc-tools', docTab: 'delivery' } },
   { id: 'docs.preflight', labelKey: 'docToolsTabPreflight', target: { nav: 'doc-tools', docTab: 'preflight' } }
 ];
 
