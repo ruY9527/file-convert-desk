@@ -15,6 +15,9 @@ import { extractPdfAnnotations } from '../converter/pdf-annotations';
 import { applyBatesNumbering } from '../converter/pdf-bates';
 import { buildBook, sortChaptersNaturally } from '../converter/book-builder';
 import { executeWorkflow, exportSingleWorkflow, importSingleWorkflow, loadWorkflows } from '../main/workflow-store';
+import { inspectOfficeMetadata, stripOfficeMetadata } from '../converter/office-metadata';
+import { buildDeliveryPackage } from '../converter/delivery-packager';
+import { maskTableColumns, profileTable, ColumnMaskStrategy } from '../converter/table-privacy';
 import {
   applyPreflightSafeFixes,
   formatPreflightHtml,
@@ -555,6 +558,58 @@ export async function runCli(argv: string[], options: CliRunOptions = {}): Promi
         presets,
         presets.map(p => `${p.id}\t${p.name}\t${p.targetFormat}`).join('\n') || '（暂无预设）'
       );
+    }
+
+    // v4.8：fcd meta inspect <file> | strip <file> -o <outFile> [--json]
+    if (command === 'meta') {
+      const sub = positionals[0];
+      const filePath = positionals[1];
+      if (!filePath) return fail('用法：fcd meta inspect <file> | strip <file> -o <outFile> [--json]');
+      if (sub === 'inspect') {
+        const info = await inspectOfficeMetadata(filePath);
+        return emit(info, `${info.filePath}\n字段：${info.populatedFields.join(', ') || '（无）'}`);
+      }
+      if (sub === 'strip') {
+        if (!values.output) return fail('请通过 -o 指定输出副本路径');
+        const res = await stripOfficeMetadata(filePath, values.output);
+        return emit(res, `已清空 ${res.removedFields.length} 项元数据 → ${res.outputPath}`);
+      }
+      return fail('用法：fcd meta inspect <file> | strip <file> -o <outFile>');
+    }
+
+    // v4.8：fcd package <files...> -o <out.zip> [--title NAME] [--json]
+    if (command === 'package') {
+      if (positionals.length === 0 || !values.output) {
+        return fail('用法：fcd package <files...> -o <out.zip> [--title NAME] [--json]');
+      }
+      const res = await buildDeliveryPackage({
+        inputPaths: positionals,
+        outputZipPath: values.output,
+        packageName: values.title
+      });
+      return emit(res, `已生成交付封包：${res.outputZipPath}（${res.manifest.fileCount} 个文件）`);
+    }
+
+    // v4.8：fcd table-privacy profile <file> | mask <file> -o <out> --column col:strategy,... [--json]
+    if (command === 'table-privacy') {
+      const sub = positionals[0];
+      const filePath = positionals[1];
+      if (!filePath) return fail('用法：fcd table-privacy profile <file> | mask <file> -o <out> --column col:strategy,...');
+      if (sub === 'profile') {
+        const res = profileTable(filePath);
+        return emit(res, res.columns.map(c => `${c.name}\t${c.inferredType}\tnull=${c.nullCount}\tunique=${c.uniqueCount}`).join('\n'));
+      }
+      if (sub === 'mask') {
+        if (!values.output || !values.column) return fail('请指定 -o 输出路径与 --column col:strategy');
+        const rules: Record<string, ColumnMaskStrategy> = {};
+        for (const pair of values.column.split(',')) {
+          const [col, strat] = pair.split(':').map(s => s.trim());
+          if (col && strat) rules[col] = strat as ColumnMaskStrategy;
+        }
+        const res = maskTableColumns({ inputPath: filePath, outputPath: values.output, rules });
+        return emit(res, `已完成列级脱敏 → ${res.outputPath}`);
+      }
+      return fail('用法：fcd table-privacy profile <file> | mask <file> -o <out> --column col:strategy,...');
     }
 
     // v4.7：fcd preflight <files-or-dirs...> [--profile general|legal|finance|dev-secrets] [--keywords a,b] [--fix-dir DIR] [--format md|html|json] [--fail-on high|medium] [--output PATH] [--json]

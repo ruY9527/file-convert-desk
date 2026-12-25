@@ -11,6 +11,7 @@ import { getPdfMetadata } from './pdf-tools';
 import { readTextWithEncoding } from './text-encoding';
 import { extractDocText } from './doc-text';
 import { escapeFormulaCell } from './pdf-form';
+import { detectOfficeMetaFormat, inspectOfficeMetadata, stripOfficeMetadata } from './office-metadata';
 
 export type PreflightSeverity = 'high' | 'medium' | 'low';
 export type PreflightExportFormat = 'md' | 'html' | 'json';
@@ -32,6 +33,7 @@ export interface PreflightFinding {
     | 'pdf-unflattened-form'
     | 'pdf-metadata'
     | 'pdf-dangerous-link'
+    | 'office-metadata'
     | 'csv-formula-injection'
     | 'image-exif-risk'
     | 'empty-file'
@@ -381,6 +383,19 @@ export async function runPreflightAudit(
           }
         } catch { /* ignore encrypted or scanned PDF */ }
       } else if (OFFICE_DOC_EXTS.has(ext)) {
+        if (detectOfficeMetaFormat(filePath)) {
+          try {
+            const meta = await inspectOfficeMetadata(filePath);
+            if (meta.populatedFields.length > 0) {
+              pushFinding({
+                filePath, fileName, severity: 'medium', code: 'office-metadata',
+                message: `包含 ${meta.populatedFields.length} 项隐藏元数据（${meta.populatedFields.join('、')}）`,
+                count: meta.populatedFields.length,
+                fixHint: '使用「安全修复副本」或 fcd meta strip 清空隐藏元数据'
+              });
+            }
+          } catch { /* ignore malformed archive */ }
+        }
         try {
           const extracted = await extractDocText(filePath);
           const docText = (extracted.text || '').slice(0, MAX_SCAN_CHARS);
@@ -570,6 +585,10 @@ export async function applyPreflightSafeFixes(
         fs.writeFileSync(outPath, stripped);
         fixedFiles.push(outPath);
         actions.push({ fileName, action: 'png-strip-metadata', outputPath: outPath });
+      } else if (detectOfficeMetaFormat(src)) {
+        await stripOfficeMetadata(src, outPath);
+        fixedFiles.push(outPath);
+        actions.push({ fileName, action: 'office-strip-metadata', outputPath: outPath });
       } else {
         skippedFiles.push(src);
       }

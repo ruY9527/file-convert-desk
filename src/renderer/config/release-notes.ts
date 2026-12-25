@@ -7,6 +7,16 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '4.8.0',
+    date: '2026-12-25',
+    highlights: [
+      'Office / EPUB 隐藏元数据查看与隐私清空：补齐 .docx/.xlsx/.pptx/.epub 隐私盲区并接入 Pre-flight 自动修复',
+      'PDF 封面页与可跳转目录页生成器：自动生成 A4 封面页与带 /Link 跳转注解的目录页并偏移正文页码',
+      '合规交付封包中心（Delivery Packager）：一键生成含 SHA256SUMS / MANIFEST / INDEX 与合规报告的交付 ZIP',
+      '表格字段画像与列级匿名化脱敏：自动推断字段类型/空值率/唯一值，支持按列掩码/邮箱/手机/哈希/删列脱敏'
+    ]
+  },
+  {
     version: '4.7.0',
     date: '2026-12-25',
     highlights: [

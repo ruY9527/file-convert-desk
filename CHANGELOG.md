@@ -2,6 +2,15 @@
 
 本文件按版本记录「文件转换助手」的演进摘要；版本亮点亦可在应用内「帮助 → 查看更新日志」离线查看。所有核心转换 100% 离线运行，零遥测、零账号。
 
+## v4.8.0 — 2026-12-25（Office 隐私净化、PDF 封面目录、交付封包与表格匿名化）
+
+坚持 100% 离线、零新增外部/重型依赖、绝不覆盖源文件、零遥测、零账号。
+
+- **阶段 1 · Office / EPUB 元数据查看与隐私清空**：新增 `src/converter/office-metadata.ts`，支持 `.docx`/`.xlsx`/`.pptx`/`.epub` 隐藏元数据读取与安全清空副本；已接入 `preflight-audit.ts` 体检扫描与一键安全修复。
+- **阶段 2 · PDF 封面页与可跳转目录页生成器**：新增 `src/converter/pdf-cover-toc.ts`，生成 A4 封面页与带可点击 `/Link` 跳转注解的目录页，自动偏移正文页码。
+- **阶段 3 · 交付封包中心 & 表格字段画像与列级匿名化**：新增 `src/converter/delivery-packager.ts`（内置 `SHA256SUMS.txt` / `MANIFEST.json` / `INDEX.md` / 合规体检报告的交付 `.zip`）与 `src/converter/table-privacy.ts`（类型/空值/唯一值画像 + 按列 `phone`/`email`/`mask`/`sha256`/`clear`/`drop` 脱敏并防 CSV 公式注入）。
+- **阶段 4 · CLI 全链路对齐与发布同步**：`fcd` 新增 `meta inspect|strip`、`package`、`table-privacy profile|mask`；`package.json` 升至 `4.8.0`，文档与单测同步更新。
+
 ## v4.7.0 — 2026-12-25（工作流模板透传、目录级合规扫描与 Pre-5.0 稳定化）
 
 坚持 100% 离线、零新增依赖、零遥测、零账号，100% 向下兼容 `v4.x` / `v3.x`。
