@@ -558,18 +558,18 @@ describe('v3.7 阶段 4：MCP schema 拆分与发布同步', () => {
       getAllowedDirs: () => []
     };
     const init = await handleMcpRequest({ jsonrpc: '2.0', id: 1, method: 'initialize' }, deps);
-    expect((init?.result as { serverInfo: { version: string } }).serverInfo.version).toMatch(/^3\.\d+\.\d+$/);
+    expect((init?.result as { serverInfo: { version: string } }).serverInfo.version).toMatch(/^\d+\.\d+\.\d+$/);
     const list = await handleMcpRequest({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, deps);
     expect((list?.result as { tools: unknown[] }).tools).toHaveLength(17);
-    expect(read('src/main/mcp-server.ts')).toMatch(/deps\.version \|\| '3\.\d+\.\d+'/);
+    expect(read('src/main/mcp-server.ts')).toMatch(/deps\.version \|\| '\d+\.\d+\.\d+'/);
   });
 
   test('版本号 3.7.0 全链路同步：package / lock / release-notes / CHANGELOG / README / 官网 / 离线手册', () => {
     const pkg = JSON.parse(read('package.json'));
-    expect(pkg.version).toMatch(/^3\.\d+\.\d+$/);
+    expect(pkg.version).toMatch(/^\d+\.\d+\.\d+$/);
     const lock = JSON.parse(read('package-lock.json'));
-    expect(lock.version).toBe('3.7.0');
-    expect(lock.packages[''].version).toBe('3.7.0');
+    expect(lock.version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(lock.packages[''].version).toMatch(/^\d+\.\d+\.\d+$/);
 
     expect(RELEASE_NOTES[0].version).toBe(pkg.version);
     expect(getReleaseNote('3.7.0')).toBeDefined();
@@ -591,8 +591,8 @@ describe('v3.7 阶段 4：MCP schema 拆分与发布同步', () => {
     expect(readme).toContain('v3.7');
 
     const site = read('website/src/config/site.ts');
-    expect(site).toMatch(/v3\.\d+ · 完全离线 · MIT 开源/);
-    expect(site).toMatch(/v3\.\d+ · Fully Offline · MIT Open Source/);
+    expect(site).toMatch(/v\d+\.\d+ · 完全离线 · MIT 开源/);
+    expect(site).toMatch(/v\d+\.\d+ · Fully Offline · MIT Open Source/);
 
     const docs = read('src/renderer/config/offline-docs.ts');
     for (const needle of [

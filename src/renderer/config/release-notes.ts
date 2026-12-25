@@ -7,6 +7,16 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '4.0.0',
+    date: '2026-12-25',
+    highlights: [
+      '外发前合规与质量体检中心（Pre-flight Audit）：离线检测敏感隐私信息、PDF 未展平表单与隐藏元数据、JPEG EXIF 风险与 CSV 公式注入，支持导出 Markdown / HTML 报告',
+      'Workflow Studio v2 多节点自动化管道：支持 steps[] 自由编排与启停，100% 向下兼容 v3.x 工作流',
+      '自定义快捷键与冲突检测：新增 shortcuts.ts 规范化、冲突检测与默认映射',
+      '团队规范包（.fcd-bundle.json）：一键导出/导入预设 + PDF Recipe + 工作流，强制 stripSecrets 绝不携带密钥'
+    ]
+  },
+  {
     version: '3.9.0',
     date: '2026-12-25',
     highlights: [

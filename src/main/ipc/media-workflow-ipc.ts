@@ -3,6 +3,12 @@
  * 纯结构重构：所有 IPC channel 名、参数校验与返回值保持零变更。
  */
 import { app, ipcMain } from 'electron';
+import * as fs from 'fs';
+import * as path from 'path';
+import {
+  formatPreflightHtml, formatPreflightMarkdown, PreflightReport, runPreflightAudit
+} from '../../converter/preflight-audit';
+import { exportWorkspaceBundle, importWorkspaceBundle } from '../bundle-service';
 import {
   cleanTable, inspectTable, mergeTables, splitTable,
   TableCleanOptions, TableMergeOptions, TableSplitOptions
@@ -80,4 +86,25 @@ export function registerMediaWorkflowIpc(ctx: IpcContext): void {
     outputDir: assertNonEmptyString(outputDir, '输出目录'),
     converter: ctx.converter
   }));
+
+  /* ========== v4.0：外发前合规体检 & 团队规范包 ========== */
+
+  ipcMain.handle('preflight-audit', async (_event, inputPaths: string[]) =>
+    runPreflightAudit(Array.isArray(inputPaths) ? inputPaths : []));
+
+  ipcMain.handle('preflight-export', async (
+    _event, report: PreflightReport, format: 'md' | 'html', outputPath: string
+  ) => {
+    const out = path.resolve(assertNonEmptyString(outputPath, '导出路径'));
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    const content = format === 'html' ? formatPreflightHtml(report) : formatPreflightMarkdown(report);
+    fs.writeFileSync(out, content, 'utf-8');
+    return out;
+  });
+
+  ipcMain.handle('bundle-export', async (_event, outputPath: string) =>
+    exportWorkspaceBundle(app.getPath('userData'), assertNonEmptyString(outputPath, '导出路径')));
+
+  ipcMain.handle('bundle-import', async (_event, bundlePath: string) =>
+    importWorkspaceBundle(app.getPath('userData'), assertNonEmptyString(bundlePath, '规范包路径')));
 }

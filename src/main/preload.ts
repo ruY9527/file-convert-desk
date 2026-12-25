@@ -367,6 +367,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
   workflowRun: (workflowIdOrName: string, inputPaths: string[], outputDir: string): Promise<import('../main/workflow-store').WorkflowRunResult> =>
     ipcRenderer.invoke('workflow-run', workflowIdOrName, inputPaths, outputDir),
 
+  // v4.0：外发前合规体检 & 团队规范包
+  preflightAudit: (inputPaths: string[]): Promise<import('../converter/preflight-audit').PreflightReport> =>
+    ipcRenderer.invoke('preflight-audit', inputPaths),
+  preflightExport: (report: import('../converter/preflight-audit').PreflightReport, format: 'md' | 'html', outputPath: string): Promise<string> =>
+    ipcRenderer.invoke('preflight-export', report, format, outputPath),
+  bundleExport: (outputPath: string): Promise<import('../main/bundle-service').WorkspaceBundle> =>
+    ipcRenderer.invoke('bundle-export', outputPath),
+  bundleImport: (bundlePath: string): Promise<{ importedPresets: number; importedRecipes: number; importedWorkflows: number }> =>
+    ipcRenderer.invoke('bundle-import', bundlePath),
+
   onConversionProgress: (callback: (progress: ConversionProgress) => void) => {
     ipcRenderer.on('conversion-progress', (_, progress) => callback(progress));
   },

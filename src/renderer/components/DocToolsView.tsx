@@ -12,6 +12,7 @@ const TableWorkbenchView = React.lazy(() => import('./TableWorkbenchView'));
 const ImageBatchView = React.lazy(() => import('./ImageBatchView'));
 const FileOrganizeView = React.lazy(() => import('./FileOrganizeView'));
 const BookBuilderView = React.lazy(() => import('./BookBuilderView'));
+const PreflightView = React.lazy(() => import('./PreflightView'));
 
 export type DocToolsTab =
   | 'diff'
@@ -24,7 +25,8 @@ export type DocToolsTab =
   | 'tables'
   | 'imagebatch'
   | 'organize'
-  | 'bookbuilder';
+  | 'bookbuilder'
+  | 'preflight';
 
 interface DocToolsViewProps {
   /** 打开预览校对态（复用 PreviewModal 编辑模式） */
@@ -49,7 +51,8 @@ const DOC_TOOL_GROUPS: {
       { key: 'split', labelKey: 'docToolsTabSplit' },
       { key: 'stats', labelKey: 'docToolsTabStats' },
       { key: 'docsearch', labelKey: 'docToolsTabDocSearch' },
-      { key: 'organize', labelKey: 'docToolsTabOrganize' }
+      { key: 'organize', labelKey: 'docToolsTabOrganize' },
+      { key: 'preflight', labelKey: 'docToolsTabPreflight' }
     ]
   },
   {
@@ -99,6 +102,7 @@ const DocToolsView: React.FC<DocToolsViewProps> = ({ onOpenProofread, externalPa
       case 'imagebatch': return <ImageBatchView externalPaths={effectivePaths} />;
       case 'organize': return <FileOrganizeView externalPaths={effectivePaths} />;
       case 'bookbuilder': return <BookBuilderView externalPaths={effectivePaths} />;
+      case 'preflight': return <PreflightView externalPaths={effectivePaths} />;
       default: return null;
     }
   };

@@ -1154,7 +1154,14 @@ const zhTW: TranslationSchema = {
   workflowRunDone: '工作流執行完成：轉換 {count} 個檔案，錯誤 {errors} 項',
   sendToAnnotations: '批註與連結擷取',
   sendToBates: '貝茨編號',
-  sendToBookBuilder: '電子書產生器'
+  sendToBookBuilder: '電子書產生器',
+
+  // v4.0：外發前合規體檢中心
+  docToolsTabPreflight: '外發合規體檢',
+  preflightIntro: '100% 離線掃描待外發檔案：檢出敏感資訊（手機/身分證/信箱/銀行卡）、PDF 未展平表單與隱藏中繼資料、圖片 EXIF 風險及 CSV 公式注入',
+  preflightRun: '開始合規體檢',
+  preflightSummary: '共掃描 {total} 個檔案（通過 {passed} 個）：高風險 {high} · 中風險 {medium} · 低風險 {low}',
+  preflightAllClean: '全部檔案通過離線合規體檢，未發現風險項目。'
 
 };
 

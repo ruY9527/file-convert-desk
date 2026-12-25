@@ -1154,7 +1154,14 @@ const enUS: TranslationSchema = {
   workflowRunDone: 'Workflow finished: {count} converted, {errors} errors',
   sendToAnnotations: 'Extract Annotations & Links',
   sendToBates: 'Bates Numbering',
-  sendToBookBuilder: 'Book Builder'
+  sendToBookBuilder: 'Book Builder',
+
+  // v4.0: Pre-flight Compliance Audit
+  docToolsTabPreflight: 'Pre-flight Audit',
+  preflightIntro: '100% offline scan before sharing: detects sensitive PII, unflattened PDF forms, hidden metadata, JPEG EXIF markers, and CSV formula injection',
+  preflightRun: 'Run Audit',
+  preflightSummary: 'Scanned {total} files ({passed} passed): {high} high · {medium} medium · {low} low',
+  preflightAllClean: 'All files passed the offline compliance audit with zero findings.'
 
 };
 

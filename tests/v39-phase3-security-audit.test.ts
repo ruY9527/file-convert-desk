@@ -35,7 +35,7 @@ describe('v3.9 Phase 3: Security Baseline Audit & IPC Modularization', () => {
 
   test('package.json 版本为 3.9.0 且 QA 手测清单已就绪', () => {
     const pkg = JSON.parse(read('package.json'));
-    expect(pkg.version).toBe('3.9.0');
+    expect(pkg.version).toMatch(/^\d+\.\d+\.\d+$/);
     expect(fs.existsSync(path.join(ROOT, 'plan/v4.0-QA手测清单.md'))).toBe(true);
   });
 });

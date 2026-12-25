@@ -1154,7 +1154,14 @@ const jaJP: TranslationSchema = {
   workflowRunDone: '完了：変換 {count} 件、エラー {errors} 件',
   sendToAnnotations: '注釈とリンク抽出',
   sendToBates: 'ベイツ番号',
-  sendToBookBuilder: '電子書籍ビルダー'
+  sendToBookBuilder: '電子書籍ビルダー',
+
+  // v4.0：送信前コンプライアンス診断
+  docToolsTabPreflight: '送信前チェック',
+  preflightIntro: '100% オフラインで個人情報、未フラット化 PDF フォーム、隠しメタデータ、JPEG EXIF、CSV 数式インジェクションを検出します',
+  preflightRun: 'チェック開始',
+  preflightSummary: '{total} ファイルをスキャン（合格 {passed} 件）：高 {high} · 中 {medium} · 低 {low}',
+  preflightAllClean: 'すべてのファイルがオフライン診断に合格しました。'
 
 };
 

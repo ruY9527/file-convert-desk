@@ -21,7 +21,7 @@ export interface CommandItem {
 }
 
 export type SettingsTabKey = 'general' | 'output' | 'presets-ai' | 'plugins' | 'diagnostics' | 'mcp';
-export type DocToolsTabKey = 'diff' | 'split' | 'stats' | 'ocr' | 'assets' | 'mailmerge' | 'docsearch' | 'tables' | 'imagebatch' | 'organize' | 'bookbuilder';
+export type DocToolsTabKey = 'diff' | 'split' | 'stats' | 'ocr' | 'assets' | 'mailmerge' | 'docsearch' | 'tables' | 'imagebatch' | 'organize' | 'bookbuilder' | 'preflight';
 
 export interface CommandRegistryDeps {
   t: Translator;
@@ -231,7 +231,8 @@ export function buildCommandRegistry(deps: CommandRegistryDeps): CommandItem[] {
     { tab: 'ocr', labelKey: 'ocrProofreadTab', keywords: ['ocr', 'jiao', 'proofread', '校对', '识别'] },
     { tab: 'imagebatch', labelKey: 'docToolsTabImageBatch', keywords: ['tp', 'tupian', 'image', 'batch', 'exif', 'resize', 'watermark', '图片批处理', '去exif', '缩放', '压缩'] },
     { tab: 'organize', labelKey: 'docToolsTabOrganize', keywords: ['zl', 'zhengli', 'organize', 'dedupe', 'duplicate', 'sha256', 'rename', '重命名', '查重', '去重', '重复', '文件整理'] },
-    { tab: 'bookbuilder', labelKey: 'docToolsTabBookBuilder', keywords: ['dzs', 'book', 'epub', 'chapter', 'toc', '电子书', '合集', '出版', '目录'] }
+    { tab: 'bookbuilder', labelKey: 'docToolsTabBookBuilder', keywords: ['dzs', 'book', 'epub', 'chapter', 'toc', '电子书', '合集', '出版', '目录'] },
+    { tab: 'preflight', labelKey: 'docToolsTabPreflight', keywords: ['hg', 'tj', 'preflight', 'audit', 'compliance', 'exif', 'sensitive', '合规', '体检', '外发', '审计'] }
   ];
   for (const tool of docTools) {
     add({

@@ -108,7 +108,7 @@ describe('v3.6 Phase 4: CLI, MCP (15 tools), CSS Modularization & Version Sync',
 
   test('global.css 已模块化拆分且 package.json 版本为 3.6.0', () => {
     const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../package.json'), 'utf-8'));
-    expect(pkg.version).toMatch(/^3\.\d+\.\d+$/);
+    expect(pkg.version).toMatch(/^\d+\.\d+\.\d+$/);
 
     const stylesDir = path.resolve(__dirname, '../src/renderer/styles');
     const globalCss = fs.readFileSync(path.join(stylesDir, 'global.css'), 'utf-8');

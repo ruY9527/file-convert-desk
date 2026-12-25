@@ -13,15 +13,27 @@ import { loadPdfRecipes, runPdfRecipe } from './pdf-pipeline';
 
 export const WORKFLOW_FILE = 'workflows.json';
 export const WORKFLOW_EXT = '.fcd-workflow.json';
+export const WORKFLOW_SCHEMA_VERSION = 2;
 const MAX_WORKFLOWS = 100;
+
+export type WorkflowStepKind = 'convert' | 'pdf-recipe' | 'preflight' | 'sha256';
+
+export interface WorkflowStep {
+  id: string;
+  kind: WorkflowStepKind;
+  enabled: boolean;
+  refId?: string;
+}
 
 export interface ConversionWorkflow {
   id: string;
   name: string;
   description?: string;
+  schemaVersion?: number;
   presetId: string;
   pdfRecipeId?: string;
   generateSha256?: boolean;
+  steps?: WorkflowStep[];
   updatedAt: string;
 }
 
@@ -43,17 +55,40 @@ export function normalizeWorkflow(raw: unknown): ConversionWorkflow | null {
   const src = raw as Record<string, unknown>;
   if (typeof src.name !== 'string' || !src.name.trim()) return null;
   if (typeof src.presetId !== 'string' || !src.presetId.trim()) return null;
+  const presetId = src.presetId.trim().slice(0, 80);
+  const pdfRecipeId = typeof src.pdfRecipeId === 'string' && src.pdfRecipeId.trim()
+    ? src.pdfRecipeId.trim().slice(0, 80)
+    : undefined;
+  const generateSha256 = src.generateSha256 === true;
+
+  // v4.0 Workflow Studio v2：支持多节点 steps[]，无 steps 时从 v1 字段自动合成（100% 向下兼容）
+  let steps: WorkflowStep[];
+  if (Array.isArray(src.steps) && src.steps.length > 0) {
+    steps = src.steps
+      .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
+      .map((s, idx) => ({
+        id: typeof s.id === 'string' && s.id.trim() ? s.id.trim().slice(0, 60) : `step-${idx + 1}`,
+        kind: (['convert', 'pdf-recipe', 'preflight', 'sha256'].includes(String(s.kind)) ? s.kind : 'convert') as WorkflowStepKind,
+        enabled: s.enabled !== false,
+        refId: typeof s.refId === 'string' && s.refId.trim() ? s.refId.trim().slice(0, 80) : undefined
+      }));
+  } else {
+    steps = [{ id: 'step-convert', kind: 'convert', enabled: true, refId: presetId }];
+    if (pdfRecipeId) steps.push({ id: 'step-recipe', kind: 'pdf-recipe', enabled: true, refId: pdfRecipeId });
+    if (generateSha256) steps.push({ id: 'step-sha256', kind: 'sha256', enabled: true });
+  }
+
   return {
     id: typeof src.id === 'string' && src.id.trim()
       ? src.id.trim().slice(0, 80)
       : `wf-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     name: src.name.trim().slice(0, 80),
     description: typeof src.description === 'string' ? src.description.slice(0, 240) : undefined,
-    presetId: src.presetId.trim().slice(0, 80),
-    pdfRecipeId: typeof src.pdfRecipeId === 'string' && src.pdfRecipeId.trim()
-      ? src.pdfRecipeId.trim().slice(0, 80)
-      : undefined,
-    generateSha256: src.generateSha256 === true,
+    schemaVersion: WORKFLOW_SCHEMA_VERSION,
+    presetId,
+    pdfRecipeId,
+    generateSha256,
+    steps,
     updatedAt: typeof src.updatedAt === 'string' ? src.updatedAt : new Date().toISOString()
   };
 }

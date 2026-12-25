@@ -2,6 +2,15 @@
 
 本文件按版本记录「文件转换助手」的演进摘要；版本亮点亦可在应用内「帮助 → 查看更新日志」离线查看。所有核心转换 100% 离线运行，零遥测、零账号。
 
+## v4.0.0 — 2026-12-25（里程碑正式版：本地文档自动化工作台 & 外发合规体检）
+
+坚持 100% 离线、零外部系统工具依赖、零遥测、零账号，100% 平滑兼容 `v3.x` 配置与数据。
+
+- **外发前合规与质量体检中心（Pre-flight Audit）**：新增 `src/converter/preflight-audit.ts` 与 `PreflightView.tsx`，离线扫描敏感信息（手机/身份证/邮箱/银行卡）、PDF 未展平表单与隐藏元数据、JPEG EXIF/GPS 风险及 CSV 公式注入，分级输出报告并支持导出 Markdown / HTML。
+- **可视化多节点自动化管道（Workflow Studio v2）**：`workflow-store.ts` 升级至 `schemaVersion: 2`，支持 `steps[]` 多节点自由编排与启停，完全向下兼容 `v3.8` 三段工作流。
+- **自定义快捷键与团队规范包**：新增 `src/renderer/utils/shortcuts.ts`（规范化与实时冲突检测）与 `src/main/bundle-service.ts`（`.fcd-bundle.json` 打包导入导出预设 + PDF Recipe + 工作流，强制 `stripSecrets`）。
+- **里程碑对齐**：`package.json` 正式升至 `4.0.0`，四语言包、`CHANGELOG.md`、`README.md`、`release-notes.ts`、`website/src/config/site.ts` 与 `mcp-server.ts` 全部同步。
+
 ## v3.9.0 — 2026-12-25（Pre-4.0 稳定化、全链路对齐与体验收口版）
 
 - **阶段 1 · CLI 全链路补齐与 `SendToMenu` 联动**：`fcd` 新增 `book`（EPUB 3）、`pdf annotations`、`pdf bates` 与 `workflow list|run`，统一支持 `--json` 与退出码 `0/1/2`；`send-to.ts` 补齐批注提取、贝茨编号与电子书生成器接力项。

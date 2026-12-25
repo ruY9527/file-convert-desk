@@ -1153,7 +1153,14 @@ const zhCN = {
   workflowRunDone: '工作流执行完成：转换 {count} 个文件，错误 {errors} 项',
   sendToAnnotations: '批注与链接提取',
   sendToBates: '贝茨编号',
-  sendToBookBuilder: '电子书生成器'
+  sendToBookBuilder: '电子书生成器',
+
+  // v4.0：外发前合规体检中心
+  docToolsTabPreflight: '外发合规体检',
+  preflightIntro: '100% 离线扫描待外发文件：检出敏感信息（手机/身份证/邮箱/银行卡）、PDF 未展平表单与隐藏元数据、图片 EXIF 风险及 CSV 公式注入',
+  preflightRun: '开始合规体检',
+  preflightSummary: '共扫描 {total} 个文件（通过 {passed} 个）：高风险 {high} · 中风险 {medium} · 低风险 {low}',
+  preflightAllClean: '全部文件通过离线合规体检，未发现风险项。'
 
 } as const;
 
