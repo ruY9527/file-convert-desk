@@ -2,6 +2,15 @@
 
 本文件按版本记录「文件转换助手」的演进摘要；版本亮点亦可在应用内「帮助 → 查看更新日志」离线查看。所有核心转换 100% 离线运行，零遥测、零账号。
 
+## v3.6.0 — 2026-12-25（PDF 表单与视觉比对、离线表格工坊与媒体精修版）
+
+坚持 100% 离线、零外部系统工具依赖、零新增重型依赖（复用 `pdf-lib` / `pdfjs-dist` / `@napi-rs/canvas` / `xlsx` / `jszip` / `chardet` / `iconv-lite`），不膨胀主侧边栏顶级导航，四语言包、离线手册与官网同步对齐。
+
+- **阶段 1 · PDF 表单（AcroForm）全能工具 + PDF 逐页视觉对比**：新增 `pdf-form.ts`（读取/填写/Flatten 展平防篡改、检测 XFA 表单友好提示、XLSX/CSV/JSON 批量填表与安全文件名/ZIP 打包、多份 PDF 表单汇总导出 CSV/XLSX/JSON 含公式注入防护）与 `pdf-visual-diff.ts`（`pdfjs-dist` + `@napi-rs/canvas` 逐页像素级视觉比对、容差过滤抗锯齿、尺寸变更与新增页标注、红蓝差异高亮预览与差异报告 PDF 导出）；新增 `FormPanel` / `VisualDiffPanel` 并接入命令面板。
+- **阶段 2 · 离线表格数据工坊（Excel / CSV / TSV / JSON）**：新增 `table-workbench.ts` 与 `TableWorkbenchView.tsx`，支持多表纵向合并（列头并集对齐 + `_source_file`）与多 Sheet 合并、按列值（上限 500 文件防爆炸 + 路径安全清洗）或按固定行数拆分（可选 ZIP）、按列组合去重（保留首次/末次）、去空行/首尾空白、列筛选重排、防 CSV 公式注入转义与 UTF-8 BOM 编码统一。
+- **阶段 3 · 批量图片精修与隐私去 EXIF + 文档工具左侧分组导航**：新增 `image-batch.ts` 与 `ImageBatchView.tsx`，支持批量等比缩放、调质压缩、文字水印与重编码彻底剥离 EXIF/GPS 隐私元数据（绝不覆盖原图，输出体积节省统计）；`DocToolsView.tsx` 升级为「文本与对比 / 数据与模板 / 媒体与识别」3 组左侧导航，彻底消除顶部标签拥挤。
+- **阶段 4 · CLI / MCP 扩展 + `global.css` 模块化**：`fcd` 新增 `pdf form inspect|extract`、`pdf visual-diff`、`table merge|split|clean`；本地 MCP Server 扩展至 15 个原子工具（`inspect_pdf_form` / `extract_pdf_forms_to_table` / `merge_tables`，严格白名单且默认关闭）；`global.css` 按声明顺序拆分为 `base.css` / `layout.css` / `components.css` / `tools.css` / `modals.css`。
+
 ## v3.5.0 — 2026-12-24（批量文档生成、PDF 排版精修与跨格式检索版）
 
 坚持 100% 离线、零外部系统工具依赖、零新增重型依赖（复用 `pdf-lib` / `pdfjs-dist` / `xlsx` / `jszip` / `markdown-it` / `yaml` / `diff`），不膨胀侧边栏顶级导航，四语言包、离线手册与官网同步对齐。

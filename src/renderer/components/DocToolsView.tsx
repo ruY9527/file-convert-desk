@@ -1,14 +1,26 @@
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import { useTranslation } from '../../i18n/I18nProvider';
-import DocStatsView from './DocStatsView';
-import DocSplitMergeView from './DocSplitMergeView';
-import DocDiffView from './DocDiffView';
-import OcrView from './OcrView';
-import AssetExtractView from './AssetExtractView';
-import MailMergeView from './MailMergeView';
-import DocSearchView from './DocSearchView';
 
-export type DocToolsTab = 'diff' | 'split' | 'stats' | 'ocr' | 'assets' | 'mailmerge' | 'docsearch';
+const DocStatsView = React.lazy(() => import('./DocStatsView'));
+const DocSplitMergeView = React.lazy(() => import('./DocSplitMergeView'));
+const DocDiffView = React.lazy(() => import('./DocDiffView'));
+const OcrView = React.lazy(() => import('./OcrView'));
+const AssetExtractView = React.lazy(() => import('./AssetExtractView'));
+const MailMergeView = React.lazy(() => import('./MailMergeView'));
+const DocSearchView = React.lazy(() => import('./DocSearchView'));
+const TableWorkbenchView = React.lazy(() => import('./TableWorkbenchView'));
+const ImageBatchView = React.lazy(() => import('./ImageBatchView'));
+
+export type DocToolsTab =
+  | 'diff'
+  | 'split'
+  | 'stats'
+  | 'ocr'
+  | 'assets'
+  | 'mailmerge'
+  | 'docsearch'
+  | 'tables'
+  | 'imagebatch';
 
 interface DocToolsViewProps {
   /** 打开预览校对态（复用 PreviewModal 编辑模式） */
@@ -20,43 +32,85 @@ interface DocToolsViewProps {
   onTabChange?: (next: DocToolsTab) => void;
 }
 
-/** v2.7 阶段 4：侧边栏「文档工具」统一入口，聚合对比 / 拆合 / 字数统计 / OCR 校对 */
+const DOC_TOOL_GROUPS: {
+  titleKey: 'docToolsGroupText' | 'docToolsGroupData' | 'docToolsGroupMedia';
+  items: { key: DocToolsTab; labelKey: string }[];
+}[] = [
+  {
+    titleKey: 'docToolsGroupText',
+    items: [
+      { key: 'diff', labelKey: 'docToolsTabDiff' },
+      { key: 'split', labelKey: 'docToolsTabSplit' },
+      { key: 'stats', labelKey: 'docToolsTabStats' },
+      { key: 'docsearch', labelKey: 'docToolsTabDocSearch' }
+    ]
+  },
+  {
+    titleKey: 'docToolsGroupData',
+    items: [
+      { key: 'mailmerge', labelKey: 'docToolsTabMailMerge' },
+      { key: 'tables', labelKey: 'docToolsTabTables' }
+    ]
+  },
+  {
+    titleKey: 'docToolsGroupMedia',
+    items: [
+      { key: 'ocr', labelKey: 'ocrProofreadTab' },
+      { key: 'assets', labelKey: 'assetExtractTitle' },
+      { key: 'imagebatch', labelKey: 'docToolsTabImageBatch' }
+    ]
+  }
+];
+
+/** v3.6 阶段 3：文档工具箱升级为左侧 3 组导航（复用 toolbox-layout，避免顶部标签拥挤） */
 const DocToolsView: React.FC<DocToolsViewProps> = ({ onOpenProofread, externalPaths, tab: controlledTab, onTabChange }) => {
   const { t } = useTranslation();
   const [localTab, setLocalTab] = useState<DocToolsTab>('diff');
   const tab = controlledTab ?? localTab;
   const setTab = (next: DocToolsTab) => { setLocalTab(next); onTabChange?.(next); };
 
-  const tabs: { key: DocToolsTab; label: string }[] = [
-    { key: 'diff', label: t('docToolsTabDiff') },
-    { key: 'split', label: t('docToolsTabSplit') },
-    { key: 'stats', label: t('docToolsTabStats') },
-    { key: 'ocr', label: t('ocrProofreadTab') },
-    { key: 'assets', label: t('assetExtractTitle') },
-    { key: 'mailmerge', label: t('docToolsTabMailMerge') },
-    { key: 'docsearch', label: t('docToolsTabDocSearch') }
-  ];
+  const renderPanel = (): React.ReactNode => {
+    switch (tab) {
+      case 'diff': return <DocDiffView externalPaths={externalPaths} />;
+      case 'split': return <DocSplitMergeView externalPaths={externalPaths} />;
+      case 'stats': return <DocStatsView externalPaths={externalPaths} />;
+      case 'ocr': return <OcrView onOpenProofread={onOpenProofread} externalPaths={externalPaths} />;
+      case 'assets': return <AssetExtractView externalPaths={externalPaths} />;
+      case 'mailmerge': return <MailMergeView externalPaths={externalPaths} />;
+      case 'docsearch': return <DocSearchView externalPaths={externalPaths} />;
+      case 'tables': return <TableWorkbenchView externalPaths={externalPaths} />;
+      case 'imagebatch': return <ImageBatchView externalPaths={externalPaths} />;
+      default: return null;
+    }
+  };
 
   return (
-    <div>
-      <div className="tabs" role="tablist">
-        {tabs.map(item => (
-          <div
-            key={item.key}
-            role="tab"
-            aria-selected={tab === item.key}
-            className={`tab ${tab === item.key ? 'active' : ''}`}
-            onClick={() => setTab(item.key)}
-          >{item.label}</div>
+    <div className="toolbox-layout">
+      <div className="toolbox-menu" role="tablist" aria-label={t('navDocTools')}>
+        {DOC_TOOL_GROUPS.map(group => (
+          <div key={group.titleKey}>
+            <div className="toolbox-group-title">{t(group.titleKey)}</div>
+            {group.items.map(item => (
+              <button
+                key={item.key}
+                type="button"
+                role="tab"
+                aria-selected={tab === item.key}
+                className={`toolbox-menu-item ${tab === item.key ? 'active' : ''}`}
+                onClick={() => setTab(item.key)}
+              >
+                {t(item.labelKey as Parameters<typeof t>[0])}
+              </button>
+            ))}
+          </div>
         ))}
       </div>
-      {tab === 'diff' && <DocDiffView externalPaths={externalPaths} />}
-      {tab === 'split' && <DocSplitMergeView externalPaths={externalPaths} />}
-      {tab === 'stats' && <DocStatsView externalPaths={externalPaths} />}
-      {tab === 'ocr' && <OcrView onOpenProofread={onOpenProofread} externalPaths={externalPaths} />}
-      {tab === 'assets' && <AssetExtractView externalPaths={externalPaths} />}
-      {tab === 'mailmerge' && <MailMergeView externalPaths={externalPaths} />}
-      {tab === 'docsearch' && <DocSearchView externalPaths={externalPaths} />}
+
+      <div className="toolbox-panel" role="tabpanel">
+        <Suspense fallback={<div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>…</div>}>
+          {renderPanel()}
+        </Suspense>
+      </div>
     </div>
   );
 };

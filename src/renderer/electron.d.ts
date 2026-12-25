@@ -182,6 +182,16 @@ interface ElectronAPI {
   urlFetchConvert(rawUrl: string, targetFormat: FileFormat): Promise<{
     outputPath: string; title: string; bytes: number;
   }>;
+  pdfFormInspect(inputPath: string): Promise<import('../converter/pdf-form').PdfFormInspectResult>;
+  pdfFormFill(options: { inputPath: string; outputPath: string; values: Record<string, string | boolean | string[]>; flatten?: boolean }): Promise<import('../converter/pdf-form').PdfFormFillResult>;
+  pdfFormBatchFill(options: import('../converter/pdf-form').PdfFormBatchFillOptions): Promise<import('../converter/pdf-form').PdfFormBatchFillResult>;
+  pdfFormExtract(options: import('../converter/pdf-form').PdfFormExtractOptions): Promise<import('../converter/pdf-form').PdfFormExtractResult>;
+  pdfVisualDiff(options: import('../converter/pdf-visual-diff').PdfVisualDiffOptions): Promise<import('../converter/pdf-visual-diff').PdfVisualDiffResult>;
+  tableInspect(inputPath: string, sheetName?: string): Promise<import('../converter/table-workbench').TableInspectResult>;
+  tableMerge(options: import('../converter/table-workbench').TableMergeOptions): Promise<import('../converter/table-workbench').TableMergeResult>;
+  tableSplit(options: import('../converter/table-workbench').TableSplitOptions): Promise<import('../converter/table-workbench').TableSplitResult>;
+  tableClean(options: import('../converter/table-workbench').TableCleanOptions): Promise<import('../converter/table-workbench').TableCleanResult>;
+  imageBatchProcess(options: import('../converter/image-batch').ImageBatchOptions): Promise<import('../converter/image-batch').ImageBatchResult>;
   onConversionProgress(callback: (progress: ConversionProgress) => void): void;
   removeConversionProgressListener(): void;
   onHistoryUpdated(callback: () => void): void;

@@ -1,0 +1,554 @@
+/* 重复的转换弹窗 */
+.dup-modal {
+  max-width: 560px;
+  max-height: 84vh;
+  display: flex;
+  flex-direction: column;
+}
+.dup-modal-groups {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.dup-group-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+.dup-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.dup-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--bg-muted);
+  font-size: 12px;
+}
+.dup-item-name {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dup-item-meta {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.dup-modal-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-bottom: 14px;
+  cursor: pointer;
+}
+.dup-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* v3.2：FileList 行尾柔和状态徽章（宽度稳定，不撑爆文件名列） */
+.file-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.file-dup-badge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  font-size: 10px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.file-dup-badge.queued {
+  border-color: var(--color-warning-border);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+  cursor: pointer;
+}
+.file-dup-badge.converted {
+  border-color: var(--color-success-border);
+  background: var(--color-success-bg);
+  color: var(--color-success);
+}
+
+/* ========== v3.3 阶段 1：全局命令面板（Ctrl/Cmd + K） ========== */
+.cmd-palette-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1800;
+  background: rgba(0, 0, 0, 0.48);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh 20px 24px;
+}
+.cmd-palette {
+  width: 100%;
+  max-width: 620px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  outline: none;
+}
+.cmd-palette-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+}
+.cmd-palette-search svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.cmd-palette-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-family: inherit;
+}
+.cmd-palette-search input::placeholder {
+  color: var(--text-muted);
+}
+.cmd-palette-search kbd,
+.cmd-palette-shortcut {
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 18px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-muted);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.cmd-palette-list {
+  max-height: min(52vh, 440px);
+  min-height: 120px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: 6px 0;
+}
+.cmd-palette-empty {
+  padding: 36px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.cmd-palette-group-title {
+  padding: 8px 14px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+.cmd-palette-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 1px 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--text-primary);
+  transition: background-color 0.12s ease;
+}
+.cmd-palette-item.active {
+  background: var(--color-primary-bg-strong);
+}
+.cmd-palette-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  color: var(--color-primary);
+}
+.cmd-palette-icon svg {
+  width: 16px;
+  height: 16px;
+}
+.cmd-palette-item > svg:last-child {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--color-primary);
+}
+.cmd-palette-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cmd-palette-label {
+  font-size: 13px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmd-palette-desc {
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmd-palette-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* ========== v3.3 阶段 3：本地 MCP Server 设置 ========== */
+.mcp-panel .section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.mcp-toggle-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--color-primary-bg);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.mcp-toggle-note svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  color: var(--color-primary);
+}
+.mcp-dirs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 18px 0 10px;
+}
+.mcp-dirs-empty {
+  padding: 20px;
+  text-align: center;
+  border: 1px dashed var(--border-default);
+  border-radius: 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.mcp-dirs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mcp-dir-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-muted);
+}
+.mcp-dir-row svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  color: var(--color-primary);
+}
+.mcp-dir-row code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.mcp-config-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+/* ========== v3.4 阶段 2：PDF 批量模式与 Recipe 编排器 ========== */
+.pdf-batch-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pdf-batch-toggle {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+.recipe-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 16px 0;
+}
+.recipe-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-muted);
+  font-size: 12px;
+}
+.recipe-step.enabled {
+  border-color: var(--color-primary);
+  background: var(--color-primary-bg);
+}
+.recipe-step-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.recipe-list {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.recipe-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  font-size: 12px;
+}
+.recipe-row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.recipe-row-count {
+  color: var(--text-muted);
+}
+
+/* v3.4 阶段 4：插件 configSchema 动态表单 */
+.plugin-config-form {
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-subtle, var(--bg-surface));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.plugin-config-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.plugin-config-desc {
+  flex-basis: 100%;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.plugin-config-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* v3.5 阶段 1：PDF 书签编辑器行布局 */
+.bookmark-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bookmark-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bookmark-row .btn-sm {
+  flex: 0 0 auto;
+}
+
+/* v3.5 阶段 2：模板批量生成（Mail Merge） */
+.mail-merge-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mail-merge-preview-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0 4px;
+}
+.mail-merge-preview {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 320px;
+  overflow: auto;
+}
+
+/* v3.5 阶段 3：跨格式离线全文检索与安全批量替换 */
+.doc-search-paths {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.doc-search-paths code {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 12px;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.doc-search-file,
+.doc-search-diff-item {
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--bg-primary);
+}
+
+.doc-search-file-path {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 13px;
+  word-break: break-all;
+}
+
+.doc-search-badge {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+}
+
+.doc-search-hit {
+  display: flex;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  border-top: 1px dashed var(--border-color);
+}
+
+.doc-search-hit-location {
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.doc-search-hit-snippet {
+  word-break: break-word;
+}
+
+.doc-search-hit-snippet mark {
+  background: rgba(250, 204, 21, 0.4);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+.doc-search-diff {
+  margin: 6px 0 0;
+  padding: 8px;
+  max-height: 220px;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--bg-secondary);
+  border-radius: 6px;
+}
+
+.doc-search-dryrun {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0;
+}
+

@@ -14,6 +14,11 @@ import {
 } from '../../converter/pdf-tools';
 import { bookmarksToMarkdown, markdownToBookmarks, PdfBookmarkNode, readPdfBookmarks, writePdfBookmarks } from '../../converter/pdf-bookmarks';
 import { normalizePdfPages, PdfNormalizeOptions } from '../../converter/pdf-page-box';
+import {
+  batchFillPdfForm, extractPdfFormsToTable, fillPdfForm, inspectPdfForm,
+  PdfFormBatchFillOptions, PdfFormExtractOptions
+} from '../../converter/pdf-form';
+import { comparePdfsVisually, PdfVisualDiffOptions } from '../../converter/pdf-visual-diff';
 import { renderWatermarkPng } from '../watermark-renderer';
 import { exportPdfToImages } from '../../converter/pdf-image-exporter';
 import { imagesToPdf } from '../../converter/image-to-pdf';
@@ -253,4 +258,50 @@ export function registerPdfIpc(_ctx: IpcContext): void {
   ipcMain.handle('pdf-nup', async (
     _event, inputPath: string, outputPath: string, perSheet: 2 | 4
   ): Promise<string> => nUpPdf(inputPath, outputPath, assertEnum(perSheet, [2, 4] as const, '每页拼版数')));
+
+  /* ========== v3.6 阶段 1：PDF 表单（AcroForm）与逐页视觉对比 ========== */
+
+  ipcMain.handle('pdf-form-inspect', async (_event, inputPath: string) =>
+    inspectPdfForm(assertNonEmptyString(inputPath, 'PDF 表单路径')));
+
+  ipcMain.handle('pdf-form-fill', async (
+    _event, options: { inputPath: string; outputPath: string; values: Record<string, string | boolean | string[]>; flatten?: boolean }
+  ) => {
+    if (!options || typeof options !== 'object') throw new Error('缺少 PDF 表单填写参数');
+    return fillPdfForm(
+      assertNonEmptyString(options.inputPath, '输入 PDF 路径'),
+      assertNonEmptyString(options.outputPath, '输出 PDF 路径'),
+      options.values || {},
+      { flatten: Boolean(options.flatten) }
+    );
+  });
+
+  ipcMain.handle('pdf-form-batch-fill', async (_event, options: PdfFormBatchFillOptions) => {
+    if (!options || typeof options !== 'object') throw new Error('缺少批量填表参数');
+    return batchFillPdfForm({
+      ...options,
+      templatePath: assertNonEmptyString(options.templatePath, '模板 PDF 路径'),
+      dataPath: assertNonEmptyString(options.dataPath, '数据文件路径'),
+      outputDir: assertNonEmptyString(options.outputDir, '输出目录')
+    });
+  });
+
+  ipcMain.handle('pdf-form-extract', async (_event, options: PdfFormExtractOptions) => {
+    if (!options || typeof options !== 'object') throw new Error('缺少表单汇总参数');
+    return extractPdfFormsToTable({
+      inputPaths: Array.isArray(options.inputPaths) ? options.inputPaths : [],
+      outputPath: assertNonEmptyString(options.outputPath, '输出路径'),
+      format: assertEnum(options.format, ['csv', 'xlsx', 'json'] as const, '汇总格式'),
+      escapeFormulaInjection: Boolean(options.escapeFormulaInjection)
+    });
+  });
+
+  ipcMain.handle('pdf-visual-diff', async (_event, options: PdfVisualDiffOptions) => {
+    if (!options || typeof options !== 'object') throw new Error('缺少视觉对比参数');
+    return comparePdfsVisually({
+      ...options,
+      leftPath: assertNonEmptyString(options.leftPath, '左侧 PDF 路径'),
+      rightPath: assertNonEmptyString(options.rightPath, '右侧 PDF 路径')
+    });
+  });
 }

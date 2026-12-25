@@ -75,7 +75,8 @@ describe('v3.2 阶段 2~4：IPC / Preload / UI / i18n 契约', () => {
     expect(src).toContain('onOpenTaskCenter');
     expect(src).toContain("collapsed ? 'centered' : ''");
     expect(src).toContain('sidebar-task-pill-bar');
-    const css = read('src/renderer/styles/global.css');
+    const css = ['base.css', 'layout.css', 'components.css', 'tools.css', 'modals.css']
+      .map(f => read(`src/renderer/styles/${f}`)).join('\n');
     expect(css).toMatch(/\.sidebar-task-pill\s*\{[^}]*height:\s*36px/);
     expect(css).toMatch(/\.task-drawer\s*\{[^}]*width:\s*440px/);
     expect(css).toContain('scrollbar-gutter: stable');

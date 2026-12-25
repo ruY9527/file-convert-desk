@@ -152,7 +152,8 @@ describe('v3.2 阶段 2 / 3 / 4：设置页、PDF 工具箱骨架与原生菜单
   });
 
   test('统一样式存在：按钮组 gap 8px、底部操作栏 gap 10px、无 alert/confirm/prompt', () => {
-    const css = READ('src/renderer/styles/global.css');
+    const css = ['base.css', 'layout.css', 'components.css', 'tools.css', 'modals.css']
+      .map(f => READ(`src/renderer/styles/${f}`)).join('\n');
     expect(css).toContain('.path-chip');
     expect(css).toContain('.tool-panel');
     expect(css).toContain('.tool-picker-card');

@@ -63,7 +63,7 @@ describe('v3.3 阶段 1：Ctrl/Cmd + K 全局命令面板', () => {
       expect(ids.has(id)).toBe(true);
     }
     const allPdfTabs = MENU_GROUPS.flatMap(g => g.items.map(i => i.value));
-    expect(allPdfTabs.length).toBe(16);
+    expect(allPdfTabs.length).toBe(18);
     for (const tab of allPdfTabs) expect(ids.has(`pdf.${tab}`)).toBe(true);
 
     for (const id of ['docs.diff', 'docs.split', 'docs.stats', 'docs.ocr']) expect(ids.has(id)).toBe(true);
@@ -126,7 +126,8 @@ describe('v3.3 阶段 1：Ctrl/Cmd + K 全局命令面板', () => {
     expect(main).toContain('subTab={pdfSubTab}');
     expect(main).toContain('tab={docToolsTab}');
 
-    const css = read('src/renderer/styles/global.css');
+    const css = ['base.css', 'layout.css', 'components.css', 'tools.css', 'modals.css']
+      .map(f => read(`src/renderer/styles/${f}`)).join('\n');
     expect(css).toContain('.cmd-palette-list');
     expect(css).toContain('max-height: min(52vh, 440px)');
     expect(DEFAULT_SETTINGS.locale).toBe('zh-CN');

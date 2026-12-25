@@ -18,6 +18,8 @@ import { mergePdfs, splitPdf } from '../converter/pdf-tools';
 import { compressPdf } from '../converter/pdf-compressor';
 import { applyRedactions, RedactRuleConfig, scanSensitiveText } from '../converter/redact-service';
 import { searchDocuments } from '../converter/doc-search';
+import { extractPdfFormsToTable, inspectPdfForm, PdfFormExtractFormat } from '../converter/pdf-form';
+import { mergeTables } from '../converter/table-workbench';
 import { runMailMerge, MailMergeTargetFormat, MAIL_MERGE_TARGET_FORMATS } from '../converter/mail-merge';
 import { FileFormat } from '../types';
 import { listPresets } from './preset-store';
@@ -178,6 +180,45 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         maxRows: { type: 'number', description: '可选：最大生成行数（默认 1000）' }
       },
       required: ['templatePath', 'dataPath', 'targetFormat', 'outputDir']
+    }
+  },
+  {
+    name: 'inspect_pdf_form',
+    description: '读取白名单目录内 PDF 的 AcroForm 表单字段列表与当前值，并检测是否为 XFA 表单',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        inputPath: { type: 'string', description: '白名单目录内的 PDF 绝对路径' }
+      },
+      required: ['inputPath']
+    }
+  },
+  {
+    name: 'extract_pdf_forms_to_table',
+    description: '批量提取白名单目录内多份已填写 PDF 表单的字段并汇总导出为 CSV/XLSX/JSON',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        inputPaths: { type: 'array', items: { type: 'string' }, description: '白名单目录内的 PDF 表单路径列表' },
+        outputPath: { type: 'string', description: '白名单目录内的输出表格路径' },
+        format: { type: 'string', enum: ['csv', 'xlsx', 'json'], description: '输出格式，默认 xlsx' },
+        escapeFormulaInjection: { type: 'boolean', description: '可选：是否对 = + - @ 开头单元格转义防公式注入' }
+      },
+      required: ['inputPaths', 'outputPath']
+    }
+  },
+  {
+    name: 'merge_tables',
+    description: '合并白名单目录内的多份 Excel/CSV/TSV/JSON 表格（纵向列头对齐或多 Sheet）',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        inputPaths: { type: 'array', items: { type: 'string' }, description: '白名单目录内的表格文件路径列表（至少 2 个）' },
+        outputPath: { type: 'string', description: '白名单目录内的输出文件路径' },
+        mode: { type: 'string', enum: ['vertical', 'multi-sheet'], description: '合并模式，默认 vertical' },
+        includeSourceColumn: { type: 'boolean', description: '可选：纵向合并时附带 _source_file 列' }
+      },
+      required: ['inputPaths', 'outputPath']
     }
   }
 ];
@@ -440,6 +481,41 @@ export async function callMcpTool(name: string, args: Record<string, unknown>, d
       });
       return toolSuccess(result);
     }
+    case 'inspect_pdf_form': {
+      const inputPath = assertAllowedPath(stringArg(args, 'inputPath'), allowedDirs);
+      return toolSuccess(await inspectPdfForm(inputPath));
+    }
+    case 'extract_pdf_forms_to_table': {
+      const rawInputs = Array.isArray(args.inputPaths) ? args.inputPaths : [];
+      if (rawInputs.length === 0 || !rawInputs.every(p => typeof p === 'string' && p.trim())) {
+        throw new Error('参数 inputPaths 至少需要 1 个有效 PDF 路径');
+      }
+      const inputPaths = rawInputs.map(item => assertAllowedPath(item as string, allowedDirs));
+      const outputPath = assertAllowedPath(stringArg(args, 'outputPath'), allowedDirs);
+      const formatRaw = typeof args.format === 'string' ? args.format.toLowerCase() : 'xlsx';
+      if (!['csv', 'xlsx', 'json'].includes(formatRaw)) throw new Error(`不支持的汇总格式：${formatRaw}`);
+      return toolSuccess(await extractPdfFormsToTable({
+        inputPaths,
+        outputPath,
+        format: formatRaw as PdfFormExtractFormat,
+        escapeFormulaInjection: args.escapeFormulaInjection === true
+      }));
+    }
+    case 'merge_tables': {
+      const rawInputs = Array.isArray(args.inputPaths) ? args.inputPaths : [];
+      if (rawInputs.length < 2 || !rawInputs.every(p => typeof p === 'string' && p.trim())) {
+        throw new Error('参数 inputPaths 至少需要 2 个有效表格路径');
+      }
+      const inputPaths = rawInputs.map(item => assertAllowedPath(item as string, allowedDirs));
+      const outputPath = assertAllowedPath(stringArg(args, 'outputPath'), allowedDirs);
+      const mode = args.mode === 'multi-sheet' ? 'multi-sheet' : 'vertical';
+      return toolSuccess(await mergeTables({
+        inputPaths,
+        outputPath,
+        mode,
+        includeSourceColumn: args.includeSourceColumn !== false
+      }));
+    }
     default:
       throw new Error(`未知工具：${name}`);
   }
@@ -463,7 +539,7 @@ export async function handleMcpRequest(request: unknown, deps: McpToolDeps): Pro
         result: {
           protocolVersion: MCP_PROTOCOL_VERSION,
           capabilities: { tools: {} },
-          serverInfo: { name: MCP_SERVER_NAME, version: deps.version || '3.5.0' }
+          serverInfo: { name: MCP_SERVER_NAME, version: deps.version || '3.6.0' }
         }
       };
     case 'notifications/initialized':

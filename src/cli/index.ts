@@ -8,6 +8,9 @@ import { analyzeDocuments } from '../converter/doc-stats';
 import { diffDocuments } from '../converter/doc-diff';
 import { addWatermark, mergePdfs, splitPdf } from '../converter/pdf-tools';
 import { normalizePdfPages, STANDARD_PAGE_SIZES, StandardPageSize, PdfCropOptions } from '../converter/pdf-page-box';
+import { extractPdfFormsToTable, inspectPdfForm, PdfFormExtractFormat } from '../converter/pdf-form';
+import { comparePdfsVisually } from '../converter/pdf-visual-diff';
+import { cleanTable, mergeTables, splitTable, TableExportFormat } from '../converter/table-workbench';
 import { runMailMerge, MailMergeTargetFormat, MAIL_MERGE_TARGET_FORMATS } from '../converter/mail-merge';
 import { searchDocuments } from '../converter/doc-search';
 import { compressPdf } from '../converter/pdf-compressor';
@@ -106,6 +109,11 @@ export async function runCli(argv: string[], options: CliRunOptions = {}): Promi
         sheet: { type: 'string' },
         'row-range': { type: 'string' },
         'max-rows': { type: 'string' },
+        tolerance: { type: 'string' },
+        column: { type: 'string' },
+        'rows-per-file': { type: 'string' },
+        dedupe: { type: 'string' },
+        'escape-formula': { type: 'boolean', default: false },
         json: { type: 'boolean', default: false }
       },
       allowPositionals: true
@@ -261,7 +269,111 @@ export async function runCli(argv: string[], options: CliRunOptions = {}): Promi
         });
         return emit({ outputPath: result, targetSize: targetSize || null, crop: crop || null }, result);
       }
-      return fail('未知子命令，可用：fcd pdf merge|split|compress|watermark|normalize');
+      if (action === 'form') {
+        const formAction = positionals[1];
+        if (formAction === 'inspect') {
+          const input = positionals[2];
+          if (!input) return fail('用法：fcd pdf form inspect <file.pdf> [--json]');
+          const result = await inspectPdfForm(input);
+          return emit(result, result.fields.map(f => `${f.name}\t${f.kind}\t${String(f.value)}`).join('\n') || '（无 AcroForm 字段）');
+        }
+        if (formAction === 'extract') {
+          const inputs = positionals.slice(2);
+          const output = values.output;
+          const fmt = (values.target || 'xlsx').toLowerCase() as PdfFormExtractFormat;
+          if (inputs.length === 0 || !output || !['csv', 'xlsx', 'json'].includes(fmt)) {
+            return fail('用法：fcd pdf form extract <files...> -o <out> [-t csv|xlsx|json] [--escape-formula] [--json]');
+          }
+          const result = await extractPdfFormsToTable({
+            inputPaths: inputs,
+            outputPath: output,
+            format: fmt,
+            escapeFormulaInjection: values['escape-formula'] === true
+          });
+          return emit(result, `已汇总 ${result.fileCount} 份表单 → ${result.outputPath}`);
+        }
+        return fail('未知子命令，可用：fcd pdf form inspect|extract');
+      }
+      if (action === 'visual-diff') {
+        const [left, right] = [positionals[1], positionals[2]];
+        if (!left || !right) {
+          return fail('用法：fcd pdf visual-diff <left.pdf> <right.pdf> [-o report.pdf] [--tolerance 24] [--json]');
+        }
+        const tol = Number(values.tolerance);
+        const result = await comparePdfsVisually({
+          leftPath: left,
+          rightPath: right,
+          pageRanges: values['page-ranges'],
+          tolerance: Number.isFinite(tol) ? tol : undefined,
+          outputPdfPath: values.output,
+          onlyChangedPages: true
+        });
+        return emit(result, `共对比 ${result.comparedPages} 页，${result.changedPageCount} 页存在视觉差异`);
+      }
+      return fail('未知子命令，可用：fcd pdf merge|split|compress|watermark|normalize|form|visual-diff');
+    }
+
+    /* ========== v3.6 阶段 4：table 子命令（离线表格工坊） ========== */
+
+    if (command === 'table') {
+      const sub = positionals[0];
+      if (sub === 'merge') {
+        const inputs = positionals.slice(1);
+        const output = values.output;
+        const mode = values.mode === 'multi-sheet' ? 'multi-sheet' : 'vertical';
+        if (inputs.length < 2 || !output) {
+          return fail('用法：fcd table merge <file1> <file2...> -o <out> [--mode vertical|multi-sheet] [--json]');
+        }
+        const result = await mergeTables({
+          inputPaths: inputs,
+          mode,
+          outputPath: output,
+          includeSourceColumn: true,
+          escapeFormulaInjection: values['escape-formula'] === true
+        });
+        return emit(result, `已合并 ${result.fileCount} 个表格（共 ${result.totalRows} 行）→ ${result.outputPath}`);
+      }
+      if (sub === 'split') {
+        const input = positionals[1];
+        const output = values.output;
+        if (!input || !output) {
+          return fail('用法：fcd table split <file> -o <dir> [--column NAME | --rows-per-file N] [--zip] [--json]');
+        }
+        const byCol = typeof values.column === 'string' && values.column.trim().length > 0;
+        const rowsPerFile = Number(values['rows-per-file']);
+        const result = await splitTable({
+          inputPath: input,
+          mode: byCol ? 'by-column' : 'by-rows',
+          columnName: byCol ? values.column!.trim() : undefined,
+          rowsPerFile: !byCol && Number.isFinite(rowsPerFile) && rowsPerFile > 0 ? rowsPerFile : 5000,
+          outputDir: output,
+          format: (values.target as TableExportFormat) || 'xlsx',
+          packAsZip: values.zip === true,
+          escapeFormulaInjection: values['escape-formula'] === true
+        });
+        return emit(result, `已拆分为 ${result.fileCount} 个文件 → ${result.zipPath || result.outputDir}`);
+      }
+      if (sub === 'clean') {
+        const input = positionals[1];
+        const output = values.output;
+        if (!input || !output) {
+          return fail('用法：fcd table clean <file> -o <out> [--dedupe col1,col2] [-t xlsx|csv-utf8-bom|csv-utf8|tsv|json] [--json]');
+        }
+        const dedupeColumns = typeof values.dedupe === 'string'
+          ? values.dedupe.split(',').map(s => s.trim()).filter(Boolean)
+          : undefined;
+        const result = await cleanTable({
+          inputPath: input,
+          outputPath: output,
+          format: (values.target as TableExportFormat) || (output.toLowerCase().endsWith('.csv') ? 'csv-utf8-bom' : 'xlsx'),
+          dedupeColumns,
+          removeEmptyRows: true,
+          trimWhitespace: true,
+          escapeFormulaInjection: values['escape-formula'] === true
+        });
+        return emit(result, `清洗完成：${result.inputRows} → ${result.outputRows} 行（去重 ${result.removedDuplicates}）→ ${result.outputPath}`);
+      }
+      return fail('未知子命令，可用：fcd table merge|split|clean');
     }
 
     /* ========== v3.5 阶段 4：mail-merge / search 子命令 ========== */

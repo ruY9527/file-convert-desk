@@ -33,6 +33,11 @@ import {
   searchDocuments, writeSearchExport, DocReplaceOptions, DocSearchOptions
 } from '../../converter/doc-search';
 import {
+  cleanTable, inspectTable, mergeTables, splitTable,
+  TableCleanOptions, TableMergeOptions, TableSplitOptions
+} from '../../converter/table-workbench';
+import { ImageBatchOptions, processImageBatch } from '../../converter/image-batch';
+import {
   OcrOutputFormat, PdfOcrResult, PdfOcrRunRequest, ocrExtensionForFormat, runPdfOcr
 } from '../../converter/pdf-ocr';
 import { renderHtmlToPdf } from '../pdf-renderer';
@@ -517,6 +522,47 @@ export function registerConvertIpc(ctx: IpcContext): void {
     const parsed = parseDocSearchOptions(rawOptions, true) as DocReplaceOptions;
     const outputDir = assertNonEmptyString(rawOptions.outputDir, '副本输出目录');
     return replaceDocumentsInCopy({ ...parsed, outputDir });
+  });
+
+  /* ========== v3.6 阶段 2 & 3：离线表格数据工坊与图片批处理 ========== */
+
+  ipcMain.handle('table-inspect', async (_event, inputPath: string, sheetName?: string) =>
+    inspectTable(assertNonEmptyString(inputPath, '表格路径'), typeof sheetName === 'string' ? sheetName : undefined));
+
+  ipcMain.handle('table-merge', async (_event, options: TableMergeOptions) => {
+    assertObject(options, '表格合并参数');
+    return mergeTables({
+      ...options,
+      inputPaths: Array.isArray(options.inputPaths) ? options.inputPaths : [],
+      outputPath: assertNonEmptyString(options.outputPath, '输出路径')
+    });
+  });
+
+  ipcMain.handle('table-split', async (_event, options: TableSplitOptions) => {
+    assertObject(options, '表格拆分参数');
+    return splitTable({
+      ...options,
+      inputPath: assertNonEmptyString(options.inputPath, '表格路径'),
+      outputDir: assertNonEmptyString(options.outputDir, '输出目录')
+    });
+  });
+
+  ipcMain.handle('table-clean', async (_event, options: TableCleanOptions) => {
+    assertObject(options, '表格清洗参数');
+    return cleanTable({
+      ...options,
+      inputPath: assertNonEmptyString(options.inputPath, '表格路径'),
+      outputPath: assertNonEmptyString(options.outputPath, '输出路径')
+    });
+  });
+
+  ipcMain.handle('image-batch-process', async (_event, options: ImageBatchOptions) => {
+    assertObject(options, '图片批处理参数');
+    return processImageBatch({
+      ...options,
+      inputPaths: Array.isArray(options.inputPaths) ? options.inputPaths : [],
+      outputDir: assertNonEmptyString(options.outputDir, '输出目录')
+    });
   });
 
   ipcMain.handle('url-fetch-convert', async (

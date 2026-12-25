@@ -21,7 +21,7 @@ export interface CommandItem {
 }
 
 export type SettingsTabKey = 'general' | 'output' | 'presets-ai' | 'plugins' | 'diagnostics' | 'mcp';
-export type DocToolsTabKey = 'diff' | 'split' | 'stats' | 'ocr' | 'assets' | 'mailmerge' | 'docsearch';
+export type DocToolsTabKey = 'diff' | 'split' | 'stats' | 'ocr' | 'assets' | 'mailmerge' | 'docsearch' | 'tables' | 'imagebatch';
 
 export interface CommandRegistryDeps {
   t: Translator;
@@ -196,6 +196,8 @@ export function buildCommandRegistry(deps: CommandRegistryDeps): CommandItem[] {
     { tab: 'nup', labelKey: 'pdfNUpTitle', keywords: ['np', 'nup', 'pinban', 'imposition', '拼版', '多页'] },
     { tab: 'images', labelKey: 'pdfToImagesTab', keywords: ['pdfztp', 'daochu', 'toimages', 'png', 'jpg', '转图片', '导出'] },
     { tab: 'compress', labelKey: 'pdfCompressTab', keywords: ['ys', 'yasuoshou', 'compress', 'shrink', 'optimize', '压缩', '瘦身', '减小'] },
+    { tab: 'form', labelKey: 'pdfFormTab', keywords: ['bd', 'biaodan', 'form', 'acroform', 'flatten', '表单', '填写', '展平', '汇总'] },
+    { tab: 'visual-diff', labelKey: 'pdfVisualDiffTab', keywords: ['sjdb', 'visual', 'diff', 'pixel', '视觉对比', '像素对比', '红蓝对比'] },
     { tab: 'annotate', labelKey: 'pdfAnnotateTitle', keywords: ['qm', 'dama', 'annotate', 'sign', 'signature', 'redact', '签名', '打码', '标注'] },
     { tab: 'watermark', labelKey: 'pdfWatermarkTab', keywords: ['sy', 'shuiyin', 'watermark', 'stamp', '水印'] },
     { tab: 'page-numbers', labelKey: 'pdfPageNumbersTitle', keywords: ['ym', 'yehma', 'page-number', 'numbering', '页码', '编号'] },
@@ -220,8 +222,10 @@ export function buildCommandRegistry(deps: CommandRegistryDeps): CommandItem[] {
     { tab: 'stats', labelKey: 'docToolsTabStats', keywords: ['zstj', 'zishu', 'stats', 'count', 'words', '字数', '统计'] },
     { tab: 'assets', labelKey: 'assetExtractTitle', keywords: ['assets', 'tupian', 'tiqu', 'extract', 'images', '图片', '提取', '内嵌'] },
     { tab: 'mailmerge', labelKey: 'docToolsTabMailMerge', keywords: ['mm', 'mailmerge', 'merge', 'template', 'batch', '邮件合并', '模板', '批量生成'] },
+    { tab: 'tables', labelKey: 'docToolsTabTables', keywords: ['bg', 'biaoge', 'table', 'excel', 'csv', 'merge', 'split', 'clean', '表格', '合并', '拆分', '去重'] },
     { tab: 'docsearch', labelKey: 'docToolsTabDocSearch', keywords: ['sou', 'sousuo', 'search', 'find', 'grep', 'regex', '全文检索', '检索', '搜索', '替换'] },
-    { tab: 'ocr', labelKey: 'ocrProofreadTab', keywords: ['ocr', 'jiao', 'proofread', '校对', '识别'] }
+    { tab: 'ocr', labelKey: 'ocrProofreadTab', keywords: ['ocr', 'jiao', 'proofread', '校对', '识别'] },
+    { tab: 'imagebatch', labelKey: 'docToolsTabImageBatch', keywords: ['tp', 'tupian', 'image', 'batch', 'exif', 'resize', 'watermark', '图片批处理', '去exif', '缩放', '压缩'] }
   ];
   for (const tool of docTools) {
     add({

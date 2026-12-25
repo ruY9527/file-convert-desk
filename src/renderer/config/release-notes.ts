@@ -7,6 +7,16 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '3.6.0',
+    date: '2026-12-25',
+    highlights: [
+      'PDF 表单（AcroForm）全能工具：读取/填写并一键 Flatten 展平防篡改、数据表批量填表（含 ZIP 打包与路径安全校验）、多份已填 PDF 表单汇总导出 CSV / XLSX / JSON',
+      'PDF 逐页视觉对比（Visual PDF Diff）：逐页像素级比对并高亮印章/签名/排版差异，支持容差调节、仅看差异页、并排/叠加切换与差异报告 PDF 导出',
+      '离线表格数据工坊：Excel / CSV / TSV / JSON 多表纵向或多 Sheet 合并、按列值或固定行数拆分（可选 ZIP）、按列去重清洗、防公式注入转义与 UTF-8 BOM 统一',
+      '批量图片精修去 EXIF 与文档工具分组导航：批量缩放/调质/水印并彻底剥离 EXIF/GPS 元数据（不覆盖原图）；文档工具升级为 3 组左侧导航；CLI 与 MCP 同步扩展至 15 个原子工具，global.css 完成模块化拆分'
+    ]
+  },
+  {
     version: '3.5.0',
     date: '2026-12-24',
     highlights: [

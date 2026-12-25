@@ -5,9 +5,9 @@ import type { PdfPipelineRecipe, PdfPipelineStep } from '../../../main/pdf-pipel
 
 export type PdfBatchTool = 'watermark' | 'compress' | 'page-numbers' | 'encrypt' | 'strip-metadata';
 
-export type SubTab = 'merge' | 'split' | 'watermark' | 'metadata' | 'outline' | 'images' | 'organize' | 'security' | 'pipeline' | 'images-to-pdf' | 'compress' | 'page-numbers' | 'nup' | 'annotate' | 'bookmarks' | 'normalize';
+export type SubTab = 'merge' | 'split' | 'watermark' | 'metadata' | 'outline' | 'images' | 'organize' | 'security' | 'pipeline' | 'images-to-pdf' | 'compress' | 'page-numbers' | 'nup' | 'annotate' | 'bookmarks' | 'normalize' | 'form' | 'visual-diff';
 
-export type TabKey = 'pdfMergeTab' | 'pdfSplitTab' | 'pdfWatermarkTab' | 'pdfMetadataTab' | 'pdfOutlineTab' | 'pdfToImagesTab' | 'pdfOrganizerTab' | 'pdfSecurityTab' | 'pdfPipelineTab' | 'pdfImagesToPdfTab' | 'pdfCompressTab' | 'pdfPageNumbersTitle' | 'pdfNUpTitle' | 'pdfAnnotateTitle' | 'pdfBookmarksTab' | 'pdfNormalizeTab';
+export type TabKey = 'pdfMergeTab' | 'pdfSplitTab' | 'pdfWatermarkTab' | 'pdfMetadataTab' | 'pdfOutlineTab' | 'pdfToImagesTab' | 'pdfOrganizerTab' | 'pdfSecurityTab' | 'pdfPipelineTab' | 'pdfImagesToPdfTab' | 'pdfCompressTab' | 'pdfPageNumbersTitle' | 'pdfNUpTitle' | 'pdfAnnotateTitle' | 'pdfBookmarksTab' | 'pdfNormalizeTab' | 'pdfFormTab' | 'pdfVisualDiffTab';
 
 export const MENU_GROUPS: { titleKey: 'toolboxGroupPage' | 'toolboxGroupTransform' | 'toolboxGroupSecurity'; items: { value: SubTab; key: TabKey }[] }[] = [
   {
@@ -27,7 +27,9 @@ export const MENU_GROUPS: { titleKey: 'toolboxGroupPage' | 'toolboxGroupTransfor
     titleKey: 'toolboxGroupTransform',
     items: [
       { value: 'images', key: 'pdfToImagesTab' },
-      { value: 'compress', key: 'pdfCompressTab' }
+      { value: 'compress', key: 'pdfCompressTab' },
+      { value: 'form', key: 'pdfFormTab' },
+      { value: 'visual-diff', key: 'pdfVisualDiffTab' }
     ]
   },
   {

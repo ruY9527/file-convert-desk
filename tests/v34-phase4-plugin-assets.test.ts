@@ -412,12 +412,12 @@ describe('v3.4 阶段 4：文档内嵌图片一键提取', () => {
 describe('v3.4 阶段 4：版本号、四语言包与文档同步', () => {
   test('package.json / 更新日志 / README / 官网 / 离线手册全部对齐 3.5.0', () => {
     const pkg = JSON.parse(read('package.json'));
-    expect(pkg.version).toBe('3.5.0');
+    expect(pkg.version).toBe('3.6.0');
     expect(read('src/renderer/config/release-notes.ts')).toContain("version: '3.4.0'");
     expect(read('src/renderer/config/release-notes.ts')).toContain("version: '3.5.0'");
     expect(read('CHANGELOG.md')).toContain('## v3.4.0');
     expect(read('README.md')).toContain('v3.4');
-    expect(read('website/src/config/site.ts')).toContain('v3.5 · 完全离线');
+    expect(read('website/src/config/site.ts')).toContain('v3.6 · 完全离线');
     expect(read('docs/PLUGIN_GUIDE.md')).toContain('configSchema');
     expect(read('src/renderer/config/offline-docs.ts')).toContain('可检索双层 PDF');
     expect(read('src/renderer/config/offline-docs.ts')).toContain('configSchema');

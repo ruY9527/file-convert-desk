@@ -75,7 +75,8 @@ describe('v2.6 阶段 2：统一矢量图标 + 控件高度阶梯 + 去框套框
   });
 
   test('global.css 落地 52px 顶栏与 30/36/40 控件阶梯', () => {
-    const css = read('src/renderer/styles/global.css');
+    const css = ['base.css', 'layout.css', 'components.css', 'tools.css', 'modals.css']
+      .map(f => read(`src/renderer/styles/${f}`)).join('\n');
     expect(css).toContain('flex: 0 0 52px');
     expect(css).toMatch(/\.btn-sm\s*\{[^}]*height: 30px/);
     expect(css).toMatch(/\.input-sm,\s*\.select-sm,\s*\.format-select\s*\{[^}]*height: 30px/);
@@ -154,6 +155,8 @@ describe('v2.6 阶段 4：历史记录搜索筛选 + 设置页左右对齐行', 
     expect(settings).toContain('settings-row-label');
     expect(settings).toContain('settings-row-control');
     expect(settings).toContain("t('settingsSaved')");
-    expect(read('src/renderer/styles/global.css')).toContain('.settings-row');
+    const allCss = ['base.css', 'layout.css', 'components.css', 'tools.css', 'modals.css']
+      .map(f => read(`src/renderer/styles/${f}`)).join('\n');
+    expect(allCss).toContain('.settings-row');
   });
 });

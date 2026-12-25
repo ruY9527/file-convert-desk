@@ -21,6 +21,8 @@ const CompressPanel = React.lazy(() => import('./pdf-tools/CompressPanel'));
 const PageNumbersPanel = React.lazy(() => import('./pdf-tools/PageNumbersPanel'));
 const BookmarksPanel = React.lazy(() => import('./pdf-tools/BookmarksPanel'));
 const PageNormalizePanel = React.lazy(() => import('./pdf-tools/PageNormalizePanel'));
+const FormPanel = React.lazy(() => import('./pdf-tools/FormPanel'));
+const VisualDiffPanel = React.lazy(() => import('./pdf-tools/VisualDiffPanel'));
 const NUpPanel = React.lazy(() => import('./pdf-tools/NUpPanel'));
 const PdfOrganizer = React.lazy(() => import('./PdfOrganizer'));
 const PdfAnnotateView = React.lazy(() => import('./PdfAnnotateView'));
@@ -504,6 +506,8 @@ const PdfToolboxView: React.FC<PdfToolboxViewProps> = ({
       case 'nup': return <NUpPanel ctx={ctx} />;
       case 'bookmarks': return <BookmarksPanel ctx={ctx} />;
       case 'normalize': return <PageNormalizePanel ctx={ctx} />;
+      case 'form': return <FormPanel />;
+      case 'visual-diff': return <VisualDiffPanel />;
       default: return null;
     }
   };

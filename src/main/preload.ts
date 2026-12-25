@@ -305,6 +305,28 @@ contextBridge.exposeInMainWorld('electronAPI', {
     outputPath: string; title: string; bytes: number;
   }> => ipcRenderer.invoke('url-fetch-convert', rawUrl, targetFormat),
 
+  // v3.6：PDF 表单 / 视觉对比 / 表格工坊 / 图片批处理
+  pdfFormInspect: (inputPath: string): Promise<import('../converter/pdf-form').PdfFormInspectResult> =>
+    ipcRenderer.invoke('pdf-form-inspect', inputPath),
+  pdfFormFill: (options: { inputPath: string; outputPath: string; values: Record<string, string | boolean | string[]>; flatten?: boolean }): Promise<import('../converter/pdf-form').PdfFormFillResult> =>
+    ipcRenderer.invoke('pdf-form-fill', options),
+  pdfFormBatchFill: (options: import('../converter/pdf-form').PdfFormBatchFillOptions): Promise<import('../converter/pdf-form').PdfFormBatchFillResult> =>
+    ipcRenderer.invoke('pdf-form-batch-fill', options),
+  pdfFormExtract: (options: import('../converter/pdf-form').PdfFormExtractOptions): Promise<import('../converter/pdf-form').PdfFormExtractResult> =>
+    ipcRenderer.invoke('pdf-form-extract', options),
+  pdfVisualDiff: (options: import('../converter/pdf-visual-diff').PdfVisualDiffOptions): Promise<import('../converter/pdf-visual-diff').PdfVisualDiffResult> =>
+    ipcRenderer.invoke('pdf-visual-diff', options),
+  tableInspect: (inputPath: string, sheetName?: string): Promise<import('../converter/table-workbench').TableInspectResult> =>
+    ipcRenderer.invoke('table-inspect', inputPath, sheetName),
+  tableMerge: (options: import('../converter/table-workbench').TableMergeOptions): Promise<import('../converter/table-workbench').TableMergeResult> =>
+    ipcRenderer.invoke('table-merge', options),
+  tableSplit: (options: import('../converter/table-workbench').TableSplitOptions): Promise<import('../converter/table-workbench').TableSplitResult> =>
+    ipcRenderer.invoke('table-split', options),
+  tableClean: (options: import('../converter/table-workbench').TableCleanOptions): Promise<import('../converter/table-workbench').TableCleanResult> =>
+    ipcRenderer.invoke('table-clean', options),
+  imageBatchProcess: (options: import('../converter/image-batch').ImageBatchOptions): Promise<import('../converter/image-batch').ImageBatchResult> =>
+    ipcRenderer.invoke('image-batch-process', options),
+
   onConversionProgress: (callback: (progress: ConversionProgress) => void) => {
     ipcRenderer.on('conversion-progress', (_, progress) => callback(progress));
   },
