@@ -7,6 +7,9 @@ import { createAdapterRegistry, getCapabilityTable, getOutputFormats } from '../
 import { analyzeDocuments } from '../converter/doc-stats';
 import { diffDocuments } from '../converter/doc-diff';
 import { addWatermark, mergePdfs, splitPdf } from '../converter/pdf-tools';
+import { normalizePdfPages, STANDARD_PAGE_SIZES, StandardPageSize, PdfCropOptions } from '../converter/pdf-page-box';
+import { runMailMerge, MailMergeTargetFormat, MAIL_MERGE_TARGET_FORMATS } from '../converter/mail-merge';
+import { searchDocuments } from '../converter/doc-search';
 import { compressPdf } from '../converter/pdf-compressor';
 import { ConversionOptions, ConversionPreset, FileFormat, PdfWatermarkOptions } from '../types';
 import { listPresets } from '../main/preset-store';
@@ -89,6 +92,20 @@ export async function runCli(argv: string[], options: CliRunOptions = {}): Promi
         color: { type: 'string' },
         rotation: { type: 'string' },
         mode: { type: 'string' },
+        data: { type: 'string' },
+        'name-template': { type: 'string' },
+        zip: { type: 'boolean', default: false },
+        query: { type: 'string' },
+        regex: { type: 'boolean', default: false },
+        'ignore-case': { type: 'boolean', default: false },
+        ext: { type: 'string' },
+        'auto-bookmarks': { type: 'boolean', default: false },
+        size: { type: 'string' },
+        crop: { type: 'string' },
+        'auto-orientation': { type: 'boolean', default: false },
+        sheet: { type: 'string' },
+        'row-range': { type: 'string' },
+        'max-rows': { type: 'string' },
         json: { type: 'boolean', default: false }
       },
       allowPositionals: true
@@ -182,8 +199,9 @@ export async function runCli(argv: string[], options: CliRunOptions = {}): Promi
         const inputs = positionals.slice(1);
         const output = values.output;
         if (inputs.length < 2 || !output) return fail('用法：fcd pdf merge <a.pdf> <b.pdf> ... -o <output.pdf>');
-        const result = await mergePdfs(inputs, output);
-        return emit({ outputPath: result, count: inputs.length }, result);
+        const autoBookmarks = values['auto-bookmarks'] === true;
+        const result = await mergePdfs(inputs, output, autoBookmarks ? { autoBookmarks: true } : undefined);
+        return emit({ outputPath: result, count: inputs.length, autoBookmarks }, result);
       }
       if (action === 'split') {
         const input = positionals[1];
@@ -217,7 +235,89 @@ export async function runCli(argv: string[], options: CliRunOptions = {}): Promi
         const result = await addWatermark(input, output, watermark);
         return emit({ outputPath: result }, result);
       }
-      return fail('未知子命令，可用：fcd pdf merge|split|compress|watermark');
+      if (action === 'normalize') {
+        const input = positionals[1];
+        const output = values.output;
+        if (!input || !output) {
+          return fail('用法：fcd pdf normalize <input.pdf> -o <output.pdf> [--size A4] [--crop 10,10,10,10]');
+        }
+        const rawSize = typeof values.size === 'string' ? values.size.trim() : '';
+        if (rawSize && !(rawSize in STANDARD_PAGE_SIZES)) {
+          return fail(`不支持的纸张尺寸：${rawSize}（可选 ${Object.keys(STANDARD_PAGE_SIZES).join('/')}）`);
+        }
+        let crop: PdfCropOptions | undefined;
+        if (typeof values.crop === 'string' && values.crop.trim()) {
+          const parts = values.crop.split(',').map(part => Number(part.trim()));
+          if (parts.length !== 4 || parts.some(num => !Number.isFinite(num) || num < 0)) {
+            return fail('--crop 格式应为上,右,下,左 四个非负数字（毫米），如 10,10,10,10');
+          }
+          crop = { unit: 'mm', top: parts[0], right: parts[1], bottom: parts[2], left: parts[3], applyTo: 'all' };
+        }
+        const targetSize = (rawSize || (!crop ? 'A4' : undefined)) as StandardPageSize | undefined;
+        const result = await normalizePdfPages(input, output, {
+          targetSize,
+          autoOrientation: values['auto-orientation'] === true,
+          crop
+        });
+        return emit({ outputPath: result, targetSize: targetSize || null, crop: crop || null }, result);
+      }
+      return fail('未知子命令，可用：fcd pdf merge|split|compress|watermark|normalize');
+    }
+
+    /* ========== v3.5 阶段 4：mail-merge / search 子命令 ========== */
+
+    if (command === 'mail-merge') {
+      const template = positionals[0];
+      const data = values.data;
+      const output = values.output;
+      const rawTarget = typeof values.target === 'string' ? values.target.toLowerCase() : '';
+      if (!template || !data || !output || !MAIL_MERGE_TARGET_FORMATS.includes(rawTarget as MailMergeTargetFormat)) {
+        return fail(`用法：fcd mail-merge <template> --data <file> -t ${MAIL_MERGE_TARGET_FORMATS.join('|')} -o <dir> [--name-template ...] [--zip] [--json]`);
+      }
+      const maxRows = Number(values['max-rows']);
+      const result = await runMailMerge({
+        templatePath: template,
+        dataPath: data,
+        sheetName: typeof values.sheet === 'string' && values.sheet.trim() ? values.sheet.trim() : undefined,
+        rowRange: typeof values['row-range'] === 'string' && values['row-range'].trim() ? values['row-range'].trim() : undefined,
+        targetFormat: rawTarget as MailMergeTargetFormat,
+        outputDir: output,
+        nameTemplate: typeof values['name-template'] === 'string' ? values['name-template'] : undefined,
+        packAsZip: values.zip === true,
+        maxRows: Number.isFinite(maxRows) && maxRows >= 1 ? Math.floor(maxRows) : undefined
+      });
+      const outputTarget = result.zipPath || result.outputDir;
+      return emit(
+        result,
+        `已生成 ${result.generated} 个文件${result.truncated ? `（已截断至前 ${result.generated} 行）` : ''}：${outputTarget}`
+      );
+    }
+
+    if (command === 'search') {
+      const input = positionals[0];
+      const query = typeof values.query === 'string' ? values.query : '';
+      if (!input || !query) {
+        return fail('用法：fcd search <path> --query <text> [--regex] [--ignore-case] [--ext pdf,docx] [--json]');
+      }
+      const extensions = typeof values.ext === 'string'
+        ? values.ext.split(/[,\s]+/).map(item => item.trim()).filter(Boolean)
+        : undefined;
+      const result = await searchDocuments({
+        inputPaths: [input],
+        query,
+        isRegex: values.regex === true,
+        ignoreCase: values['ignore-case'] === true,
+        extensions: extensions && extensions.length > 0 ? extensions : undefined
+      });
+      const lines: string[] = [];
+      for (const file of result.files) {
+        for (const hit of file.hits) {
+          lines.push(`${file.filePath}\t${hit.location}\t${hit.snippet.replace(/\r?\n/g, ' ')}`);
+        }
+      }
+      if (lines.length === 0) lines.push('未找到匹配结果');
+      lines.push(`共命中 ${result.totalHits} 处（${result.hitFiles} 个文件），已扫描 ${result.searchedFiles}/${result.totalFiles} 个文件`);
+      return emit(result, lines.join('\n'));
     }
 
     if (command === 'presets') {
@@ -230,7 +330,7 @@ export async function runCli(argv: string[], options: CliRunOptions = {}): Promi
     }
 
     const target = parseTargetFormat(values.target);
-    if (command !== 'convert' && command !== 'batch') return fail('未知命令，可用：convert / batch / presets list / formats / stats / diff / project / pdf');
+    if (command !== 'convert' && command !== 'batch') return fail('未知命令，可用：convert / batch / presets list / formats / stats / diff / project / pdf / mail-merge / search');
     if (!target) return fail(`请通过 -t 指定目标格式：${dynamicTargetFormats().join('/')}`);
 
     const presets = listPresets(userDataDir);

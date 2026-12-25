@@ -64,19 +64,42 @@ async function loadPdf(filePath: string, password?: string): Promise<PDFDocument
   }
 }
 
-/** 合并多个 PDF 为单个合法 PDF（保持原始顺序） */
-export async function mergePdfs(inputPaths: string[], outputPath: string): Promise<string> {
+/** 合并选项：v3.5 起支持按输入文件名自动生成一级书签 */
+export interface MergePdfsOptions {
+  autoBookmarks?: boolean;
+}
+
+/** 合并多个 PDF 为单个合法 PDF（保持原始顺序）；autoBookmarks 时按文件名生成一级书签 */
+export async function mergePdfs(
+  inputPaths: string[],
+  outputPath: string,
+  options?: MergePdfsOptions
+): Promise<string> {
   if (!Array.isArray(inputPaths) || inputPaths.length === 0) {
     throw new UserFacingError('请至少添加一个 PDF 文件');
   }
   const { PDFDocument } = await getPdfLib();
   const merged = await PDFDocument.create();
+  const autoBookmarks = options?.autoBookmarks === true;
+  const startPages: { title: string; page: number }[] = [];
   for (const inputPath of inputPaths) {
     const source = await loadPdf(inputPath);
+    const startPage = merged.getPageCount() + 1;
     const copied = await merged.copyPages(source, source.getPageIndices());
     copied.forEach(page => merged.addPage(page));
+    if (copied.length > 0) {
+      startPages.push({
+        title: path.basename(inputPath, path.extname(inputPath)).trim() || path.basename(inputPath),
+        page: startPage
+      });
+    }
   }
-  fs.writeFileSync(outputPath, await merged.save());
+  if (autoBookmarks && startPages.length > 0) {
+    const { applyPdfBookmarks } = await import('./pdf-bookmarks');
+    await applyPdfBookmarks(merged, startPages);
+  }
+  const bytes = autoBookmarks ? await merged.save({ useObjectStreams: false }) : await merged.save();
+  fs.writeFileSync(outputPath, bytes);
   return outputPath;
 }
 

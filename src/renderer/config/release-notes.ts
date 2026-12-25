@@ -7,6 +7,16 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '3.5.0',
+    date: '2026-12-24',
+    highlights: [
+      'PDF 书签引擎与页面精修：合并 PDF 自动生成一级书签（UTF-16BE BOM 中文零乱码），可视化书签编辑器支持 1~3 级增删改与 Markdown 目录互导；统一 A4 / Letter / A3 / B5 居中缩放与 mm / % 四边裁切，接入 PDF Recipe 流水线',
+      '离线模板批量生成（Mail Merge）：DOCX / MD / HTML 模板 + XLSX / CSV / JSON 数据表批量生成 PDF / DOCX / HTML / MD，支持实时行预览、缺失字段校验、行字段命名模板、ZIP 打包与 DOCX 跨 run 占位符替换',
+      '跨格式离线全文检索与安全替换：混合扫描 PDF / DOCX / XLSX / PPTX / EPUB / MD / HTML / TXT / CSV / JSON / YAML；正则长度与嵌套量词 ReDoS 防护；导出 CSV / MD；批量替换先 Dry-Run Diff 预览，仅写入独立副本目录',
+      'CLI 与 MCP 扩展：fcd 新增 mail-merge / search / pdf normalize 与 pdf merge --auto-bookmarks；MCP 扩展至 12 个原子工具（search_documents / mail_merge，严格白名单）；App.tsx 拆分为 AppModals / MainContent，新增四语言 i18n 全量一致性守卫测试'
+    ]
+  },
+  {
     version: '3.4.0',
     date: '2026-12-24',
     highlights: [

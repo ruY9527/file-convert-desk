@@ -335,7 +335,7 @@ const zh = {
     menu: '打开导航菜单',
   },
   hero: {
-    badge: 'v3.4 · 完全离线 · MIT 开源',
+    badge: 'v3.5 · 完全离线 · MIT 开源',
     titleLead: '文档格式互转，',
     titleAccent: '本就该如此简单',
     subtitle:
@@ -562,7 +562,7 @@ const en: Copy = {
     menu: 'Toggle navigation menu',
   },
   hero: {
-    badge: 'v3.4 · Fully Offline · MIT Open Source',
+    badge: 'v3.5 · Fully Offline · MIT Open Source',
     titleLead: 'Document conversion, ',
     titleAccent: 'effortlessly simple',
     subtitle:

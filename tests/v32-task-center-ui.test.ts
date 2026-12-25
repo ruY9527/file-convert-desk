@@ -106,8 +106,8 @@ describe('v3.2 阶段 2~4：IPC / Preload / UI / i18n 契约', () => {
   test('FileList 行尾徽章与设置页开关就位，全站无原生阻塞弹窗', () => {
     expect(read('src/renderer/components/FileList.tsx')).toContain('file-dup-badge');
     expect(read('src/renderer/components/ConversionSettings.tsx')).toContain('warnDuplicateCompletedTitle');
-    expect(read('src/renderer/App.tsx')).toContain('TaskCenterDrawer');
-    expect(read('src/renderer/App.tsx')).toContain('DuplicateConfirmModal');
+    expect(read('src/renderer/components/AppModals.tsx')).toContain('TaskCenterDrawer');
+    expect(read('src/renderer/components/AppModals.tsx')).toContain('DuplicateConfirmModal');
     for (const file of ['src/renderer/components/TaskCenterDrawer.tsx', 'src/renderer/components/DuplicateConfirmModal.tsx']) {
       const src = read(file);
       expect(src).not.toMatch(/window\.(alert|confirm|prompt)\s*\(/);

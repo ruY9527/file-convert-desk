@@ -26,6 +26,13 @@ import {
 } from '../../converter/ocr-service';
 import { extractEmbeddedAssets } from '../../converter/asset-extractor';
 import {
+  analyzeMailMerge, MailMergeTargetFormat, previewMailMergeRow, runMailMerge
+} from '../../converter/mail-merge';
+import {
+  dryRunDocReplace, exportSearchCsv, exportSearchMarkdown, replaceDocumentsInCopy,
+  searchDocuments, writeSearchExport, DocReplaceOptions, DocSearchOptions
+} from '../../converter/doc-search';
+import {
   OcrOutputFormat, PdfOcrResult, PdfOcrRunRequest, ocrExtensionForFormat, runPdfOcr
 } from '../../converter/pdf-ocr';
 import { renderHtmlToPdf } from '../pdf-renderer';
@@ -48,6 +55,8 @@ const getOcrCacheDir = () => path.join(app.getPath('userData'), 'ocr-languages')
 
 /** v3.4 阶段 3：进行中的 OCR 任务取消令牌与进度回传 */
 const cancelledOcrTasks = new Set<string>();
+/** v3.5 阶段 2：进行中的邮件合并任务取消令牌 */
+const cancelledMailMergeTasks = new Set<string>();
 export function clearOcrCancelTokens(): void {
   cancelledOcrTasks.clear();
 }
@@ -385,6 +394,129 @@ export function registerConvertIpc(ctx: IpcContext): void {
       outputDir: typeof options.outputDir === 'string' && options.outputDir ? options.outputDir : undefined,
       zipPath: typeof options.zipPath === 'string' && options.zipPath ? options.zipPath : undefined
     });
+  });
+
+  /* ========== v3.5 阶段 2：离线模板批量生成（Mail Merge） ========== */
+
+  const parseMailMergeBase = (raw: Record<string, unknown>) => {
+    const target = raw.targetFormat;
+    if (target !== 'pdf' && target !== 'docx' && target !== 'html' && target !== 'md') {
+      throw new Error('目标格式仅支持 pdf / docx / html / md');
+    }
+    return {
+      templatePath: assertNonEmptyString(raw.templatePath, '模板路径'),
+      dataPath: assertNonEmptyString(raw.dataPath, '数据文件路径'),
+      sheetName: typeof raw.sheetName === 'string' && raw.sheetName.trim() ? raw.sheetName.trim() : undefined,
+      rowRange: typeof raw.rowRange === 'string' && raw.rowRange.trim() ? raw.rowRange.trim() : undefined
+    };
+  };
+
+  ipcMain.handle('mail-merge-analyze', async (_event, options: Record<string, unknown>) => {
+    assertObject(options, '邮件合并选项');
+    return analyzeMailMerge(parseMailMergeBase(options));
+  });
+
+  ipcMain.handle('mail-merge-preview', async (_event, options: Record<string, unknown>) => {
+    assertObject(options, '邮件合并预览选项');
+    const base = parseMailMergeBase(options);
+    return previewMailMergeRow({
+      ...base,
+      rowIndex: Number(options.rowIndex) || 1,
+      nameTemplate: typeof options.nameTemplate === 'string' ? options.nameTemplate : undefined,
+      targetFormat: options.targetFormat as MailMergeTargetFormat
+    });
+  });
+
+  ipcMain.handle('mail-merge-run', async (
+    _event, taskId: string, rawOptions: Record<string, unknown>
+  ) => {
+    assertNonEmptyString(taskId, '任务 ID');
+    assertObject(rawOptions, '邮件合并选项');
+    const base = parseMailMergeBase(rawOptions);
+    const outputDir = assertNonEmptyString(rawOptions.outputDir, '输出目录');
+    cancelledMailMergeTasks.delete(taskId);
+    try {
+      return await runMailMerge({
+        ...base,
+        outputDir,
+        targetFormat: rawOptions.targetFormat as MailMergeTargetFormat,
+        nameTemplate: typeof rawOptions.nameTemplate === 'string' ? rawOptions.nameTemplate : undefined,
+        packAsZip: rawOptions.packAsZip === true,
+        maxRows: typeof rawOptions.maxRows === 'number' ? rawOptions.maxRows : undefined,
+        htmlToPdf: renderHtmlToPdf,
+        onProgress: info => {
+          ctx.getMainWindow()?.webContents.send('mail-merge-progress', { ...info, taskId });
+        },
+        isCancelled: () => cancelledMailMergeTasks.has(taskId)
+      });
+    } finally {
+      cancelledMailMergeTasks.delete(taskId);
+    }
+  });
+
+  ipcMain.handle('mail-merge-cancel', async (_event, taskId: string): Promise<void> => {
+    if (typeof taskId === 'string' && taskId) cancelledMailMergeTasks.add(taskId);
+  });
+
+  /* ========== v3.5 阶段 3：跨格式离线全文检索与安全批量替换 ========== */
+
+  const parseDocSearchOptions = (
+    raw: Record<string, unknown>, withReplacement: boolean
+  ): DocSearchOptions & { replacement?: string } => {
+    const inputPaths = Array.isArray(raw.inputPaths)
+      ? raw.inputPaths
+        .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      : [];
+    if (inputPaths.length === 0) throw new Error('请选择要检索的文件或目录');
+    const query = assertNonEmptyString(raw.query, '检索关键词');
+    const extensions = Array.isArray(raw.extensions)
+      ? raw.extensions.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      : undefined;
+    const maxHits = typeof raw.maxHitsPerFile === 'number' && Number.isFinite(raw.maxHitsPerFile)
+      && raw.maxHitsPerFile > 0 ? Math.floor(raw.maxHitsPerFile) : undefined;
+    const parsed: DocSearchOptions & { replacement?: string } = {
+      inputPaths,
+      query,
+      isRegex: raw.isRegex === true,
+      ignoreCase: raw.ignoreCase === true,
+      wholeWord: raw.wholeWord === true,
+      extensions,
+      maxHitsPerFile: maxHits
+    };
+    if (withReplacement) {
+      if (typeof raw.replacement !== 'string') throw new Error('缺少替换文本');
+      parsed.replacement = raw.replacement;
+    }
+    return parsed;
+  };
+
+  ipcMain.handle('doc-search', async (_event, rawOptions: Record<string, unknown>) => {
+    assertObject(rawOptions, '检索选项');
+    return searchDocuments(parseDocSearchOptions(rawOptions, false));
+  });
+
+  ipcMain.handle('doc-search-export', async (
+    _event, result: unknown, format: 'csv' | 'md', outputPath: string
+  ): Promise<string> => {
+    assertObject(result, '检索结果');
+    const fmt = assertEnum(format, ['csv', 'md'] as const, '导出格式');
+    const target = assertNonEmptyString(outputPath, '导出路径');
+    const typed = result as import('../../converter/doc-search').DocSearchResult;
+    const content = fmt === 'csv' ? exportSearchCsv(typed) : exportSearchMarkdown(typed);
+    return writeSearchExport(content, target);
+  });
+
+  ipcMain.handle('doc-replace-dry-run', async (_event, rawOptions: Record<string, unknown>) => {
+    assertObject(rawOptions, '替换选项');
+    const parsed = parseDocSearchOptions(rawOptions, true) as DocReplaceOptions;
+    return dryRunDocReplace(parsed);
+  });
+
+  ipcMain.handle('doc-replace-run', async (_event, rawOptions: Record<string, unknown>) => {
+    assertObject(rawOptions, '替换选项');
+    const parsed = parseDocSearchOptions(rawOptions, true) as DocReplaceOptions;
+    const outputDir = assertNonEmptyString(rawOptions.outputDir, '副本输出目录');
+    return replaceDocumentsInCopy({ ...parsed, outputDir });
   });
 
   ipcMain.handle('url-fetch-convert', async (

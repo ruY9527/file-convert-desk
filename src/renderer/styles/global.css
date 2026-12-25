@@ -3418,3 +3418,146 @@ textarea {
   display: flex;
   justify-content: flex-end;
 }
+
+/* v3.5 阶段 1：PDF 书签编辑器行布局 */
+.bookmark-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bookmark-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bookmark-row .btn-sm {
+  flex: 0 0 auto;
+}
+
+/* v3.5 阶段 2：模板批量生成（Mail Merge） */
+.mail-merge-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mail-merge-preview-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0 4px;
+}
+.mail-merge-preview {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 320px;
+  overflow: auto;
+}
+
+/* v3.5 阶段 3：跨格式离线全文检索与安全批量替换 */
+.doc-search-paths {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.doc-search-paths code {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 12px;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.doc-search-file,
+.doc-search-diff-item {
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--bg-primary);
+}
+
+.doc-search-file-path {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 13px;
+  word-break: break-all;
+}
+
+.doc-search-badge {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+}
+
+.doc-search-hit {
+  display: flex;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  border-top: 1px dashed var(--border-color);
+}
+
+.doc-search-hit-location {
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.doc-search-hit-snippet {
+  word-break: break-word;
+}
+
+.doc-search-hit-snippet mark {
+  background: rgba(250, 204, 21, 0.4);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+.doc-search-diff {
+  margin: 6px 0 0;
+  padding: 8px;
+  max-height: 220px;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--bg-secondary);
+  border-radius: 6px;
+}
+
+.doc-search-dryrun {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0;
+}

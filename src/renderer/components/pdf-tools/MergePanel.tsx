@@ -6,7 +6,10 @@ import { PdfToolContext } from './types';
 
 /** 合并多个 PDF（支持排序、移除） */
 const MergePanel: React.FC<{ ctx: PdfToolContext }> = ({ ctx }) => {
-  const { t, busy, pickPdfs, mergeFiles, setMergeFiles, move, handleMerge } = ctx;
+  const {
+    t, busy, pickPdfs, mergeFiles, setMergeFiles, move, handleMerge,
+    mergeAutoBookmarks, setMergeAutoBookmarks
+  } = ctx;
   const addFiles = async () => {
     const picked = await pickPdfs(true);
     if (picked.length > 0) setMergeFiles(prev => [...prev, ...picked]);
@@ -51,6 +54,14 @@ const MergePanel: React.FC<{ ctx: PdfToolContext }> = ({ ctx }) => {
           />
         </div>
       )}
+      <label className="inline-field">
+        <input
+          type="checkbox"
+          checked={mergeAutoBookmarks}
+          onChange={e => setMergeAutoBookmarks(e.target.checked)}
+        />
+        {t('pdfMergeAutoBookmarks')}
+      </label>
     </ToolPanelShell>
   );
 };

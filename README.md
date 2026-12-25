@@ -55,6 +55,7 @@
 - **全局任务中心与防重复转换（v3.2）**：可视化队列抽屉与侧栏状态胶囊、暂停/恢复/置顶/重试/清理；`mtimeMs + size` 指纹强去重与近期已完成软提醒，后台来源严格静默去重
 - **极速触达与本地 MCP 生态（v3.3）**：`Ctrl/Cmd + K` 命令面板（中文 / 英文 / 拼音首字母直达任意功能）；3 个官方示范插件（`plugins-examples/`，默认不启用）；默认关闭、白名单保护的本地 MCP Server（`fcd mcp`，7 个原子工具 + 一键复制客户端配置）；批量完成聚合通知与 Windows Jump List / macOS Dock 快捷入口
 - **生产力深度增强与全链路对齐（v3.4）**：离线 OCR 2.0（扫描件 PDF 逐页识别、可检索双层 PDF / MD / DOCX / TXT、页码范围、进度取消与多图批量 OCR）；PDF 水印/压缩/加页码/加密/元数据清空批量模式与可勾选排序、可保存复用的 PDF Recipe（密码不落盘）；`Ctrl/Cmd + V` 剪贴板即贴即转（截图与 JSON/YAML/XML/CSV/HTML/MD/TXT 自动嗅探，退出清理临时目录）；`fcd` 新增 `formats` / `stats` / `diff` / `project` / `pdf` 子命令与 MCP 10 个原子工具（`run_project` 逐源白名单校验）；插件一键导入（`.zip`/目录，Zip Slip 防护、默认禁用）与 `configSchema` 动态配置；文档内嵌图片一键提取（DOCX/PPTX/EPUB/PDF，SHA-256 去重，文件夹或 `.zip`）
+- **批量文档生成、PDF 排版精修与跨格式检索（v3.5）**：PDF 合并自动生成中文书签（UTF-16BE BOM）与 1~3 级可视化书签编辑器（Markdown 目录互导）；页面统一 A4/Letter/A3/B5 等比居中缩放与 mm/% 四边裁切（奇偶页/页码范围，接入 PDF Recipe）；离线模板批量生成 Mail Merge（DOCX/MD/HTML 模板 + XLSX/CSV/JSON 数据，`{{字段}}` 纯变量替换、DOCX 跨 run、缺失字段校验、实时行预览、命名模板防穿越、ZIP 打包）；跨格式全文检索与安全批量替换（PDF/DOCX/XLSX/PPTX/EPUB/MD/HTML/TXT/CSV/JSON/YAML，ReDoS 守卫、CSV/MD 导出、Dry-Run Diff、仅写入独立副本目录）；`fcd` 新增 `mail-merge` / `search` / `pdf normalize` / `pdf merge --auto-bookmarks`，MCP 扩展至 12 个原子工具，`App.tsx` 拆分为 `AppModals` / `MainContent` 并新增四语言 i18n 全量一致性守卫。
 - **快捷键**：`Ctrl/Cmd + K` 打开命令面板，`Ctrl/Cmd + V` 粘贴剪贴板进入转换队列，`Ctrl/Cmd + 1~6` 切换导航，`Ctrl/Cmd + ,` 打开设置，`Ctrl/Cmd + B` 折叠侧边栏，`Ctrl/Cmd + O` 添加文件，`Ctrl/Cmd + Enter` 开始转换，`Esc` 关闭弹窗
 - **完全离线**：核心转换引擎内嵌，无需网络连接；OCR 语言包与 URL 归档均为显式用户触发且不绕过登录/验证码
 - **跨平台**：支持 macOS、Windows 与 Linux（AppImage / deb）

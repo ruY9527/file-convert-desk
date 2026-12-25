@@ -152,13 +152,13 @@ describe('v3.4 阶段 1：CLI / 本地 API / MCP 全链路对齐', () => {
     expect(fs.existsSync(watermarked)).toBe(true);
   });
 
-  test('MCP 工具数扩展至 10 个，merge_pdfs / compress_pdf / run_project 白名单内成功', async () => {
-    expect(MCP_TOOLS).toHaveLength(10);
+  test('MCP 工具数扩展至 12 个，merge_pdfs / compress_pdf / run_project 白名单内成功', async () => {
+    expect(MCP_TOOLS).toHaveLength(12);
     expect(MCP_TOOLS.map(t => t.name)).toEqual(expect.arrayContaining(['merge_pdfs', 'compress_pdf', 'run_project']));
     const list = await handleMcpRequest({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, {
       userDataDir: userData, isEnabled: () => true, getAllowedDirs: () => [allowed]
     });
-    expect((list?.result as { tools: unknown[] }).tools).toHaveLength(10);
+    expect((list?.result as { tools: unknown[] }).tools).toHaveLength(12);
 
     const a = path.join(allowed, 'a.pdf');
     const b = path.join(allowed, 'b.pdf');

@@ -12,6 +12,7 @@ const STEP_LABEL_KEYS: Record<PdfPipelineStepType, Parameters<PdfToolContext['t'
   'page-numbers': 'recipeStepPageNumbers',
   watermark: 'recipeStepWatermark',
   'strip-metadata': 'recipeStepStripMetadata',
+  'normalize-page-size': 'recipeStepNormalizePageSize',
   encrypt: 'recipeStepEncrypt'
 };
 
@@ -125,6 +126,21 @@ const PipelinePanel: React.FC<{ ctx: PdfToolContext }> = ({ ctx }) => {
                   <option value="1 / N">1 / N</option>
                   <option value="Page 1">Page 1</option>
                 </select>
+              )}
+              {step.type === 'normalize-page-size' && step.enabled && (
+                <>
+                  <select className="select select-sm" value={String(step.params?.targetSize || 'A4')}
+                    onChange={e => updateParam(index, 'targetSize', e.target.value)}>
+                    {(['A4', 'Letter', 'A3', 'B5'] as const).map(size => (
+                      <option key={size} value={size}>{size}</option>
+                    ))}
+                  </select>
+                  <label className="inline-field">
+                    <input type="checkbox" checked={step.params?.autoOrientation === true}
+                      onChange={e => updateParam(index, 'autoOrientation', e.target.checked)} />
+                    {t('pdfNormalizeAutoOrientation')}
+                  </label>
+                </>
               )}
               <button type="button" className="btn btn-secondary btn-sm" disabled={index === 0}
                 onClick={() => moveStep(index, -1)} aria-label={t('pdfMoveUp')}><ChevronUp /></button>

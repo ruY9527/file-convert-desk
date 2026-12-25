@@ -21,7 +21,7 @@ export interface CommandItem {
 }
 
 export type SettingsTabKey = 'general' | 'output' | 'presets-ai' | 'plugins' | 'diagnostics' | 'mcp';
-export type DocToolsTabKey = 'diff' | 'split' | 'stats' | 'ocr' | 'assets';
+export type DocToolsTabKey = 'diff' | 'split' | 'stats' | 'ocr' | 'assets' | 'mailmerge' | 'docsearch';
 
 export interface CommandRegistryDeps {
   t: Translator;
@@ -189,6 +189,8 @@ export function buildCommandRegistry(deps: CommandRegistryDeps): CommandItem[] {
     { tab: 'merge', labelKey: 'pdfMergeTab', keywords: ['hb', 'hebing', 'merge', 'combine', 'join', '合并', '拼接'] },
     { tab: 'split', labelKey: 'pdfSplitTab', keywords: ['cf', 'chaifen', 'split', 'extract', 'range', '拆分', '提取', '页码'] },
     { tab: 'outline', labelKey: 'pdfOutlineTab', keywords: ['sycf', 'shuqian', 'outline', 'bookmark', '书签', '目录'] },
+    { tab: 'bookmarks', labelKey: 'pdfBookmarksTab', keywords: ['sqbj', 'shuqian', 'bookmarks', 'toc', 'outline', '书签编辑', '目录编辑', 'markdown'] },
+    { tab: 'normalize', labelKey: 'pdfNormalizeTab', keywords: ['cc', 'chicun', 'normalize', 'resize', 'crop', 'a4', '尺寸', '统一', '裁边', '裁切'] },
     { tab: 'organize', labelKey: 'pdfOrganizerTab', keywords: ['ymzl', 'zhengli', 'organize', 'reorder', 'rotate', 'delete', '页面整理', '排序', '旋转'] },
     { tab: 'images-to-pdf', labelKey: 'pdfImagesToPdfTab', keywords: ['tpzpdf', 'tupian', 'images', 'jpg', 'png', '图片转', '合成'] },
     { tab: 'nup', labelKey: 'pdfNUpTitle', keywords: ['np', 'nup', 'pinban', 'imposition', '拼版', '多页'] },
@@ -217,6 +219,8 @@ export function buildCommandRegistry(deps: CommandRegistryDeps): CommandItem[] {
     { tab: 'split', labelKey: 'docToolsTabSplit', keywords: ['ch', 'chaifen', 'split', 'merge', '拆合', '拆分', '合并'] },
     { tab: 'stats', labelKey: 'docToolsTabStats', keywords: ['zstj', 'zishu', 'stats', 'count', 'words', '字数', '统计'] },
     { tab: 'assets', labelKey: 'assetExtractTitle', keywords: ['assets', 'tupian', 'tiqu', 'extract', 'images', '图片', '提取', '内嵌'] },
+    { tab: 'mailmerge', labelKey: 'docToolsTabMailMerge', keywords: ['mm', 'mailmerge', 'merge', 'template', 'batch', '邮件合并', '模板', '批量生成'] },
+    { tab: 'docsearch', labelKey: 'docToolsTabDocSearch', keywords: ['sou', 'sousuo', 'search', 'find', 'grep', 'regex', '全文检索', '检索', '搜索', '替换'] },
     { tab: 'ocr', labelKey: 'ocrProofreadTab', keywords: ['ocr', 'jiao', 'proofread', '校对', '识别'] }
   ];
   for (const tool of docTools) {

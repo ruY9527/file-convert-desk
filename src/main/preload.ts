@@ -122,6 +122,37 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => ipcRenderer.removeListener('ocr-progress', listener);
   },
 
+  // v3.5 阶段 2：离线模板批量生成（Mail Merge）
+  mailMergeAnalyze: (options: Record<string, unknown>): Promise<{
+    report: import('../converter/mail-merge').MailMergeFieldReport;
+    totalRows: number;
+    columns: string[];
+    rows: Record<string, string>[];
+  }> => ipcRenderer.invoke('mail-merge-analyze', options),
+  mailMergePreview: (options: Record<string, unknown>): Promise<{
+    rowIndex: number; totalRows: number; row: Record<string, string>; fileName: string;
+    preview: string; report: import('../converter/mail-merge').MailMergeFieldReport;
+  }> => ipcRenderer.invoke('mail-merge-preview', options),
+  mailMergeRun: (taskId: string, options: Record<string, unknown>): Promise<import('../converter/mail-merge').MailMergeResult> =>
+    ipcRenderer.invoke('mail-merge-run', taskId, options),
+  mailMergeCancel: (taskId: string): Promise<void> => ipcRenderer.invoke('mail-merge-cancel', taskId),
+  onMailMergeProgress: (callback: (info: { taskId: string; current: number; total: number; percent: number }) => void) => {
+    const listener = (_event: unknown, info: { taskId: string; current: number; total: number; percent: number }) => callback(info);
+    ipcRenderer.on('mail-merge-progress', listener);
+    return () => ipcRenderer.removeListener('mail-merge-progress', listener);
+  },
+
+  // v3.5 阶段 3：跨格式离线全文检索与安全批量替换
+  docSearch: (options: Record<string, unknown>): Promise<import('../converter/doc-search').DocSearchResult> =>
+    ipcRenderer.invoke('doc-search', options),
+  docSearchExport: (
+    result: import('../converter/doc-search').DocSearchResult, format: 'csv' | 'md', outputPath: string
+  ): Promise<string> => ipcRenderer.invoke('doc-search-export', result, format, outputPath),
+  docReplaceDryRun: (options: Record<string, unknown>): Promise<import('../converter/doc-search').DocReplaceDryRunItem[]> =>
+    ipcRenderer.invoke('doc-replace-dry-run', options),
+  docReplaceRun: (options: Record<string, unknown>): Promise<import('../converter/doc-search').DocReplaceResult> =>
+    ipcRenderer.invoke('doc-replace-run', options),
+
   pdfAnnotate: (inputPath: string, outputPath: string, annotations: PdfAnnotation[]): Promise<string> =>
     ipcRenderer.invoke('pdf-annotate', inputPath, outputPath, annotations),
   pdfPageCount: (inputPath: string): Promise<number> => ipcRenderer.invoke('pdf-page-count', inputPath),
@@ -184,8 +215,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('watch-apply-rules', rules),
   watchStopAll: (): Promise<WatchFolderRule[]> => ipcRenderer.invoke('watch-stop-all'),
 
-  pdfMerge: (inputPaths: string[], outputPath: string): Promise<string> =>
-    ipcRenderer.invoke('pdf-merge', inputPaths, outputPath),
+  pdfMerge: (inputPaths: string[], outputPath: string, options?: { autoBookmarks?: boolean }): Promise<string> =>
+    ipcRenderer.invoke('pdf-merge', inputPaths, outputPath, options),
+  pdfBookmarksRead: (inputPath: string, password?: string): Promise<{ numPages: number; bookmarks: import('../converter/pdf-bookmarks').PdfBookmarkNode[] }> =>
+    ipcRenderer.invoke('pdf-bookmarks-read', inputPath, password),
+  pdfBookmarksWrite: (options: { inputPath: string; outputPath: string; bookmarks: import('../converter/pdf-bookmarks').PdfBookmarkNode[] }): Promise<string> =>
+    ipcRenderer.invoke('pdf-bookmarks-write', options),
+  pdfBookmarksExportMd: (options: { bookmarks: import('../converter/pdf-bookmarks').PdfBookmarkNode[]; outputPath: string }): Promise<string> =>
+    ipcRenderer.invoke('pdf-bookmarks-export-md', options),
+  pdfBookmarksImportMd: (markdownPath: string): Promise<import('../converter/pdf-bookmarks').PdfBookmarkNode[]> =>
+    ipcRenderer.invoke('pdf-bookmarks-import-md', markdownPath),
+  pdfNormalize: (options: import('../converter/pdf-page-box').PdfNormalizeOptions & { inputPath: string; outputPath: string }): Promise<string> =>
+    ipcRenderer.invoke('pdf-normalize', options),
   pdfSplit: (inputPath: string, rangeInput: string, outputDir: string, mode: PdfSplitMode): Promise<string[]> =>
     ipcRenderer.invoke('pdf-split', inputPath, rangeInput, outputDir, mode),
   pdfWatermark: (inputPath: string, outputPath: string, options: PdfWatermarkOptions): Promise<string> =>

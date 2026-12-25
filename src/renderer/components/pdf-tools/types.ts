@@ -5,9 +5,9 @@ import type { PdfPipelineRecipe, PdfPipelineStep } from '../../../main/pdf-pipel
 
 export type PdfBatchTool = 'watermark' | 'compress' | 'page-numbers' | 'encrypt' | 'strip-metadata';
 
-export type SubTab = 'merge' | 'split' | 'watermark' | 'metadata' | 'outline' | 'images' | 'organize' | 'security' | 'pipeline' | 'images-to-pdf' | 'compress' | 'page-numbers' | 'nup' | 'annotate';
+export type SubTab = 'merge' | 'split' | 'watermark' | 'metadata' | 'outline' | 'images' | 'organize' | 'security' | 'pipeline' | 'images-to-pdf' | 'compress' | 'page-numbers' | 'nup' | 'annotate' | 'bookmarks' | 'normalize';
 
-export type TabKey = 'pdfMergeTab' | 'pdfSplitTab' | 'pdfWatermarkTab' | 'pdfMetadataTab' | 'pdfOutlineTab' | 'pdfToImagesTab' | 'pdfOrganizerTab' | 'pdfSecurityTab' | 'pdfPipelineTab' | 'pdfImagesToPdfTab' | 'pdfCompressTab' | 'pdfPageNumbersTitle' | 'pdfNUpTitle' | 'pdfAnnotateTitle';
+export type TabKey = 'pdfMergeTab' | 'pdfSplitTab' | 'pdfWatermarkTab' | 'pdfMetadataTab' | 'pdfOutlineTab' | 'pdfToImagesTab' | 'pdfOrganizerTab' | 'pdfSecurityTab' | 'pdfPipelineTab' | 'pdfImagesToPdfTab' | 'pdfCompressTab' | 'pdfPageNumbersTitle' | 'pdfNUpTitle' | 'pdfAnnotateTitle' | 'pdfBookmarksTab' | 'pdfNormalizeTab';
 
 export const MENU_GROUPS: { titleKey: 'toolboxGroupPage' | 'toolboxGroupTransform' | 'toolboxGroupSecurity'; items: { value: SubTab; key: TabKey }[] }[] = [
   {
@@ -16,6 +16,8 @@ export const MENU_GROUPS: { titleKey: 'toolboxGroupPage' | 'toolboxGroupTransfor
       { value: 'merge', key: 'pdfMergeTab' },
       { value: 'split', key: 'pdfSplitTab' },
       { value: 'outline', key: 'pdfOutlineTab' },
+      { value: 'bookmarks', key: 'pdfBookmarksTab' },
+      { value: 'normalize', key: 'pdfNormalizeTab' },
       { value: 'organize', key: 'pdfOrganizerTab' },
       { value: 'images-to-pdf', key: 'pdfImagesToPdfTab' },
       { value: 'nup', key: 'pdfNUpTitle' }
@@ -162,4 +164,35 @@ export interface PdfToolContext {
   loadRecipe: (id: string) => void;
   deleteRecipe: (id: string) => Promise<void>;
   runRecipe: () => Promise<void>;
+  /** v3.5 阶段 1：合并自动书签、书签编辑与页面尺寸统一/裁边 */
+  mergeAutoBookmarks: boolean;
+  setMergeAutoBookmarks: Dispatch<SetStateAction<boolean>>;
+  bookmarksFile: string;
+  setBookmarksFile: Dispatch<SetStateAction<string>>;
+  bookmarks: import('../../../converter/pdf-bookmarks').PdfBookmarkNode[];
+  setBookmarks: Dispatch<SetStateAction<import('../../../converter/pdf-bookmarks').PdfBookmarkNode[]>>;
+  bookmarksPageCount: number;
+  setBookmarksPageCount: Dispatch<SetStateAction<number>>;
+  handleBookmarksRead: (filePath?: string) => Promise<void>;
+  handleBookmarksWrite: () => Promise<void>;
+  handleBookmarksImportMd: () => Promise<void>;
+  handleBookmarksExportMd: () => Promise<void>;
+  normalizeFile: string;
+  setNormalizeFile: Dispatch<SetStateAction<string>>;
+  normalize: NormalizeFormState;
+  setNormalize: Dispatch<SetStateAction<NormalizeFormState>>;
+  handleNormalize: () => Promise<void>;
+}
+
+export interface NormalizeFormState {
+  targetSize: 'keep' | 'A4' | 'Letter' | 'A3' | 'B5';
+  autoOrientation: boolean;
+  cropEnabled: boolean;
+  cropUnit: 'mm' | 'percent';
+  cropTop: number;
+  cropRight: number;
+  cropBottom: number;
+  cropLeft: number;
+  applyTo: 'all' | 'odd' | 'even' | 'ranges';
+  pageRanges: string;
 }

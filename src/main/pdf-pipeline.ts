@@ -14,6 +14,7 @@ import {
   organizePdf, stripPdfMetadata
 } from '../converter/pdf-tools';
 import { compressPdf } from '../converter/pdf-compressor';
+import { normalizePdfPages, PdfNormalizeOptions, STANDARD_PAGE_SIZES, StandardPageSize } from '../converter/pdf-page-box';
 import { renderWatermarkPng } from './watermark-renderer';
 import { stripSecrets } from './backup-service';
 
@@ -69,7 +70,7 @@ export async function runPdfPipeline(options: PdfPipelineOptions): Promise<PdfPi
 
 export const PDF_RECIPE_STEP_TYPES = [
   'merge', 'remove-blank-pages', 'compress', 'page-numbers',
-  'watermark', 'strip-metadata', 'encrypt'
+  'watermark', 'strip-metadata', 'normalize-page-size', 'encrypt'
 ] as const;
 export type PdfPipelineStepType = typeof PDF_RECIPE_STEP_TYPES[number];
 
@@ -279,6 +280,32 @@ export async function runPdfRecipe(options: RunPdfRecipeOptions): Promise<PdfPip
           await stripPdfMetadata(current, out);
           current = out;
           steps.push('strip-metadata');
+          break;
+        }
+        case 'normalize-page-size': {
+          const out = nextTemp();
+          const normalizeOptions: PdfNormalizeOptions = {};
+          if (typeof params.targetSize === 'string' && params.targetSize in STANDARD_PAGE_SIZES) {
+            normalizeOptions.targetSize = params.targetSize as StandardPageSize;
+          }
+          if (params.autoOrientation === true) normalizeOptions.autoOrientation = true;
+          const crop = params.crop;
+          if (crop && typeof crop === 'object' && !Array.isArray(crop)) {
+            const c = crop as Record<string, unknown>;
+            const applyTo = c.applyTo === 'odd' || c.applyTo === 'even' || c.applyTo === 'ranges' ? c.applyTo : 'all';
+            normalizeOptions.crop = {
+              unit: c.unit === 'percent' ? 'percent' : 'mm',
+              top: Number(c.top) || 0,
+              right: Number(c.right) || 0,
+              bottom: Number(c.bottom) || 0,
+              left: Number(c.left) || 0,
+              applyTo,
+              pageRanges: typeof c.pageRanges === 'string' ? c.pageRanges : undefined
+            };
+          }
+          await normalizePdfPages(current, out, normalizeOptions);
+          current = out;
+          steps.push('normalize-page-size');
           break;
         }
         case 'encrypt': {

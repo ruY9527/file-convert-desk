@@ -21,7 +21,9 @@ describe('v2.6 阶段 1：减法清理与真实 Bug 修复', () => {
   });
 
   test('App.tsx 清空队列按钮使用 clearQueue，顶栏移除重复主题/脱敏/语言下拉', () => {
-    const app = read('src/renderer/App.tsx');
+    const app = read('src/renderer/App.tsx')
+      + read('src/renderer/components/MainContent.tsx')
+      + read('src/renderer/components/AppModals.tsx');
     expect(app).toContain("t('clearQueue')");
     expect(app).not.toContain('LOCALES');
     expect((app.match(/onToggleTheme=\{toggleTheme\}/g) || []).length).toBe(1);
@@ -83,7 +85,7 @@ describe('v2.6 阶段 2：统一矢量图标 + 控件高度阶梯 + 去框套框
   });
 
   test('FileList 去框套框且自定义路径默认折叠', () => {
-    const app = read('src/renderer/App.tsx');
+    const app = read('src/renderer/App.tsx') + read('src/renderer/components/MainContent.tsx');
     expect(app).not.toContain('className="card workspace-files"');
     const fileList = read('src/renderer/components/FileList.tsx');
     expect(fileList).toContain('file-list-panel');

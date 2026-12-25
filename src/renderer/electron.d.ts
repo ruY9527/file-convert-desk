@@ -73,6 +73,25 @@ interface ElectronAPI {
   onOcrProgress(callback: (info: {
     taskId: string; page?: number; totalPages?: number; index?: number; total?: number; percent: number;
   }) => void): () => void;
+  mailMergeAnalyze(options: Record<string, unknown>): Promise<{
+    report: import('../converter/mail-merge').MailMergeFieldReport;
+    totalRows: number;
+    columns: string[];
+    rows: Record<string, string>[];
+  }>;
+  mailMergePreview(options: Record<string, unknown>): Promise<{
+    rowIndex: number; totalRows: number; row: Record<string, string>; fileName: string;
+    preview: string; report: import('../converter/mail-merge').MailMergeFieldReport;
+  }>;
+  mailMergeRun(taskId: string, options: Record<string, unknown>): Promise<import('../converter/mail-merge').MailMergeResult>;
+  mailMergeCancel(taskId: string): Promise<void>;
+  onMailMergeProgress(callback: (info: { taskId: string; current: number; total: number; percent: number }) => void): () => void;
+  docSearch(options: Record<string, unknown>): Promise<import('../converter/doc-search').DocSearchResult>;
+  docSearchExport(
+    result: import('../converter/doc-search').DocSearchResult, format: 'csv' | 'md', outputPath: string
+  ): Promise<string>;
+  docReplaceDryRun(options: Record<string, unknown>): Promise<import('../converter/doc-search').DocReplaceDryRunItem[]>;
+  docReplaceRun(options: Record<string, unknown>): Promise<import('../converter/doc-search').DocReplaceResult>;
   pdfAnnotate(inputPath: string, outputPath: string, annotations: PdfAnnotation[]): Promise<string>;
   pdfPageCount(inputPath: string): Promise<number>;
   signatureList(): Promise<SignatureItem[]>;
@@ -110,7 +129,12 @@ interface ElectronAPI {
   watchGetRules(): Promise<WatchFolderRule[]>;
   watchApplyRules(rules: WatchFolderRule[]): Promise<{ rules: WatchFolderRule[]; errors: string[] }>;
   watchStopAll(): Promise<WatchFolderRule[]>;
-  pdfMerge(inputPaths: string[], outputPath: string): Promise<string>;
+  pdfMerge(inputPaths: string[], outputPath: string, options?: { autoBookmarks?: boolean }): Promise<string>;
+  pdfBookmarksRead(inputPath: string, password?: string): Promise<{ numPages: number; bookmarks: import('../converter/pdf-bookmarks').PdfBookmarkNode[] }>;
+  pdfBookmarksWrite(options: { inputPath: string; outputPath: string; bookmarks: import('../converter/pdf-bookmarks').PdfBookmarkNode[] }): Promise<string>;
+  pdfBookmarksExportMd(options: { bookmarks: import('../converter/pdf-bookmarks').PdfBookmarkNode[]; outputPath: string }): Promise<string>;
+  pdfBookmarksImportMd(markdownPath: string): Promise<import('../converter/pdf-bookmarks').PdfBookmarkNode[]>;
+  pdfNormalize(options: import('../converter/pdf-page-box').PdfNormalizeOptions & { inputPath: string; outputPath: string }): Promise<string>;
   pdfSplit(inputPath: string, rangeInput: string, outputDir: string, mode: PdfSplitMode): Promise<string[]>;
   pdfWatermark(inputPath: string, outputPath: string, options: PdfWatermarkOptions): Promise<string>;
   pdfGetMetadata(inputPath: string): Promise<PdfMetadata>;

@@ -55,9 +55,14 @@ describe('v2.9 阶段 4：文档/官网对齐与 QA 清单', () => {
     expect(vite).toContain('react-vendor');
     expect(vite).toContain('markdown-vendor');
     const app = read('src/renderer/App.tsx');
-    for (const view of ['PdfToolboxView', 'DocToolsView', 'HistoryView', 'PreviewModal']) {
-      expect(app).toContain(`React.lazy(() => import('./components/${view}'))`);
+    const main = read('src/renderer/components/MainContent.tsx');
+    const modals = read('src/renderer/components/AppModals.tsx');
+    for (const view of ['PdfToolboxView', 'DocToolsView', 'HistoryView']) {
+      expect(main).toContain(`React.lazy(() => import('./${view}'))`);
     }
-    expect(app).toContain('React.Suspense');
+    expect(modals).toContain("React.lazy(() => import('./PreviewModal'))");
+    expect(app).toContain('<MainContent');
+    expect(app).toContain('<AppModals');
+    expect(main + modals).toContain('React.Suspense');
   });
 });

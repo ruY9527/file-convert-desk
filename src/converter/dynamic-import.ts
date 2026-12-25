@@ -18,7 +18,9 @@ export function importEsm<T = unknown>(specifier: string): Promise<T> {
 /**
  * 主进程/Worker 按需加载 pdfjs-dist：
  * - Node 22 / Jest 环境可直接 require（且能被 jest.mock 正常拦截）；
- * - Electron 28 内置 Node 18 对 ESM 版 pdf.mjs 抛 ERR_REQUIRE_ESM，回退原生 import()。
+ * - Electron 28 内置 Node 18 对 ESM 版 pdf.mjs 抛 ERR_REQUIRE_ESM，回退原生 import()；
+ * - Jest vm 沙箱会拒绝 require ESM，但 Node 22 的真实内置 module.createRequire 可同步加载，
+ *   避免多测试文件在同一进程中重复动态 import 时命中已销毁的 vm 上下文。
  */
 export function loadPdfJs(): Promise<typeof import('pdfjs-dist')> {
   try {
@@ -30,6 +32,20 @@ export function loadPdfJs(): Promise<typeof import('pdfjs-dist')> {
     const message = String((error as { message?: unknown })?.message || '');
     // Electron 28 内置 Node 18 抛 ERR_REQUIRE_ESM；Jest CJS 沙箱加载 pdf.mjs 抛 import.meta SyntaxError
     if (code === 'ERR_REQUIRE_ESM' || message.includes('import.meta')) {
+      const getBuiltinModule = (process as unknown as {
+        getBuiltinModule?: (id: string) => unknown;
+      }).getBuiltinModule;
+      if (typeof getBuiltinModule === 'function') {
+        try {
+          const nativeModule = getBuiltinModule('module') as {
+            createRequire: (filename: string) => NodeRequire;
+          };
+          const nativeRequire = nativeModule.createRequire(__filename);
+          return Promise.resolve(nativeRequire('pdfjs-dist') as typeof import('pdfjs-dist'));
+        } catch {
+          // 继续回退原生动态 import
+        }
+      }
       return importEsm<typeof import('pdfjs-dist')>('pdfjs-dist');
     }
     return Promise.reject(error);

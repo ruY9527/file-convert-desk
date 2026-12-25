@@ -5,6 +5,7 @@
  * 2. 涉及文件路径的工具调用必须经 path.resolve 严格落在白名单目录内（Windows 大小写不敏感、
  *    防 .. 穿越与软链越界）；白名单为空或越界一律拒绝并返回明确错误；
  * 3. 仅 stdio 通信，不监听任何端口、不发起网络请求、不落敏感到日志。
+ * v3.5 阶段 4：扩展至 12 个原子工具（新增 search_documents / mail_merge，严格复用 allowedDirs 白名单）。
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -16,6 +17,8 @@ import { diffDocuments } from '../converter/doc-diff';
 import { mergePdfs, splitPdf } from '../converter/pdf-tools';
 import { compressPdf } from '../converter/pdf-compressor';
 import { applyRedactions, RedactRuleConfig, scanSensitiveText } from '../converter/redact-service';
+import { searchDocuments } from '../converter/doc-search';
+import { runMailMerge, MailMergeTargetFormat, MAIL_MERGE_TARGET_FORMATS } from '../converter/mail-merge';
 import { FileFormat } from '../types';
 import { listPresets } from './preset-store';
 import { expandProjectSources, loadProjects, planProjectBuild, resolveProjectOptions, summarizeBuild } from './project-store';
@@ -143,6 +146,38 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         force: { type: 'boolean', description: '是否忽略增量指纹全量重建' }
       },
       required: ['projectIdOrName']
+    }
+  },
+  {
+    name: 'search_documents',
+    description: '跨格式离线检索白名单目录内的文档（PDF/DOCX/XLSX/PPTX/EPUB/MD/HTML/TXT/CSV/JSON/YAML），返回命中位置与摘要',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        targetPath: { type: 'string', description: '白名单目录内的文件或目录绝对路径' },
+        query: { type: 'string', description: '检索关键词或正则表达式' },
+        isRegex: { type: 'boolean', description: '可选：是否按正则表达式检索' },
+        ignoreCase: { type: 'boolean', description: '可选：忽略大小写' },
+        extensions: { type: 'array', items: { type: 'string' }, description: '可选：扩展名过滤，如 ["pdf", "docx"]' },
+        maxHits: { type: 'number', description: '可选：每个文件最大命中数，默认 50' }
+      },
+      required: ['targetPath', 'query']
+    }
+  },
+  {
+    name: 'mail_merge',
+    description: '离线模板批量生成：DOCX/MD/HTML 模板 + XLSX/CSV/JSON 数据表，按行批量输出 PDF/DOCX/HTML/MD 到白名单目录内',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        templatePath: { type: 'string', description: '白名单目录内的模板路径（.docx/.md/.html）' },
+        dataPath: { type: 'string', description: '白名单目录内的数据表路径（.xlsx/.csv/.json）' },
+        targetFormat: { type: 'string', enum: ['pdf', 'docx', 'html', 'md'], description: '目标输出格式' },
+        outputDir: { type: 'string', description: '白名单目录内的输出目录' },
+        nameTemplate: { type: 'string', description: '可选：文件名模板，如 {{部门}}-{{姓名}}' },
+        maxRows: { type: 'number', description: '可选：最大生成行数（默认 1000）' }
+      },
+      required: ['templatePath', 'dataPath', 'targetFormat', 'outputDir']
     }
   }
 ];
@@ -367,6 +402,44 @@ export async function callMcpTool(name: string, args: Record<string, unknown>, d
       const summary = summarizeBuild(plan, results);
       return toolSuccess({ projectId: project.id, projectName: project.name, summary });
     }
+    case 'search_documents': {
+      const targetPath = assertAllowedPath(stringArg(args, 'targetPath'), allowedDirs);
+      const query = stringArg(args, 'query');
+      const extensions = Array.isArray(args.extensions)
+        ? args.extensions.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+        : undefined;
+      const maxHits = typeof args.maxHits === 'number' && Number.isFinite(args.maxHits) && args.maxHits > 0
+        ? Math.floor(args.maxHits) : undefined;
+      const result = await searchDocuments({
+        inputPaths: [targetPath],
+        query,
+        isRegex: args.isRegex === true,
+        ignoreCase: args.ignoreCase === true,
+        extensions,
+        maxHitsPerFile: maxHits
+      });
+      return toolSuccess(result);
+    }
+    case 'mail_merge': {
+      const templatePath = assertAllowedPath(stringArg(args, 'templatePath'), allowedDirs);
+      const dataPath = assertAllowedPath(stringArg(args, 'dataPath'), allowedDirs);
+      const outputDir = assertAllowedPath(stringArg(args, 'outputDir'), allowedDirs);
+      const rawTarget = stringArg(args, 'targetFormat').toLowerCase();
+      if (!MAIL_MERGE_TARGET_FORMATS.includes(rawTarget as MailMergeTargetFormat)) {
+        throw new Error(`targetFormat 仅支持 ${MAIL_MERGE_TARGET_FORMATS.join(' / ')}`);
+      }
+      const maxRows = typeof args.maxRows === 'number' && Number.isFinite(args.maxRows) && args.maxRows >= 1
+        ? Math.floor(args.maxRows) : undefined;
+      const result = await runMailMerge({
+        templatePath,
+        dataPath,
+        targetFormat: rawTarget as MailMergeTargetFormat,
+        outputDir,
+        nameTemplate: typeof args.nameTemplate === 'string' ? args.nameTemplate : undefined,
+        maxRows
+      });
+      return toolSuccess(result);
+    }
     default:
       throw new Error(`未知工具：${name}`);
   }
@@ -390,7 +463,7 @@ export async function handleMcpRequest(request: unknown, deps: McpToolDeps): Pro
         result: {
           protocolVersion: MCP_PROTOCOL_VERSION,
           capabilities: { tools: {} },
-          serverInfo: { name: MCP_SERVER_NAME, version: deps.version || '3.4.0' }
+          serverInfo: { name: MCP_SERVER_NAME, version: deps.version || '3.5.0' }
         }
       };
     case 'notifications/initialized':

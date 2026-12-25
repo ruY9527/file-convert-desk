@@ -40,6 +40,20 @@ export const OFFLINE_DOC_SECTIONS: DocSection[] = [
     ]
   },
   {
+    id: 'batch-search',
+    title: '模板批量生成、全文检索与 PDF 排版精修（v3.5）',
+    paragraphs: [
+      'v3.5 新增能力全部离线运行：模板批量生成、跨格式全文检索与安全替换、PDF 书签编辑与页面尺寸统一。'
+    ],
+    bullets: [
+      '模板批量生成（Mail Merge）：在「文档工具 → 模板批量生成」选择 DOCX / MD / HTML 模板与 XLSX / CSV / JSON 数据表，仅支持 {{字段}} 与 {{字段 | default:"默认值"}} 纯变量替换，绝不执行表达式或脚本；DOCX 跨 run 占位符会保留原样式；支持实时行预览、缺失字段提示、文件名模板清洗防路径穿越与可选 ZIP 打包。',
+      '跨格式全文检索：在「文档工具 → 全文检索」扫描文件夹内 PDF / DOCX / XLSX / PPTX / EPUB / MD / HTML / TXT / CSV / JSON / YAML，命中定位到页码/单元格/段落/行号并可导出 CSV / Markdown；正则模式限制 256 字符并拦截嵌套量词（如 (a+)+）。',
+      '安全批量替换：先执行 Dry-Run 查看命中数与行级 Diff；写入时强制输出到独立副本目录（保留相对目录结构），副本目录不得与源目录相同或嵌套，源文件绝不被修改。',
+      'PDF 书签与页面精修：合并 PDF 可勾选自动生成一级书签；「PDF 工具箱 → 书签编辑」支持 1~3 级增删改与 Markdown 目录互导（UTF-16BE BOM 中文零乱码）；「PDF 工具箱 → 页面尺寸」支持 A4 / Letter / A3 / B5 等比居中缩放、宽页横放与 mm/% 四边裁切，并可加入 PDF Recipe 流水线。',
+      'CLI 与 MCP：fcd 新增 mail-merge、search、pdf normalize 与 pdf merge --auto-bookmarks；本地 MCP Server 扩展至 12 个原子工具（新增 search_documents / mail_merge），所有路径仍严格校验白名单且默认关闭。'
+    ]
+  },
+  {
     id: 'ocr',
     title: 'OCR 离线语言包导入',
     paragraphs: [
@@ -76,6 +90,12 @@ export const OFFLINE_DOC_SECTIONS: DocSection[] = [
       'fcd project list',
       'fcd project run my-project --force',
       'fcd pdf merge ./a.pdf ./b.pdf -o ./merged.pdf',
+      '',
+      '# v3.5：模板批量生成 / 跨格式全文检索 / PDF 精修',
+      'fcd mail-merge letter.docx --data data.xlsx -t pdf -o ./out --name-template "{{部门}}-{{姓名}}" --zip',
+      'fcd search ./docs --query "关键词" --ext pdf,docx --json',
+      'fcd pdf merge ./a.pdf ./b.pdf -o ./merged.pdf --auto-bookmarks',
+      'fcd pdf normalize ./in.pdf -o ./out.pdf --size A4 --crop 10,10,10,10',
       '',
       '# 查看版本与启动本地 MCP Server',
       'fcd --version',

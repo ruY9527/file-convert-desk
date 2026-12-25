@@ -3,13 +3,17 @@
  */
 import { app, ipcMain } from 'electron';
 import * as fs from 'fs';
+import * as path from 'path';
 import { renderPdfThumbnails } from '../preview-service';
 import { runPdfBatch, PdfBatchResult } from '../../converter/pdf-tools';
 import { CompressionPreset, EncryptPdfOptions, ImagesToPdfOptions, PageSpec, PdfCompressResult, PdfMetadata, PdfSplitMode, PdfToImageOptions, PdfToImageResult, PdfWatermarkOptions } from '../../types';
 import {
   addPageNumbersToPdf, addWatermark, decryptPdf, detectBlankPages, encryptPdf, getPdfMetadata,
-  mergePdfs, nUpPdf, organizePdf, splitPdf, splitPdfByOutline, stripPdfMetadata, updatePdfMetadata
+  mergePdfs, nUpPdf, organizePdf, splitPdf, splitPdfByOutline, stripPdfMetadata, updatePdfMetadata,
+  MergePdfsOptions
 } from '../../converter/pdf-tools';
+import { bookmarksToMarkdown, markdownToBookmarks, PdfBookmarkNode, readPdfBookmarks, writePdfBookmarks } from '../../converter/pdf-bookmarks';
+import { normalizePdfPages, PdfNormalizeOptions } from '../../converter/pdf-page-box';
 import { renderWatermarkPng } from '../watermark-renderer';
 import { exportPdfToImages } from '../../converter/pdf-image-exporter';
 import { imagesToPdf } from '../../converter/image-to-pdf';
@@ -48,8 +52,58 @@ export function registerPdfIpc(_ctx: IpcContext): void {
 
   /* ========== v1.2 前置补齐 / v2.1 阶段 3：PDF 工具箱 ========== */
 
-  ipcMain.handle('pdf-merge', async (_event, inputPaths: string[], outputPath: string): Promise<string> => {
-    return mergePdfs(inputPaths, outputPath);
+  ipcMain.handle('pdf-merge', async (
+    _event, inputPaths: string[], outputPath: string, options?: MergePdfsOptions
+  ): Promise<string> => {
+    return mergePdfs(inputPaths, outputPath, options);
+  });
+
+  /* ========== v3.5 阶段 1：PDF 书签引擎与页面尺寸统一/裁边 ========== */
+
+  ipcMain.handle('pdf-bookmarks-read', async (
+    _event, inputPath: string, password?: string
+  ): Promise<{ numPages: number; bookmarks: PdfBookmarkNode[] }> =>
+    readPdfBookmarks(assertNonEmptyString(inputPath, 'PDF 路径'), typeof password === 'string' ? password : undefined));
+
+  ipcMain.handle('pdf-bookmarks-write', async (
+    _event, options: { inputPath: string; outputPath: string; bookmarks: PdfBookmarkNode[] }
+  ): Promise<string> => {
+    if (!options || typeof options !== 'object') throw new Error('缺少书签写入参数');
+    return writePdfBookmarks(
+      assertNonEmptyString(options.inputPath, '输入 PDF 路径'),
+      assertNonEmptyString(options.outputPath, '输出 PDF 路径'),
+      Array.isArray(options.bookmarks) ? options.bookmarks : []
+    );
+  });
+
+  ipcMain.handle('pdf-bookmarks-export-md', async (
+    _event, options: { bookmarks: PdfBookmarkNode[]; outputPath: string }
+  ): Promise<string> => {
+    if (!options || typeof options !== 'object') throw new Error('缺少 Markdown 导出参数');
+    const outputPath = assertNonEmptyString(options.outputPath, '输出路径');
+    const content = bookmarksToMarkdown(Array.isArray(options.bookmarks) ? options.bookmarks : []);
+    fs.mkdirSync(path.dirname(path.resolve(outputPath)), { recursive: true });
+    fs.writeFileSync(outputPath, content, 'utf-8');
+    return outputPath;
+  });
+
+  ipcMain.handle('pdf-bookmarks-import-md', async (
+    _event, markdownPath: string
+  ): Promise<PdfBookmarkNode[]> => {
+    const file = assertNonEmptyString(markdownPath, 'Markdown 目录文件路径');
+    if (!fs.existsSync(file)) throw new Error('找不到 Markdown 目录文件');
+    return markdownToBookmarks(fs.readFileSync(file, 'utf-8'));
+  });
+
+  ipcMain.handle('pdf-normalize', async (
+    _event, options: PdfNormalizeOptions & { inputPath: string; outputPath: string }
+  ): Promise<string> => {
+    if (!options || typeof options !== 'object') throw new Error('缺少页面规范化参数');
+    return normalizePdfPages(
+      assertNonEmptyString(options.inputPath, '输入 PDF 路径'),
+      assertNonEmptyString(options.outputPath, '输出 PDF 路径'),
+      options
+    );
   });
 
   ipcMain.handle('pdf-split', async (

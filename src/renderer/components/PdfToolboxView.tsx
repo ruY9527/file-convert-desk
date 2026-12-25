@@ -1,6 +1,8 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import { CompressionPreset, PdfMetadata, PdfSplitMode, PdfToImageOptions, PdfWatermarkOptions } from '../../types';
 import type { PdfPipelineRecipe, PdfPipelineStep } from '../../main/pdf-pipeline';
+import type { PdfBookmarkNode } from '../../converter/pdf-bookmarks';
+import type { NormalizeFormState } from './pdf-tools/types';
 import { useTranslation } from '../../i18n/I18nProvider';
 import { MENU_GROUPS, DEFAULT_WATERMARK, SubTab, PdfToolContext, PdfBatchTool } from './pdf-tools/types';
 import { splitBaseName, formatBytes } from './pdf-tools/shared';
@@ -17,6 +19,8 @@ const PipelinePanel = React.lazy(() => import('./pdf-tools/PipelinePanel'));
 const ImagesToPdfPanel = React.lazy(() => import('./pdf-tools/ImagesToPdfPanel'));
 const CompressPanel = React.lazy(() => import('./pdf-tools/CompressPanel'));
 const PageNumbersPanel = React.lazy(() => import('./pdf-tools/PageNumbersPanel'));
+const BookmarksPanel = React.lazy(() => import('./pdf-tools/BookmarksPanel'));
+const PageNormalizePanel = React.lazy(() => import('./pdf-tools/PageNormalizePanel'));
 const NUpPanel = React.lazy(() => import('./pdf-tools/NUpPanel'));
 const PdfOrganizer = React.lazy(() => import('./PdfOrganizer'));
 const PdfAnnotateView = React.lazy(() => import('./PdfAnnotateView'));
@@ -78,6 +82,17 @@ const PdfToolboxView: React.FC<PdfToolboxViewProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [outlineNoBookmarks, setOutlineNoBookmarks] = useState(false);
 
+  // v3.5 阶段 1：合并自动书签、书签编辑与页面尺寸统一/裁边
+  const [mergeAutoBookmarks, setMergeAutoBookmarks] = useState(false);
+  const [bookmarksFile, setBookmarksFile] = useState('');
+  const [bookmarks, setBookmarks] = useState<PdfBookmarkNode[]>([]);
+  const [bookmarksPageCount, setBookmarksPageCount] = useState(0);
+  const [normalizeFile, setNormalizeFile] = useState('');
+  const [normalize, setNormalize] = useState<NormalizeFormState>({
+    targetSize: 'keep', autoOrientation: false, cropEnabled: false, cropUnit: 'mm',
+    cropTop: 0, cropRight: 0, cropBottom: 0, cropLeft: 0, applyTo: 'all', pageRanges: ''
+  });
+
   // v3.4 阶段 2：5 个高频工具批量模式 + Recipe 编排
   const [batchMode, setBatchModeState] = useState<Record<PdfBatchTool, boolean>>({
     watermark: false, compress: false, 'page-numbers': false, encrypt: false, 'strip-metadata': false
@@ -97,6 +112,7 @@ const PdfToolboxView: React.FC<PdfToolboxViewProps> = ({
     { type: 'page-numbers', enabled: false, params: { format: '1' } },
     { type: 'watermark', enabled: false, params: { text: '' } },
     { type: 'strip-metadata', enabled: true },
+    { type: 'normalize-page-size', enabled: false, params: { targetSize: 'A4' } },
     { type: 'encrypt', enabled: false }
   ]);
 
@@ -232,7 +248,74 @@ const PdfToolboxView: React.FC<PdfToolboxViewProps> = ({
   const handleMerge = () => run(async () => {
     const out = await pickOutputFile('merged.pdf');
     if (!out) return [];
-    return [await window.electronAPI!.pdfMerge(mergeFiles, out)];
+    return [await window.electronAPI!.pdfMerge(mergeFiles, out, mergeAutoBookmarks ? { autoBookmarks: true } : undefined)];
+  });
+
+  const handleBookmarksRead = async (filePath?: string) => {
+    if (!window.electronAPI) return;
+    const target = filePath || bookmarksFile;
+    if (!target) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await window.electronAPI.pdfBookmarksRead(target);
+      setBookmarks(res.bookmarks);
+      setBookmarksPageCount(res.numPages);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleBookmarksWrite = () => run(async () => {
+    const out = await pickOutputFile(`${splitBaseName(bookmarksFile)}-bookmarks.pdf`);
+    if (!out) return [];
+    return [await window.electronAPI!.pdfBookmarksWrite({ inputPath: bookmarksFile, outputPath: out, bookmarks })];
+  });
+
+  const handleBookmarksImportMd = async () => {
+    if (!window.electronAPI) return;
+    setError(null);
+    try {
+      const paths = await window.electronAPI.selectFiles();
+      const md = paths.find(p => /\.(md|markdown|txt)$/i.test(p));
+      if (!md) return;
+      setBookmarks(await window.electronAPI.pdfBookmarksImportMd(md));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleBookmarksExportMd = () => run(async () => {
+    const out = await window.electronAPI!.selectSavePath('bookmarks.md', ['md']);
+    if (!out) return [];
+    return [await window.electronAPI!.pdfBookmarksExportMd({ bookmarks, outputPath: out })];
+  });
+
+  const handleNormalize = () => run(async () => {
+    const out = await pickOutputFile(`${splitBaseName(normalizeFile)}-normalized.pdf`);
+    if (!out) return [];
+    const payload: Parameters<NonNullable<typeof window.electronAPI>['pdfNormalize']>[0] = {
+      inputPath: normalizeFile,
+      outputPath: out
+    };
+    if (normalize.targetSize !== 'keep') {
+      payload.targetSize = normalize.targetSize;
+      payload.autoOrientation = normalize.autoOrientation;
+    }
+    if (normalize.cropEnabled) {
+      payload.crop = {
+        unit: normalize.cropUnit,
+        top: normalize.cropTop,
+        right: normalize.cropRight,
+        bottom: normalize.cropBottom,
+        left: normalize.cropLeft,
+        applyTo: normalize.applyTo,
+        ...(normalize.applyTo === 'ranges' ? { pageRanges: normalize.pageRanges } : {})
+      };
+    }
+    return [await window.electronAPI!.pdfNormalize(payload)];
   });
 
   const handleSplit = () => run(async () => {
@@ -396,7 +479,11 @@ const PdfToolboxView: React.FC<PdfToolboxViewProps> = ({
     batchMode, setBatchMode, batchFiles, setBatchFiles, batchOutputDir, setBatchOutputDir,
     pickBatchOutputDir, runBatchTool, batchSummary,
     recipes, recipeSteps, setRecipeSteps, recipeName, setRecipeName, recipePassword, setRecipePassword,
-    saveRecipe, loadRecipe, deleteRecipe, runRecipe
+    saveRecipe, loadRecipe, deleteRecipe, runRecipe,
+    mergeAutoBookmarks, setMergeAutoBookmarks,
+    bookmarksFile, setBookmarksFile, bookmarks, setBookmarks, bookmarksPageCount, setBookmarksPageCount,
+    handleBookmarksRead, handleBookmarksWrite, handleBookmarksImportMd, handleBookmarksExportMd,
+    normalizeFile, setNormalizeFile, normalize, setNormalize, handleNormalize
   };
 
   const renderPanel = (): React.ReactNode => {
@@ -415,6 +502,8 @@ const PdfToolboxView: React.FC<PdfToolboxViewProps> = ({
       case 'compress': return <CompressPanel ctx={ctx} />;
       case 'page-numbers': return <PageNumbersPanel ctx={ctx} />;
       case 'nup': return <NUpPanel ctx={ctx} />;
+      case 'bookmarks': return <BookmarksPanel ctx={ctx} />;
+      case 'normalize': return <PageNormalizePanel ctx={ctx} />;
       default: return null;
     }
   };

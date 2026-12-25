@@ -90,17 +90,17 @@ describe('v3.3 阶段 3：本地 MCP Server 与白名单安全保护', () => {
     }
   });
 
-  test('initialize / ping / tools/list 返回标准 JSON-RPC 2.0 与 10 个工具', async () => {
+  test('initialize / ping / tools/list 返回标准 JSON-RPC 2.0 与 12 个工具', async () => {
     expect(MCP_TOOLS.map(t => t.name)).toEqual([
       'convert_document', 'get_document_stats', 'extract_pdf_pages',
       'redact_text', 'diff_documents', 'list_presets', 'list_supported_formats',
-      'merge_pdfs', 'compress_pdf', 'run_project'
+      'merge_pdfs', 'compress_pdf', 'run_project', 'search_documents', 'mail_merge'
     ]);
     const init = await handleMcpRequest({ jsonrpc: '2.0', id: 1, method: 'initialize' }, deps);
     expect(init?.result).toMatchObject({ protocolVersion: '2024-11-05', capabilities: { tools: {} } });
     expect((await handleMcpRequest({ jsonrpc: '2.0', id: 2, method: 'ping' }, deps))?.result).toEqual({});
     const list = await handleMcpRequest({ jsonrpc: '2.0', id: 3, method: 'tools/list' }, deps);
-    expect((list?.result as { tools: unknown[] }).tools).toHaveLength(10);
+    expect((list?.result as { tools: unknown[] }).tools).toHaveLength(12);
     expect(await handleMcpRequest({ jsonrpc: '2.0', method: 'notifications/initialized' }, deps)).toBeNull();
     expect((await handleMcpRequest({ jsonrpc: '2.0', id: 4, method: 'unknown' }, deps))?.error?.code).toBe(-32601);
     expect((await handleMcpRequest({ jsonrpc: '1.0', id: 5, method: 'ping' }, deps))?.error?.code).toBe(-32600);
@@ -212,7 +212,7 @@ describe('v3.3 阶段 3：本地 MCP Server 与白名单安全保护', () => {
     expect(res.error).toBeUndefined();
     const lines = res.stdout.trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
     expect(lines).toHaveLength(2);
-    expect(lines[0].result.tools).toHaveLength(10);
+    expect(lines[0].result.tools).toHaveLength(12);
     expect(lines[1].result.isError).toBe(true);
     expect(lines[1].result.content[0].text).toContain('白名单');
   });
@@ -221,7 +221,7 @@ describe('v3.3 阶段 3：本地 MCP Server 与白名单安全保护', () => {
     expect(read('src/main/ipc/mcp-ipc.ts')).toContain("'mcp-copy-client-config'");
     expect(read('src/main/preload.ts')).toContain('mcpCopyClientConfig');
     expect(read('src/renderer/electron.d.ts')).toContain('mcpCopyClientConfig');
-    expect(read('src/renderer/App.tsx')).toContain('<McpPanel');
+    expect(read('src/renderer/components/MainContent.tsx')).toContain('<McpPanel');
     expect(read('src/renderer/components/McpPanel.tsx')).toContain('mcpCopyClientConfig');
   });
 });

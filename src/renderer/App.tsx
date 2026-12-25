@@ -1,51 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DuplicateCheckResult } from '../main/duplicate-check';
 import type { ConversionPreset, FileFormat, FileInfo, HistoryEntry } from '../types';
-import FileDropZone from './components/FileDropZone';
-import FileList from './components/FileList';
-import ConversionSettings from './components/ConversionSettings';
-import ConversionProgress from './components/ConversionProgress';
-import ConversionResult from './components/ConversionResult';
-import BatchResultList from './components/BatchResultList';
-import PasswordModal from './components/PasswordModal';
-import AiDiffModal from './components/AiDiffModal';
-import RedactModal from './components/RedactModal';
-import HomeQuickPanel from './components/HomeQuickPanel';
-import HookSettingsPanel from './components/HookSettingsPanel';
-import HelpModal from './components/HelpModal';
-import WhatsNewModal from './components/WhatsNewModal';
-import OnboardingModal from './components/OnboardingModal';
-import ZipImportModal from './components/ZipImportModal';
-import UrlConvertModal from './components/UrlConvertModal';
 import GlobalDropOverlay from './components/GlobalDropOverlay';
 import { useToast, ToastProvider } from './components/ToastProvider';
 import { useDialogs, DialogProvider } from './components/DialogProvider';
 import Sidebar, { NavKey, NAV_ORDER } from './components/Sidebar';
-import SystemIntegrationPanel from './components/SystemIntegrationPanel';
-import WatchFolderPanel from './components/WatchFolderPanel';
-import ScheduledTasksPanel from './components/ScheduledTasksPanel';
-import ProjectBuildPanel from './components/ProjectBuildPanel';
-import PluginsPanel from './components/PluginsPanel';
-import LocalApiPanel from './components/LocalApiPanel';
-import McpPanel from './components/McpPanel';
-import DocsModal from './components/DocsModal';
-import TaskCenterDrawer from './components/TaskCenterDrawer';
-import DuplicateConfirmModal from './components/DuplicateConfirmModal';
-import CommandPalette from './components/CommandPalette';
 import { buildCommandRegistry, SettingsTabKey } from './components/command-registry';
 import type { SubTab } from './components/pdf-tools/types';
+import type { DocToolsTab } from './components/DocToolsView';
 import type { FileDuplicateBadge } from './components/FileList';
 import { Plus, Folder, Shield, Trash } from './components/Icons';
 import { I18nProvider, useTranslation } from '../i18n/I18nProvider';
 import { useConversion } from './hooks/useConversion';
 import { useJobQueue } from './hooks/useJobQueue';
-import { ACCEPT_EXTENSIONS, FORMAT_NAMES, pathsToFileInfos } from './utils/file';
-
-// 非首屏重型面板按需懒加载，缩短冷启动首屏脚本解析时间
-const PdfToolboxView = React.lazy(() => import('./components/PdfToolboxView'));
-const DocToolsView = React.lazy(() => import('./components/DocToolsView'));
-const HistoryView = React.lazy(() => import('./components/HistoryView'));
-const PreviewModal = React.lazy(() => import('./components/PreviewModal'));
+import { pathsToFileInfos } from './utils/file';
+import MainContent, { type PreviewRequest } from './components/MainContent';
+import AppModals from './components/AppModals';
 
 type SettingsTab = SettingsTabKey;
 
@@ -72,11 +42,11 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
   const [pdfSubTab, setPdfSubTab] = useState<SubTab>('merge');
   const [pdfRecipes, setPdfRecipes] = useState<import('../main/pdf-pipeline').PdfPipelineRecipe[]>([]);
   const [recipeToLoad, setRecipeToLoad] = useState<string | undefined>(undefined);
-  const [docToolsTab, setDocToolsTab] = useState<'diff' | 'split' | 'stats' | 'ocr' | 'assets'>('diff');
+  const [docToolsTab, setDocToolsTab] = useState<DocToolsTab>('diff');
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>('light');
   const [appVersion, setAppVersion] = useState<string>(__APP_VERSION__);
-  const [previewRequest, setPreviewRequest] = useState<{ filePath: string; fileName: string; comparePath?: string; proofreadLines?: number[] } | null>(null);
+  const [previewRequest, setPreviewRequest] = useState<PreviewRequest | null>(null);
   const [redactOpen, setRedactOpen] = useState(false);
   const [redactInitialPath, setRedactInitialPath] = useState<string | undefined>(undefined);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -123,9 +93,9 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
     files.forEach((file, index) => {
       const fmt = (fileSettings[index] || { targetFormat: settings.lastTargetFormat }).targetFormat;
       const k = key(file.path, fmt);
-      const progress = activeByKey.get(k);
-      if (progress !== undefined) {
-        badges[file.path] = { kind: 'active', progress };
+      const progressValue = activeByKey.get(k);
+      if (progressValue !== undefined) {
+        badges[file.path] = { kind: 'active', progress: progressValue };
       } else if (settings.warnDuplicateCompleted !== false) {
         const norm = file.path.replace(/\\/g, '/').toLowerCase();
         const hit = fileDupChecks.find(check =>
@@ -480,164 +450,18 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
       .then(ok => { if (ok) handleClearHistory(); });
   }, [confirm, handleClearHistory, t]);
 
-  const renderConvertPage = () => (
-    <>
-      {state === 'idle' && (
-        <div className="container">
-          <FileDropZone
-            onFilesSelected={handleFilesSelected}
-            onZipDrop={setZipPath}
-            onOpenZip={() => void openZipImport()}
-            onOpenUrl={() => setUrlModalOpen(true)}
-            onPasteClipboard={isElectron ? () => void handleClipboardPaste() : undefined}
-          />
-          <div style={{ textAlign: 'center', marginTop: '18px', fontSize: '12px', color: 'var(--text-muted)' }}>
-            <div style={{ marginBottom: '8px' }}>{t('formatSupport')}：{outputFormats.map(f => FORMAT_NAMES[f]).join(' · ')}</div>
-            <div>{t('shortcutHint')}</div>
-          </div>
-          {isElectron && (
-            <HomeQuickPanel
-              collapsed={settings.homeQuickPanelCollapsed === true}
-              onToggleCollapsed={() => updateSettings({ homeQuickPanelCollapsed: settings.homeQuickPanelCollapsed !== true })}
-              onPresetPick={preset => void handlePresetQuickPick(preset)}
-              onHistoryOpen={handleHistoryOpen}
-              refreshKey={historyEntries.length}
-            />
-          )}
-        </div>
-      )}
-
-      {state === 'files-selected' && (
-        <div className="container">
-          <div className="workspace-two-col">
-            <div className="workspace-files">
-              <FileList
-                files={files}
-                fileSettings={fileSettings}
-                outputFormats={outputFormats}
-                onRemove={handleRemoveFile}
-                onFormatChange={handleFileFormatChange}
-                onOutputPathChange={handleFileOutputPathChange}
-                onBulkFormatChange={handleBulkFormatChange}
-                fileBadges={fileBadges}
-                onOpenTaskCenter={openTaskCenter}
-              />
-            </div>
-            <div className="workspace-config">
-              <ConversionSettings
-                {...settingsProps}
-                section="compact"
-                onOpenAllSettings={() => { setSettingsTab('output'); setActiveNav('settings'); }}
-              />
-            </div>
-          </div>
-          <input
-            ref={hiddenInputRef}
-            type="file"
-            multiple
-            accept={ACCEPT_EXTENSIONS}
-            style={{ display: 'none' }}
-            onChange={handleHiddenInputChange}
-          />
-        </div>
-      )}
-
-      {state === 'converting' && (
-        <div className="container">
-          {progress && <ConversionProgress progress={progress} />}
-          {queue.length > 0 && (
-            <BatchResultList results={queue} isElectron={isElectron} inProgress onReset={handleResetWithZip} />
-          )}
-          <div style={{ textAlign: 'center', marginTop: '16px' }}>
-            <button className="btn btn-secondary" onClick={handleCancel}>{t('stopConvert')}</button>
-          </div>
-        </div>
-      )}
-
-      {state === 'completed' && result && (
-        <div className="container">
-          <ConversionResult
-            success={true}
-            outputPath={result.outputPath}
-            report={result.report}
-            isElectron={isElectron}
-            onOpenFile={() => handleOpenFile()}
-            onOpenFolder={() => handleOpenFolder()}
-            onPreview={() => result.outputPath && setPreviewRequest({ filePath: result.outputPath!, fileName: 'result', comparePath: files[0]?.path })}
-            onReset={handleResetWithZip}
-          />
-        </div>
-      )}
-
-      {state === 'batch-completed' && (
-        <div className="container">
-          <BatchResultList
-            results={batchResults}
-            isElectron={isElectron}
-            onOpenFile={handleOpenFile}
-            onOpenFolder={handleOpenFolder}
-            onPreview={(filePath, sourcePath) => setPreviewRequest({ filePath, fileName: 'result', comparePath: sourcePath })}
-            onRetryFailed={handleRetryFailed}
-            onReset={handleResetWithZip}
-          />
-        </div>
-      )}
-
-      {state === 'error' && result && (
-        <div className="container">
-          <ConversionResult
-            success={false}
-            error={result.error}
-            isElectron={isElectron}
-            onReset={handleResetWithZip}
-          />
-        </div>
-      )}
-    </>
-  );
-
-  const renderSettingsPage = () => {
-    const tabs: { key: SettingsTab; label: string }[] = [
-      { key: 'general', label: t('settingsTabGeneral') },
-      { key: 'output', label: t('settingsTabOutput') },
-      { key: 'presets-ai', label: t('settingsTabPresetsAi') },
-      { key: 'plugins', label: t('pluginTitle') },
-      { key: 'mcp', label: t('mcpTitle') },
-      { key: 'diagnostics', label: t('settingsTabDiagnostics') }
-    ];
-    return (
-      <div className="container">
-        <div className="tabs" role="tablist">
-          {tabs.map(tab => (
-            <div
-              key={tab.key}
-              role="tab"
-              aria-selected={settingsTab === tab.key}
-              className={`tab ${settingsTab === tab.key ? 'active' : ''}`}
-              onClick={() => setSettingsTab(tab.key)}
-            >{tab.label}</div>
-          ))}
-        </div>
-        {settingsTab === 'general' && <ConversionSettings {...settingsProps} section="general" />}
-        {settingsTab === 'output' && <ConversionSettings {...settingsProps} section="output" />}
-        {settingsTab === 'presets-ai' && <ConversionSettings {...settingsProps} section="presets-ai" />}
-        {settingsTab === 'plugins' && <PluginsPanel />}
-        {settingsTab === 'mcp' && <McpPanel settings={settings} onSettingsChange={updateSettings} />}
-        {settingsTab === 'diagnostics' && (
-          <>
-            {isElectron && (
-              <div className="card">
-                <LocalApiPanel />
-              </div>
-            )}
-            <div className="card">
-              {isElectron && <SystemIntegrationPanel settings={settings} onSettingsChange={updateSettings} standalone mode="diagnostics" />}
-            </div>
-          </>
-        )}
-      </div>
-    );
-  };
+  const handleRedactUseAsInput = useCallback(async (outputPath: string) => {
+    try {
+      const info = await window.electronAPI?.getFileInfo(outputPath);
+      if (info) {
+        handleFilesSelected([info]);
+        setActiveNav('convert');
+        setRedactOpen(false);
+      }
+    } catch {
+      // 保持弹窗打开，用户仍可直接打开副本所在目录
+    }
+  }, [handleFilesSelected]);
 
   const showActionBar = activeNav === 'convert' && state === 'files-selected';
   const topbarSubtitle = activeNav === 'convert' && state === 'files-selected'
@@ -712,82 +536,31 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
           <div className="topbar-actions">{renderTopbarActions()}</div>
         </header>
 
-        <main className="app-content">
-          <React.Suspense fallback={<div className="container" style={{ fontSize: '13px', color: 'var(--text-muted)' }}>…</div>}>
-          {activeNav === 'convert' && renderConvertPage()}
-          {activeNav === 'pdf-toolbox' && (
-            <div className="container">
-              <PdfToolboxView
-                subTab={pdfSubTab}
-                onSubTabChange={setPdfSubTab}
-                recipeToLoad={recipeToLoad}
-                onRecipeLoaded={() => setRecipeToLoad(undefined)}
-              />
-            </div>
-          )}
-          {activeNav === 'doc-tools' && (
-            <div className="container">
-              <DocToolsView
-                tab={docToolsTab}
-                onTabChange={setDocToolsTab}
-                onOpenProofread={(filePath, fileName, proofreadLines) =>
-                  setPreviewRequest({ filePath, fileName, proofreadLines })}
-              />
-            </div>
-          )}
-          {activeNav === 'history' && (
-            <div className="container">
-              <HistoryView
-                entries={historyEntries}
-                locale={settings.locale}
-                onOpenFile={handleOpenFile}
-                onOpenFolder={handleOpenFolder}
-                onPreview={(filePath, fileName, comparePath) => setPreviewRequest({ filePath, fileName, comparePath })}
-                onRetransform={handleRetransform}
-                onRemove={handleRemoveHistory}
-                onUpdateMeta={(id, patch) =>
-                  void window.electronAPI?.updateHistoryMeta(id, patch).then(entries => setHistoryEntries(entries))}
-                onExport={format =>
-                  void window.electronAPI?.exportHistory(format).then(filePath => {
-                    if (filePath) toast(t('historyExportDone'), 'info');
-                  })}
-              />
-            </div>
-          )}
-          {activeNav === 'automation' && (
-            <div className="container">
-              {isElectron && (
-                <div className="card">
-                  <ProjectBuildPanel presets={presets} />
-                </div>
-              )}
-              <div className="card">
-                {isElectron && (
-                  <WatchFolderPanel settings={settings} presets={presets} onSettingsChange={updateSettings} standalone />
-                )}
-              </div>
-              {isElectron && (
-                <div className="card">
-                  <ScheduledTasksPanel
-                    settings={settings}
-                    presets={presets}
-                    onSettingsChange={updateSettings}
-                  />
-                </div>
-              )}
-              {isElectron && (
-                <div className="card">
-                  <HookSettingsPanel
-                    config={settings.postProcessHook || { enabled: false, scriptPath: '' }}
-                    onChange={next => updateSettings({ postProcessHook: next })}
-                  />
-                </div>
-              )}
-            </div>
-          )}
-          {activeNav === 'settings' && renderSettingsPage()}
-          </React.Suspense>
-        </main>
+        <MainContent
+          conversion={conversion}
+          activeNav={activeNav}
+          setActiveNav={setActiveNav}
+          settingsTab={settingsTab}
+          setSettingsTab={setSettingsTab}
+          pdfSubTab={pdfSubTab}
+          setPdfSubTab={setPdfSubTab}
+          docToolsTab={docToolsTab}
+          setDocToolsTab={setDocToolsTab}
+          recipeToLoad={recipeToLoad}
+          onRecipeLoaded={() => setRecipeToLoad(undefined)}
+          fileBadges={fileBadges}
+          isElectron={isElectron}
+          settingsProps={settingsProps}
+          handlePresetQuickPick={handlePresetQuickPick}
+          handleHistoryOpen={handleHistoryOpen}
+          onPreviewRequest={setPreviewRequest}
+          onOpenZip={() => void openZipImport()}
+          onZipDrop={setZipPath}
+          onOpenUrl={() => setUrlModalOpen(true)}
+          handleClipboardPaste={handleClipboardPaste}
+          handleResetWithZip={handleResetWithZip}
+          openTaskCenter={openTaskCenter}
+        />
 
         {showActionBar && (
           <div className="action-bar">
@@ -814,99 +587,40 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
         )}
       </div>
 
-      {passwordRequest && (
-        <PasswordModal
-          fileName={passwordRequest.fileName}
-          error={passwordRequest.error}
-          onSubmit={handlePasswordSubmit}
-          onCancel={handlePasswordCancel}
-        />
-      )}
-
-      {aiDiffRequest && (
-        <AiDiffModal
-          before={aiDiffRequest.before}
-          after={aiDiffRequest.after}
-          onApply={handleAiDiffApply}
-          onKeep={handleAiDiffKeep}
-        />
-      )}
-
-      {previewRequest && (
-        <React.Suspense fallback={null}>
-          <PreviewModal
-            filePath={previewRequest.filePath}
-            fileName={previewRequest.fileName}
-            comparePath={previewRequest.comparePath}
-            proofreadLowConfidenceLines={previewRequest.proofreadLines}
-            onClose={() => setPreviewRequest(null)}
-          />
-        </React.Suspense>
-      )}
-
-      {redactOpen && (
-        <RedactModal
-          initialFilePath={redactInitialPath}
-          onClose={() => setRedactOpen(false)}
-          onUseAsInput={async outputPath => {
-            try {
-              const info = await window.electronAPI?.getFileInfo(outputPath);
-              if (info) {
-                handleFilesSelected([info]);
-                setActiveNav('convert');
-                setRedactOpen(false);
-              }
-            } catch {
-              // 保持弹窗打开，用户仍可直接打开副本所在目录
-            }
-          }}
-        />
-      )}
-
-      {helpOpen && (
-        <HelpModal
-          outputFormats={outputFormats}
-          onOpenDocs={() => { setHelpOpen(false); setDocsOpen(true); }}
-          onOpenWhatsNew={() => { setHelpOpen(false); setWhatsNewOpen(true); }}
-          onClose={closeHelp}
-        />
-      )}
-      {docsOpen && <DocsModal onClose={() => setDocsOpen(false)} />}
-      {whatsNewOpen && <WhatsNewModal version={appVersion} onClose={() => setWhatsNewOpen(false)} />}
-      {onboardingOpen && (
-        <OnboardingModal
-          settings={settings}
-          onUpdateSettings={updateSettings}
-          onClose={handleOnboardingClose}
-        />
-      )}
-      {zipPath && (
-        <ZipImportModal
-          zipPath={zipPath}
-          outputFormats={outputFormats}
-          onUseFiles={handleZipUseFiles}
-          onClose={handleZipClose}
-        />
-      )}
-      {urlModalOpen && <UrlConvertModal onClose={() => setUrlModalOpen(false)} />}
-      {taskCenterOpen && (
-        <TaskCenterDrawer snapshot={jobSnapshot} actions={jobActions} onClose={closeTaskCenter} />
-      )}
-      {paletteOpen && (
-        <CommandPalette
-          commands={paletteCommands}
-          onClose={closePalette}
-        />
-      )}
-      {duplicatePending && (
-        <DuplicateConfirmModal
-          checks={duplicatePending.checks}
-          onClose={closeDuplicate}
-          onViewCenter={() => { closeDuplicate(); openTaskCenter(); }}
-          onSkip={dontWarn => resolveDuplicate('skip', dontWarn)}
-          onForce={dontWarn => resolveDuplicate('force', dontWarn)}
-        />
-      )}
+      <AppModals
+        conversion={conversion}
+        jobSnapshot={jobSnapshot}
+        jobActions={jobActions}
+        previewRequest={previewRequest}
+        onClosePreview={() => setPreviewRequest(null)}
+        redactOpen={redactOpen}
+        redactInitialPath={redactInitialPath}
+        onCloseRedact={() => setRedactOpen(false)}
+        onRedactUseAsInput={handleRedactUseAsInput}
+        helpOpen={helpOpen}
+        onCloseHelp={closeHelp}
+        onOpenDocsFromHelp={() => { setHelpOpen(false); setDocsOpen(true); }}
+        onOpenWhatsNewFromHelp={() => { setHelpOpen(false); setWhatsNewOpen(true); }}
+        outputFormats={outputFormats}
+        docsOpen={docsOpen}
+        onCloseDocs={() => setDocsOpen(false)}
+        whatsNewOpen={whatsNewOpen}
+        appVersion={appVersion}
+        onCloseWhatsNew={() => setWhatsNewOpen(false)}
+        onboardingOpen={onboardingOpen}
+        onCloseOnboarding={handleOnboardingClose}
+        zipPath={zipPath}
+        onZipUseFiles={handleZipUseFiles}
+        onCloseZip={handleZipClose}
+        urlModalOpen={urlModalOpen}
+        onCloseUrl={() => setUrlModalOpen(false)}
+        taskCenterOpen={taskCenterOpen}
+        onCloseTaskCenter={closeTaskCenter}
+        paletteOpen={paletteOpen}
+        paletteCommands={paletteCommands}
+        onClosePalette={closePalette}
+        onViewTaskCenterFromDuplicate={openTaskCenter}
+      />
     </div>
   );
 };

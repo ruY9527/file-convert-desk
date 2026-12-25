@@ -2,6 +2,16 @@
 
 本文件按版本记录「文件转换助手」的演进摘要；版本亮点亦可在应用内「帮助 → 查看更新日志」离线查看。所有核心转换 100% 离线运行，零遥测、零账号。
 
+## v3.5.0 — 2026-12-24（批量文档生成、PDF 排版精修与跨格式检索版）
+
+坚持 100% 离线、零外部系统工具依赖、零新增重型依赖（复用 `pdf-lib` / `pdfjs-dist` / `xlsx` / `jszip` / `markdown-it` / `yaml` / `diff`），不膨胀侧边栏顶级导航，四语言包、离线手册与官网同步对齐。
+
+- **阶段 1 · PDF 书签引擎 + 页面尺寸统一与裁边**：新增 `pdf-bookmarks.ts`（`/Outlines` 低层构造、UTF-16BE BOM 中文书签、1~3 级嵌套、页码 `1..pageCount` 校验、Markdown 目录互导）与 `pdf-page-box.ts`（A4/Letter/A3/B5 等比居中缩放、宽页自动横放、mm/% 四边 `CropBox` 裁切、奇偶页与页码范围、剩余尺寸 ≥ 20pt 校验）；`mergePdfs` 支持 `autoBookmarks` 自动按文件名生成一级书签；`PdfPipelineRecipe` 接入 `normalize-page-size`；新增「书签编辑」「页面尺寸」面板与命令面板直达。
+- **阶段 2 · 离线模板批量生成（Mail Merge）**：新增 `mail-merge.ts` 与 `docx-runs.ts`，仅支持 `{{field}}` 与 `{{field | default:"..."}}` 纯变量替换，禁止表达式求值；DOCX 跨 `<w:t>` run 合并定位并写回首个 run 保留样式；MD/HTML/PDF 输出强制实体转义；XLSX/CSV/JSON 数据源、行范围、缺失字段报告、任意行实时预览、文件名模板清洗 + `assertInsideDir` 防路径穿越、同名递增、可选 ZIP 打包、进度回调与取消；新增「模板批量生成」标签页。
+- **阶段 3 · 跨格式离线全文检索与安全批量替换**：新增 `doc-search.ts` 与 `DocSearchView.tsx`，扫描 PDF/DOCX/XLSX/PPTX/EPUB/MD/HTML/TXT/CSV/JSON/YAML 并定位上下文（页码/单元格/段落/行号），支持关键词、正则、忽略大小写、全词、扩展名过滤与导出 CSV/MD；正则限制 256 字符并拦截嵌套量词；批量替换先 Dry-Run 行级 Diff 预览，仅输出至独立副本目录并拒绝与源目录相同或嵌套，源文件永不修改。
+- **阶段 4 · CLI / MCP 扩展 + App.tsx 轻量瘦身 + i18n 守卫**：`fcd` 新增 `mail-merge`、`search`、`pdf normalize` 与 `pdf merge --auto-bookmarks`；本地 MCP Server 扩展至 12 个原子工具（`search_documents` / `mail_merge`，严格复用 `allowedDirs` 白名单且默认关闭）；`App.tsx` 拆出 `AppModals.tsx` 与 `MainContent.tsx`（纯结构拆分，行为不变）；新增 `tests/i18n-parity.test.ts` 校验四语言 Key 集合、非空与 `{param}` 占位符全量一致。
+- **兼容性与文档**：侧边栏顶级导航保持不变；`package.json` 升至 `3.5.0`，`CHANGELOG.md`、`README.md`、`website/src/config/site.ts`、四语言 i18n 与内置离线手册同步更新。
+
 ## v3.4.0 — 2026-12-24（生产力深度增强与全链路对齐版）
 
 坚持 100% 离线、零外部系统工具依赖、零新增重型依赖（复用 `pdfjs-dist` / `@napi-rs/canvas` / `tesseract.js` / `pdf-lib` / `jszip` / `yaml` 与策略注册表），不膨胀侧边栏顶级导航，四套语言包与离线手册同步对齐。
