@@ -4,6 +4,8 @@ import { useTranslation } from '../../i18n/I18nProvider';
 
 interface PdfOrganizerProps {
   onDone?: (outputs: string[]) => void;
+  /** v3.7 阶段 3：由「继续处理」预填的 PDF 路径（自动加载） */
+  initialPath?: string;
 }
 
 interface Thumb {
@@ -15,7 +17,7 @@ interface Thumb {
 const THUMB_CONCURRENCY = 3;
 
 /** PDF 页面可视化整理器：低分辨率懒加载缩略图 + 原生拖拽排序 + 旋转/删除/反选 */
-const PdfOrganizer: React.FC<PdfOrganizerProps> = ({ onDone }) => {
+const PdfOrganizer: React.FC<PdfOrganizerProps> = ({ onDone, initialPath }) => {
   const { t } = useTranslation();
   const [filePath, setFilePath] = useState('');
   const [pages, setPages] = useState<PageSpec[]>([]);
@@ -92,16 +94,10 @@ const PdfOrganizer: React.FC<PdfOrganizerProps> = ({ onDone }) => {
     return () => { observer.disconnect(); observerRef.current = null; };
   }, [filePath, pages.length, pump]);
 
-  const pickFile = async () => {
+  const openPdf = async (pdf: string) => {
     if (!window.electronAPI) return;
     setError(null);
     setOutputs([]);
-    const paths = await window.electronAPI.selectFiles();
-    const pdf = paths.find(p => p.toLowerCase().endsWith('.pdf'));
-    if (!pdf) {
-      if (paths.length > 0) setError('请选择 PDF 文件');
-      return;
-    }
     setBusy(true);
     try {
       // 分批探测页数（每批 32 页），不一次性加载全部缩略图
@@ -116,6 +112,23 @@ const PdfOrganizer: React.FC<PdfOrganizerProps> = ({ onDone }) => {
       setBusy(false);
     }
   };
+
+  const pickFile = async () => {
+    if (!window.electronAPI) return;
+    const paths = await window.electronAPI.selectFiles();
+    const pdf = paths.find(p => p.toLowerCase().endsWith('.pdf'));
+    if (!pdf) {
+      if (paths.length > 0) setError('请选择 PDF 文件');
+      return;
+    }
+    await openPdf(pdf);
+  };
+
+  // v3.7 阶段 3：「继续处理」预填路径自动加载
+  useEffect(() => {
+    if (initialPath && /\.pdf$/i.test(initialPath)) void openPdf(initialPath);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialPath]);
 
   const rotate = (sourceIndex: number, delta: -90 | 90 | 180) => {
     const targets = selected.has(sourceIndex) ? selected : new Set([sourceIndex]);

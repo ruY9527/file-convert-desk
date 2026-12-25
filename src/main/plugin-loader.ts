@@ -10,7 +10,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import {
   ConverterPlugin, PluginConfigField, PluginConfigFieldType, PluginConfigValue,
-  PluginConfigValues, PluginDescriptor, PluginManifest, PluginKind,
+  PluginConfigValues, PluginDescriptor, PluginHealthStats, PluginManifest, PluginKind,
   PostProcessorContext, PostProcessorPlugin
 } from '../types/plugin';
 
@@ -22,6 +22,59 @@ const CONFIG_FIELD_TYPES: PluginConfigFieldType[] = ['string', 'number', 'boolea
 
 export type PluginModule = PostProcessorPlugin | ConverterPlugin;
 export type ModuleLoader = (entryPath: string) => unknown;
+
+/* ========== v3.7 阶段 4：插件运行健康统计（主进程内存态） ========== */
+
+const pluginHealthStats = new Map<string, PluginHealthStats>();
+
+/** 记录一次插件运行（成功/失败与耗时），返回更新后的统计 */
+export function recordPluginRun(
+  pluginId: string,
+  ok: boolean,
+  durationMs: number,
+  error?: string,
+  now: Date = new Date()
+): PluginHealthStats {
+  const safeDuration = Number.isFinite(durationMs) && durationMs > 0 ? durationMs : 0;
+  const prev = pluginHealthStats.get(pluginId) ?? {
+    pluginId, calls: 0, succeeded: 0, failed: 0, totalMs: 0, avgMs: 0
+  };
+  const next: PluginHealthStats = {
+    ...prev,
+    calls: prev.calls + 1,
+    succeeded: prev.succeeded + (ok ? 1 : 0),
+    failed: prev.failed + (ok ? 0 : 1),
+    totalMs: Math.round((prev.totalMs + safeDuration) * 100) / 100,
+    avgMs: 0,
+    lastRunAt: now.toISOString()
+  };
+  next.avgMs = next.calls > 0 ? Number((next.totalMs / next.calls).toFixed(2)) : 0;
+  if (ok) {
+    // 成功调用保留最近一次错误信息（便于排查曾出现过的问题）
+    next.lastError = prev.lastError;
+  } else if (error) {
+    next.lastError = error.slice(0, 300);
+  }
+  if (next.lastError === undefined) delete next.lastError;
+  pluginHealthStats.set(pluginId, next);
+  return next;
+}
+
+export function getPluginHealthStats(): Record<string, PluginHealthStats> {
+  const out: Record<string, PluginHealthStats> = {};
+  for (const [id, stats] of pluginHealthStats) out[id] = { ...stats };
+  return out;
+}
+
+export function getPluginHealth(pluginId: string): PluginHealthStats | undefined {
+  const stats = pluginHealthStats.get(pluginId);
+  return stats ? { ...stats } : undefined;
+}
+
+/** 清空内存中的插件健康统计（测试或手动重置使用） */
+export function resetPluginHealthStats(): void {
+  pluginHealthStats.clear();
+}
 
 export function getPluginsDir(userDataDir: string): string {
   return path.join(userDataDir, 'plugins');
@@ -260,7 +313,10 @@ export function scanPlugins(userDataDir: string): PluginDescriptor[] {
       });
     }
   }
-  return descriptors;
+  return descriptors.map(descriptor => {
+    const health = pluginHealthStats.get(descriptor.id);
+    return health ? { ...descriptor, health: { ...health } } : descriptor;
+  });
 }
 
 /** 显式启用/禁用单个插件；只有用户确认风险提示后才应传入 enabled: true */
@@ -333,15 +389,19 @@ export async function runEnabledPostProcessors(
     if (!descriptor.enabled || descriptor.kind !== 'post-processor') continue;
     const mod = loadEnabledPlugin(descriptor, loader);
     if (!mod || !('onAfterConvert' in mod)) {
+      recordPluginRun(descriptor.id, false, 0, '插件加载失败或接口不匹配');
       results.push({ pluginId: descriptor.id, ok: false, error: '插件加载失败或接口不匹配' });
       continue;
     }
+    const startedAt = Date.now();
     try {
       const config = getPluginConfig(userDataDir, descriptor);
       await withTimeout(mod.onAfterConvert({ ...ctx, config }), timeoutMs, `插件 ${descriptor.id}`);
+      recordPluginRun(descriptor.id, true, Date.now() - startedAt);
       results.push({ pluginId: descriptor.id, ok: true });
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
+      recordPluginRun(descriptor.id, false, Date.now() - startedAt, msg);
       log(`插件 ${descriptor.id} 执行失败（已隔离）：${msg}`);
       results.push({ pluginId: descriptor.id, ok: false, error: msg });
     }

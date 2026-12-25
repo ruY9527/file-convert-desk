@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import type { ConversionJob, JobQueueSnapshot, JobSource, JobStatus } from '../../main/job-queue';
 import { useTranslation } from '../../i18n/I18nProvider';
+import SendToMenu from './SendToMenu';
 import { useModalA11y } from '../hooks/useModalA11y';
 import type { JobQueueActions } from '../hooks/useJobQueue';
 import { FORMAT_NAMES } from '../utils/file';
@@ -188,6 +189,7 @@ const TaskCenterDrawer: React.FC<TaskCenterDrawerProps> = ({ snapshot, actions, 
                           className="btn btn-secondary btn-sm"
                           onClick={() => void window.electronAPI?.showItemInFolder(job.outputPath!)}
                         ><FolderOpen size={13} /> {t('taskActionLocateFolder')}</button>
+                        <SendToMenu filePath={job.outputPath} size="sm" />
                       </>
                     )}
                     {(job.status === 'failed' || job.status === 'cancelled') && (

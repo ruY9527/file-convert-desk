@@ -3,6 +3,7 @@ import { ConversionReport, FileFormat } from '../../types';
 import { useTranslation } from '../../i18n/I18nProvider';
 import type { TranslationKey } from '../../i18n';
 import ConversionReportView from './ConversionReportView';
+import SendToMenu from './SendToMenu';
 import { Alert, Check, Clock, Refresh, X } from './Icons';
 import type { IconProps } from './Icons';
 
@@ -192,6 +193,7 @@ const BatchResultList: React.FC<BatchResultListProps> = ({
                         {t('openFolder')}
                       </button>
                     )}
+                    <SendToMenu filePath={item.outputPath} size="sm" />
                   </>
                 )}
 

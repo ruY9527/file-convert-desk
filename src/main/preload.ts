@@ -227,6 +227,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('pdf-bookmarks-import-md', markdownPath),
   pdfNormalize: (options: import('../converter/pdf-page-box').PdfNormalizeOptions & { inputPath: string; outputPath: string }): Promise<string> =>
     ipcRenderer.invoke('pdf-normalize', options),
+  pdfSplitSpread: (options: import('../converter/pdf-booklet').SplitSpreadOptions): Promise<string> =>
+    ipcRenderer.invoke('pdf-split-spread', options),
+  pdfBooklet: (options: import('../converter/pdf-booklet').BookletImposeOptions): Promise<string> =>
+    ipcRenderer.invoke('pdf-booklet', options),
   pdfSplit: (inputPath: string, rangeInput: string, outputDir: string, mode: PdfSplitMode): Promise<string[]> =>
     ipcRenderer.invoke('pdf-split', inputPath, rangeInput, outputDir, mode),
   pdfWatermark: (inputPath: string, outputPath: string, options: PdfWatermarkOptions): Promise<string> =>
@@ -326,6 +330,22 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('table-clean', options),
   imageBatchProcess: (options: import('../converter/image-batch').ImageBatchOptions): Promise<import('../converter/image-batch').ImageBatchResult> =>
     ipcRenderer.invoke('image-batch-process', options),
+
+  // v3.7 阶段 2：离线 SHA-256 查重存证与安全批量重命名
+  fileDedupeScan: (options: import('../converter/file-dedupe').DedupeScanOptions & { rootDir: string }): Promise<import('../converter/file-dedupe').DedupeReport> =>
+    ipcRenderer.invoke('file-dedupe-scan', options),
+  fileDedupeExport: (options: { report: import('../converter/file-dedupe').DedupeReport; sumsPath?: string; csvPath?: string }): Promise<string[]> =>
+    ipcRenderer.invoke('file-dedupe-export', options),
+  fileDedupeTrash: (options: { rootDir: string; paths: string[] }): Promise<import('../converter/file-dedupe').TrashFilesResult> =>
+    ipcRenderer.invoke('file-dedupe-trash', options),
+  batchRenamePreview: (options: import('../converter/batch-rename').BatchRenameOptions): Promise<import('../converter/batch-rename').BatchRenamePreview> =>
+    ipcRenderer.invoke('batch-rename-preview', options),
+  batchRenameExecute: (options: import('../converter/batch-rename').BatchRenameOptions): Promise<import('../converter/batch-rename').BatchRenameExecutionResult> =>
+    ipcRenderer.invoke('batch-rename-execute', options),
+  batchRenameHistory: (): Promise<import('../converter/batch-rename').BatchRenameRecord[]> =>
+    ipcRenderer.invoke('batch-rename-history'),
+  batchRenameUndo: (): Promise<import('../converter/batch-rename').BatchRenameUndoResult> =>
+    ipcRenderer.invoke('batch-rename-undo'),
 
   onConversionProgress: (callback: (progress: ConversionProgress) => void) => {
     ipcRenderer.on('conversion-progress', (_, progress) => callback(progress));

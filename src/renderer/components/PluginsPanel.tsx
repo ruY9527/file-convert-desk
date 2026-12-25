@@ -206,6 +206,28 @@ const PluginsPanel: React.FC = () => {
                   </span>
                 </div>
                 {plugin.description && <div className="plugin-item-desc">{plugin.description}</div>}
+                {plugin.enabled && !plugin.error && (
+                  plugin.health && plugin.health.calls > 0 ? (
+                    <div className="plugin-health" title={plugin.health.lastError || ''}>
+                      <span className={`plugin-health-badge${plugin.health.failed > 0 ? ' has-failure' : ''}`}>
+                        {t('pluginHealthSummary', {
+                          calls: plugin.health.calls,
+                          failed: plugin.health.failed,
+                          avgMs: plugin.health.avgMs
+                        })}
+                      </span>
+                      {plugin.health.lastError && (
+                        <span className="plugin-health-error">
+                          {t('pluginHealthLastError', { error: plugin.health.lastError })}
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="plugin-health">
+                      <span className="plugin-health-badge">{t('pluginHealthIdle')}</span>
+                    </div>
+                  )
+                )}
                 {plugin.error && <div className="plugin-item-error">{t('pluginError', { error: plugin.error })}</div>}
                 {plugin.configSchema && plugin.configSchema.length > 0 && configOpenId === plugin.id && (
                   <PluginConfigForm

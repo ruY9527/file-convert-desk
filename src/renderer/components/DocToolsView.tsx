@@ -1,4 +1,4 @@
-import React, { Suspense, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { useTranslation } from '../../i18n/I18nProvider';
 
 const DocStatsView = React.lazy(() => import('./DocStatsView'));
@@ -10,6 +10,7 @@ const MailMergeView = React.lazy(() => import('./MailMergeView'));
 const DocSearchView = React.lazy(() => import('./DocSearchView'));
 const TableWorkbenchView = React.lazy(() => import('./TableWorkbenchView'));
 const ImageBatchView = React.lazy(() => import('./ImageBatchView'));
+const FileOrganizeView = React.lazy(() => import('./FileOrganizeView'));
 
 export type DocToolsTab =
   | 'diff'
@@ -20,7 +21,8 @@ export type DocToolsTab =
   | 'mailmerge'
   | 'docsearch'
   | 'tables'
-  | 'imagebatch';
+  | 'imagebatch'
+  | 'organize';
 
 interface DocToolsViewProps {
   /** 打开预览校对态（复用 PreviewModal 编辑模式） */
@@ -30,6 +32,8 @@ interface DocToolsViewProps {
   /** v3.3 命令面板直达子标签（受控） */
   tab?: DocToolsTab;
   onTabChange?: (next: DocToolsTab) => void;
+  /** v3.7 阶段 3：工作流接力预填路径消费后回调（由 App 清空一次性 pendingInput） */
+  onExternalPathsConsumed?: () => void;
 }
 
 const DOC_TOOL_GROUPS: {
@@ -42,7 +46,8 @@ const DOC_TOOL_GROUPS: {
       { key: 'diff', labelKey: 'docToolsTabDiff' },
       { key: 'split', labelKey: 'docToolsTabSplit' },
       { key: 'stats', labelKey: 'docToolsTabStats' },
-      { key: 'docsearch', labelKey: 'docToolsTabDocSearch' }
+      { key: 'docsearch', labelKey: 'docToolsTabDocSearch' },
+      { key: 'organize', labelKey: 'docToolsTabOrganize' }
     ]
   },
   {
@@ -63,23 +68,33 @@ const DOC_TOOL_GROUPS: {
 ];
 
 /** v3.6 阶段 3：文档工具箱升级为左侧 3 组导航（复用 toolbox-layout，避免顶部标签拥挤） */
-const DocToolsView: React.FC<DocToolsViewProps> = ({ onOpenProofread, externalPaths, tab: controlledTab, onTabChange }) => {
+const DocToolsView: React.FC<DocToolsViewProps> = ({ onOpenProofread, externalPaths, tab: controlledTab, onTabChange, onExternalPathsConsumed }) => {
   const { t } = useTranslation();
   const [localTab, setLocalTab] = useState<DocToolsTab>('diff');
   const tab = controlledTab ?? localTab;
   const setTab = (next: DocToolsTab) => { setLocalTab(next); onTabChange?.(next); };
+  // v3.7 阶段 3：把一次性 externalPaths 绑定到当前子标签，懒加载子面板挂载期间路径不丢失
+  const [pendingForTab, setPendingForTab] = useState<{ tab: DocToolsTab; paths: string[] } | null>(null);
+  useEffect(() => {
+    if (!externalPaths || externalPaths.length === 0) return;
+    setPendingForTab({ tab, paths: externalPaths });
+    onExternalPathsConsumed?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalPaths, tab]);
+  const effectivePaths = pendingForTab && pendingForTab.tab === tab ? pendingForTab.paths : undefined;
 
   const renderPanel = (): React.ReactNode => {
     switch (tab) {
-      case 'diff': return <DocDiffView externalPaths={externalPaths} />;
-      case 'split': return <DocSplitMergeView externalPaths={externalPaths} />;
-      case 'stats': return <DocStatsView externalPaths={externalPaths} />;
-      case 'ocr': return <OcrView onOpenProofread={onOpenProofread} externalPaths={externalPaths} />;
-      case 'assets': return <AssetExtractView externalPaths={externalPaths} />;
-      case 'mailmerge': return <MailMergeView externalPaths={externalPaths} />;
-      case 'docsearch': return <DocSearchView externalPaths={externalPaths} />;
-      case 'tables': return <TableWorkbenchView externalPaths={externalPaths} />;
-      case 'imagebatch': return <ImageBatchView externalPaths={externalPaths} />;
+      case 'diff': return <DocDiffView externalPaths={effectivePaths} />;
+      case 'split': return <DocSplitMergeView externalPaths={effectivePaths} />;
+      case 'stats': return <DocStatsView externalPaths={effectivePaths} />;
+      case 'ocr': return <OcrView onOpenProofread={onOpenProofread} externalPaths={effectivePaths} />;
+      case 'assets': return <AssetExtractView externalPaths={effectivePaths} />;
+      case 'mailmerge': return <MailMergeView externalPaths={effectivePaths} />;
+      case 'docsearch': return <DocSearchView externalPaths={effectivePaths} />;
+      case 'tables': return <TableWorkbenchView externalPaths={effectivePaths} />;
+      case 'imagebatch': return <ImageBatchView externalPaths={effectivePaths} />;
+      case 'organize': return <FileOrganizeView externalPaths={effectivePaths} />;
       default: return null;
     }
   };

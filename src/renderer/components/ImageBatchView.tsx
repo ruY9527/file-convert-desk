@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from '../../i18n/I18nProvider';
 import type { ImageBatchTargetFormat, ImageWatermarkPosition } from '../../converter/image-batch';
 import { formatBytes } from '../utils/file';
@@ -11,6 +11,12 @@ const ImageBatchView: React.FC<{ externalPaths?: string[] }> = ({ externalPaths 
   const [files, setFiles] = useState<string[]>(() =>
     (externalPaths || []).filter(p => /\.(png|jpe?g|webp|bmp)$/i.test(p))
   );
+  // v3.7 阶段 3：「继续处理」预填（含组件已挂载时再次接力）
+  useEffect(() => {
+    if (!externalPaths || externalPaths.length === 0) return;
+    const imgs = externalPaths.filter(p => /\.(png|jpe?g|webp|bmp)$/i.test(p));
+    if (imgs.length > 0) setFiles(prev => Array.from(new Set([...prev, ...imgs])));
+  }, [externalPaths]);
   const [targetFormat, setTargetFormat] = useState<ImageBatchTargetFormat>('keep');
   const [quality, setQuality] = useState(85);
   const [maxWidth, setMaxWidth] = useState('');

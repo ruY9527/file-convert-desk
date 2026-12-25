@@ -53,7 +53,7 @@ describe('v3.3 阶段 1：Ctrl/Cmd + K 全局命令面板', () => {
     expect(ranked.length).toBeGreaterThanOrEqual(1);
   });
 
-  test('注册表覆盖全部快捷操作、16 个 PDF 子工具、文档工具、队列与设置分区', () => {
+  test('注册表覆盖全部快捷操作、19 个 PDF 子工具、文档工具、队列与设置分区', () => {
     const deps = makeDeps();
     const commands = buildCommandRegistry(deps);
     const ids = new Set(commands.map(c => c.id));
@@ -63,7 +63,7 @@ describe('v3.3 阶段 1：Ctrl/Cmd + K 全局命令面板', () => {
       expect(ids.has(id)).toBe(true);
     }
     const allPdfTabs = MENU_GROUPS.flatMap(g => g.items.map(i => i.value));
-    expect(allPdfTabs.length).toBe(18);
+    expect(allPdfTabs.length).toBe(19);
     for (const tab of allPdfTabs) expect(ids.has(`pdf.${tab}`)).toBe(true);
 
     for (const id of ['docs.diff', 'docs.split', 'docs.stats', 'docs.ocr']) expect(ids.has(id)).toBe(true);

@@ -13,6 +13,54 @@ import { listPresets } from '../preset-store';
 import { IpcContext } from './context';
 import { assertNonEmptyString, assertObject } from './validate';
 
+/**
+ * 执行项目增量/全量构建（IPC 与 v3.7 本地 API POST /api/v1/projects/:id/run 共用）。
+ * 统一提交共享 JobQueue，成功项更新指纹并持久化，返回构建摘要与最新项目。
+ */
+export async function runProjectBuild(
+  ctx: IpcContext,
+  userDataDir: string,
+  id: string,
+  forceFullRerun: boolean = false
+): Promise<{ summary: ReturnType<typeof summarizeBuild>; project: ConversionProject }> {
+  const projectId = assertNonEmptyString(id, '项目 ID');
+  const projects = loadProjects(userDataDir);
+  const project = projects.find(p => p.id === projectId);
+  if (!project) throw new Error('项目不存在');
+  const options = resolveProjectOptions(project, listPresets(userDataDir));
+  const plan = planProjectBuild(project, forceFullRerun === true);
+  const jobs = plan.toBuild.map(inputPath => ({
+    inputPath,
+    done: ctx.jobQueue.submit({ source: 'project', inputPath, options }).done
+  }));
+  const results = await Promise.all(jobs.map(async job => {
+    try {
+      const r = await job.done;
+      return { inputPath: job.inputPath, success: r.success, outputPath: r.outputPath, error: r.error };
+    } catch (error) {
+      return { inputPath: job.inputPath, success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  }));
+  const summary = summarizeBuild(plan, results);
+  const fingerprints = { ...project.fileFingerprints };
+  for (const r of results) {
+    if (r.success && r.outputPath) {
+      const fp = computeFingerprint(r.inputPath);
+      if (fp) fingerprints[r.inputPath] = { ...fp, outputPath: r.outputPath };
+    }
+  }
+  const updated: ConversionProject = {
+    ...project,
+    fileFingerprints: fingerprints,
+    lastBuiltAt: new Date().toISOString()
+  };
+  const saved = upsertProject(userDataDir, updated);
+  return {
+    summary,
+    project: saved.find(p => p.id === updated.id) || updated
+  };
+}
+
 export function registerProjectIpc(ctx: IpcContext): void {
   const userData = () => app.getPath('userData');
 
@@ -77,40 +125,6 @@ export function registerProjectIpc(ctx: IpcContext): void {
   ipcMain.handle('project-build', async (
     _event, id: string, forceFullRerun: boolean = false
   ): Promise<{ summary: ReturnType<typeof summarizeBuild>; project: ConversionProject }> => {
-    const projects = loadProjects(userData());
-    const project = projects.find(p => p.id === assertNonEmptyString(id, '项目 ID'));
-    if (!project) throw new Error('项目不存在');
-    const options = resolveProjectOptions(project, listPresets(userData()));
-    const plan = planProjectBuild(project, forceFullRerun === true);
-    const jobs = plan.toBuild.map(inputPath => ({
-      inputPath,
-      done: ctx.jobQueue.submit({ source: 'project', inputPath, options }).done
-    }));
-    const results = await Promise.all(jobs.map(async job => {
-      try {
-        const r = await job.done;
-        return { inputPath: job.inputPath, success: r.success, outputPath: r.outputPath, error: r.error };
-      } catch (error) {
-        return { inputPath: job.inputPath, success: false, error: error instanceof Error ? error.message : String(error) };
-      }
-    }));
-    const summary = summarizeBuild(plan, results);
-    const fingerprints = { ...project.fileFingerprints };
-    for (const r of results) {
-      if (r.success && r.outputPath) {
-        const fp = computeFingerprint(r.inputPath);
-        if (fp) fingerprints[r.inputPath] = { ...fp, outputPath: r.outputPath };
-      }
-    }
-    const updated: ConversionProject = {
-      ...project,
-      fileFingerprints: fingerprints,
-      lastBuiltAt: new Date().toISOString()
-    };
-    const saved = upsertProject(userData(), updated);
-    return {
-      summary,
-      project: saved.find(p => p.id === updated.id) || updated
-    };
+    return runProjectBuild(ctx, userData(), id, forceFullRerun === true);
   });
 }

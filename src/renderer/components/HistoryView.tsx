@@ -4,6 +4,7 @@ import { FORMAT_NAMES } from '../utils/file';
 import { formatExactTime, formatRelativeTime } from '../utils/time';
 import { useTranslation } from '../../i18n/I18nProvider';
 import { useModalA11y } from '../hooks/useModalA11y';
+import SendToMenu from './SendToMenu';
 import {
   Download, Eye, ExternalLink, Folder, History, Note, Refresh, Search, Star, Tag, Trash
 } from './Icons';
@@ -281,6 +282,7 @@ const HistoryView: React.FC<HistoryViewProps> = ({
                     className="btn btn-secondary btn-sm"
                     onClick={() => onOpenFolder(entry.outputPath!)}
                   ><Folder /> {t('openFolder')}</button>
+                  <SendToMenu filePath={entry.outputPath} size="sm" />
                 </>
               )}
               <button

@@ -5,9 +5,9 @@ import type { PdfPipelineRecipe, PdfPipelineStep } from '../../../main/pdf-pipel
 
 export type PdfBatchTool = 'watermark' | 'compress' | 'page-numbers' | 'encrypt' | 'strip-metadata';
 
-export type SubTab = 'merge' | 'split' | 'watermark' | 'metadata' | 'outline' | 'images' | 'organize' | 'security' | 'pipeline' | 'images-to-pdf' | 'compress' | 'page-numbers' | 'nup' | 'annotate' | 'bookmarks' | 'normalize' | 'form' | 'visual-diff';
+export type SubTab = 'merge' | 'split' | 'watermark' | 'metadata' | 'outline' | 'images' | 'organize' | 'security' | 'pipeline' | 'images-to-pdf' | 'compress' | 'page-numbers' | 'nup' | 'booklet' | 'annotate' | 'bookmarks' | 'normalize' | 'form' | 'visual-diff';
 
-export type TabKey = 'pdfMergeTab' | 'pdfSplitTab' | 'pdfWatermarkTab' | 'pdfMetadataTab' | 'pdfOutlineTab' | 'pdfToImagesTab' | 'pdfOrganizerTab' | 'pdfSecurityTab' | 'pdfPipelineTab' | 'pdfImagesToPdfTab' | 'pdfCompressTab' | 'pdfPageNumbersTitle' | 'pdfNUpTitle' | 'pdfAnnotateTitle' | 'pdfBookmarksTab' | 'pdfNormalizeTab' | 'pdfFormTab' | 'pdfVisualDiffTab';
+export type TabKey = 'pdfMergeTab' | 'pdfSplitTab' | 'pdfWatermarkTab' | 'pdfMetadataTab' | 'pdfOutlineTab' | 'pdfToImagesTab' | 'pdfOrganizerTab' | 'pdfSecurityTab' | 'pdfPipelineTab' | 'pdfImagesToPdfTab' | 'pdfCompressTab' | 'pdfPageNumbersTitle' | 'pdfNUpTitle' | 'pdfBookletTab' | 'pdfAnnotateTitle' | 'pdfBookmarksTab' | 'pdfNormalizeTab' | 'pdfFormTab' | 'pdfVisualDiffTab';
 
 export const MENU_GROUPS: { titleKey: 'toolboxGroupPage' | 'toolboxGroupTransform' | 'toolboxGroupSecurity'; items: { value: SubTab; key: TabKey }[] }[] = [
   {
@@ -20,7 +20,8 @@ export const MENU_GROUPS: { titleKey: 'toolboxGroupPage' | 'toolboxGroupTransfor
       { value: 'normalize', key: 'pdfNormalizeTab' },
       { value: 'organize', key: 'pdfOrganizerTab' },
       { value: 'images-to-pdf', key: 'pdfImagesToPdfTab' },
-      { value: 'nup', key: 'pdfNUpTitle' }
+      { value: 'nup', key: 'pdfNUpTitle' },
+      { value: 'booklet', key: 'pdfBookletTab' }
     ]
   },
   {
@@ -184,6 +185,26 @@ export interface PdfToolContext {
   normalize: NormalizeFormState;
   setNormalize: Dispatch<SetStateAction<NormalizeFormState>>;
   handleNormalize: () => Promise<void>;
+  /** v3.7 阶段 1：双页对开切分与骑马钉小册子拼版 */
+  bookletFile: string;
+  setBookletFile: Dispatch<SetStateAction<string>>;
+  bookletMode: 'split' | 'impose';
+  setBookletMode: Dispatch<SetStateAction<'split' | 'impose'>>;
+  splitDirection: 'horizontal' | 'vertical';
+  setSplitDirection: Dispatch<SetStateAction<'horizontal' | 'vertical'>>;
+  splitRatio: number;
+  setSplitRatio: Dispatch<SetStateAction<number>>;
+  splitReadingOrder: 'ltr' | 'rtl';
+  setSplitReadingOrder: Dispatch<SetStateAction<'ltr' | 'rtl'>>;
+  keepFirstSingle: boolean;
+  setKeepFirstSingle: Dispatch<SetStateAction<boolean>>;
+  keepLastSingle: boolean;
+  setKeepLastSingle: Dispatch<SetStateAction<boolean>>;
+  bookletSheetSize: 'A4' | 'Letter';
+  setBookletSheetSize: Dispatch<SetStateAction<'A4' | 'Letter'>>;
+  bookletBinding: 'left' | 'right';
+  setBookletBinding: Dispatch<SetStateAction<'left' | 'right'>>;
+  handleBooklet: () => Promise<void>;
 }
 
 export interface NormalizeFormState {

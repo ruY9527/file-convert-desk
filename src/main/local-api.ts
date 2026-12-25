@@ -5,6 +5,8 @@
  * - 强制硬编码仅监听 127.0.0.1，严禁 0.0.0.0 / 公网暴露；
  * - 32 字节随机 Bearer Token，经 safeStorage 加密存储，timingSafeEqual 常量时间校验；
  * - before-quit 彻底关闭服务，不留后台进程。
+ * v3.7 阶段 4：新增 GET /api/v1/presets、POST /api/v1/projects/:id/run、POST /api/v1/pdf/merge，
+ * 并增加内存态滑动窗口限流（默认 60 req/min，/api/v1/health 豁免不计入，超限返回 429）。
  */
 import * as crypto from 'crypto';
 import * as fs from 'fs';
@@ -15,10 +17,14 @@ import { FileFormat } from '../types';
 import { createAdapterRegistry, getCapabilityTable, getOutputFormats } from '../converter/adapters';
 import { JobQueue } from './job-queue';
 import { assertEnum, assertNonEmptyString } from './ipc/validate';
+import { mergePdfs as mergePdfFiles } from '../converter/pdf-tools';
 
 /** 硬编码回环地址，绝不从配置或环境变量读取 */
 export const LOCAL_API_HOST = '127.0.0.1';
 export const LOCAL_API_STATE_FILE = 'local-api-state.json';
+/** v3.7：默认滑动窗口限流阈值（每分钟 60 次，/api/v1/health 豁免） */
+export const LOCAL_API_RATE_LIMIT = 60;
+export const LOCAL_API_RATE_WINDOW_MS = 60 * 1000;
 const TOKEN_BYTES = 32;
 /** 单一事实来源：动态目标格式，与 CLI / MCP 完全对齐（覆盖全部扩展格式） */
 export function dynamicTargetFormats(): FileFormat[] {
@@ -40,11 +46,92 @@ export interface LocalApiStatus {
   error?: string;
 }
 
+export interface ApiRateLimitOptions {
+  /** 窗口内允许的最大请求数，默认 60 */
+  limit?: number;
+  /** 滑动窗口时长（毫秒），默认 60000 */
+  windowMs?: number;
+  /** 时间源注入（便于单元测试） */
+  now?: () => number;
+}
+
+export interface SlidingWindowLimiter {
+  readonly limit: number;
+  readonly windowMs: number;
+  consume(now?: number): { allowed: boolean; remaining: number; retryAfterMs: number };
+  reset(): void;
+}
+
 export interface ApiDeps {
   token: string;
   version: string;
   submit: (inputPath: string, targetFormat: FileFormat, presetId?: string, outputDir?: string) => string;
   getJob: (jobId: string) => unknown;
+  /** v3.7：列出可用预设（缺省返回空列表） */
+  listPresets?: () => unknown[];
+  /** v3.7：执行项目构建（返回 { summary, project }） */
+  runProject?: (projectId: string, force: boolean) => Promise<unknown>;
+  /** v3.7：合并 PDF（缺省直接复用内置 mergePdfs） */
+  mergePdfs?: (inputPaths: string[], outputPath: string) => Promise<string>;
+  /** v3.7：限流配置（可选） */
+  rateLimit?: ApiRateLimitOptions;
+  /** v3.7：自定义限流器（可选，便于测试） */
+  rateLimiter?: SlidingWindowLimiter;
+}
+
+/** 创建内存态滑动窗口限流器：记录窗口内时间戳，超限拒绝且不占用配额 */
+export function createSlidingWindowLimiter(
+  limit: number = LOCAL_API_RATE_LIMIT,
+  windowMs: number = LOCAL_API_RATE_WINDOW_MS,
+  now: () => number = Date.now
+): SlidingWindowLimiter {
+  const effectiveLimit = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : LOCAL_API_RATE_LIMIT;
+  const effectiveWindow = Number.isFinite(windowMs) && windowMs > 0 ? Math.floor(windowMs) : LOCAL_API_RATE_WINDOW_MS;
+  let hits: number[] = [];
+  return {
+    limit: effectiveLimit,
+    windowMs: effectiveWindow,
+    consume(at?: number): { allowed: boolean; remaining: number; retryAfterMs: number } {
+      const current = typeof at === 'number' ? at : now();
+      const cutoff = current - effectiveWindow;
+      hits = hits.filter(ts => ts > cutoff);
+      if (hits.length >= effectiveLimit) {
+        const oldest = hits[0];
+        return {
+          allowed: false,
+          remaining: 0,
+          retryAfterMs: Math.max(0, effectiveWindow - (current - oldest))
+        };
+      }
+      hits.push(current);
+      return { allowed: true, remaining: effectiveLimit - hits.length, retryAfterMs: 0 };
+    },
+    reset(): void {
+      hits = [];
+    }
+  };
+}
+
+/** 每个 ApiDeps 实例默认独享一个限流器，避免测试/多实例相互污染 */
+const defaultLimiters = new WeakMap<ApiDeps, SlidingWindowLimiter>();
+
+export function getRateLimiter(deps: ApiDeps): SlidingWindowLimiter {
+  if (deps.rateLimiter) return deps.rateLimiter;
+  let limiter = defaultLimiters.get(deps);
+  if (!limiter) {
+    limiter = createSlidingWindowLimiter(
+      deps.rateLimit?.limit ?? LOCAL_API_RATE_LIMIT,
+      deps.rateLimit?.windowMs ?? LOCAL_API_RATE_WINDOW_MS,
+      deps.rateLimit?.now ?? Date.now
+    );
+    defaultLimiters.set(deps, limiter);
+  }
+  return limiter;
+}
+
+/** 重置默认限流器（测试辅助） */
+export function resetRateLimiter(deps: ApiDeps): void {
+  defaultLimiters.delete(deps);
 }
 
 /** 常量时间校验 Authorization: Bearer <token>，长度不等亦消耗等量时间 */
@@ -66,12 +153,18 @@ export function isLoopbackHost(host: string): boolean {
   return host === '127.0.0.1';
 }
 
-function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
+function sendJson(
+  res: http.ServerResponse,
+  status: number,
+  body: unknown,
+  extraHeaders: Record<string, string> = {}
+): void {
   const payload = JSON.stringify(body);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': Buffer.byteLength(payload),
-    'Cache-Control': 'no-store'
+    'Cache-Control': 'no-store',
+    ...extraHeaders
   });
   res.end(payload);
 }
@@ -90,8 +183,13 @@ function readJsonBody(req: http.IncomingMessage, maxBytes = 64 * 1024): Promise<
       chunks.push(chunk);
     });
     req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf-8').trim();
+      if (!raw) {
+        resolve({});
+        return;
+      }
       try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString('utf-8')));
+        resolve(JSON.parse(raw));
       } catch {
         reject(new Error('请求体不是合法 JSON'));
       }
@@ -126,13 +224,86 @@ export async function handleApiRequest(
   const method = (req.method || 'GET').toUpperCase();
   const urlPath = (req.url || '').split('?')[0];
 
+  // /api/v1/health 完全不鉴权、不计入限流配额
   if (method === 'GET' && urlPath === '/api/v1/health') {
     sendJson(res, 200, { ok: true, version: deps.version });
     return;
   }
 
+  // v3.7：内存态滑动窗口限流（默认 60 req/min），超限返回 HTTP 429
+  const rate = getRateLimiter(deps).consume();
+  if (!rate.allowed) {
+    sendJson(res, 429, { error: 'Too Many Requests', retryAfterMs: rate.retryAfterMs }, {
+      'Retry-After': String(Math.max(1, Math.ceil(rate.retryAfterMs / 1000))),
+      'X-RateLimit-Limit': String(getRateLimiter(deps).limit),
+      'X-RateLimit-Remaining': '0'
+    });
+    return;
+  }
+
   if (!verifyBearerToken(req.headers.authorization, deps.token)) {
     sendJson(res, 401, { error: 'Unauthorized' });
+    return;
+  }
+
+  if (method === 'GET' && urlPath === '/api/v1/presets') {
+    let presets: unknown[] = [];
+    try {
+      presets = deps.listPresets ? deps.listPresets() : [];
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      sendJson(res, 500, { error: message });
+      return;
+    }
+    sendJson(res, 200, { presets: Array.isArray(presets) ? presets : [] });
+    return;
+  }
+
+  const projectRunMatch = /^\/api\/v1\/projects\/([^/]+)\/run$/.exec(urlPath);
+  if (method === 'POST' && projectRunMatch) {
+    if (!deps.runProject) {
+      sendJson(res, 501, { error: 'Project runner is not configured' });
+      return;
+    }
+    try {
+      const projectId = decodeURIComponent(projectRunMatch[1]);
+      if (!projectId.trim()) throw new Error('项目 ID 不能为空');
+      const body = await readJsonBody(req, 16 * 1024) as Record<string, unknown>;
+      if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('请求体格式无效');
+      const force = body.force === true;
+      const result = await deps.runProject(projectId, force);
+      sendJson(res, 200, result ?? { ok: true });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const notFound = /不存在|not found/i.test(message);
+      sendJson(res, notFound ? 404 : 400, { error: message });
+    }
+    return;
+  }
+
+  if (method === 'POST' && urlPath === '/api/v1/pdf/merge') {
+    try {
+      const body = await readJsonBody(req) as Record<string, unknown>;
+      if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('请求体格式无效');
+      const rawInputs = body.inputPaths;
+      if (!Array.isArray(rawInputs) || rawInputs.length === 0 || rawInputs.length > 50) {
+        throw new Error('inputPaths 必须为 1-50 个 PDF 路径的数组');
+      }
+      const inputPaths: string[] = [];
+      for (const item of rawInputs) {
+        if (typeof item !== 'string' || !item.trim()) throw new Error('inputPaths 含非法路径');
+        if (!fs.existsSync(item) || !fs.statSync(item).isFile()) throw new Error(`源文件不存在：${item}`);
+        inputPaths.push(item);
+      }
+      const outputPath = assertNonEmptyString(body.outputPath, 'outputPath');
+      const resolved = deps.mergePdfs
+        ? await deps.mergePdfs(inputPaths, outputPath)
+        : await mergePdfFiles(inputPaths, outputPath);
+      sendJson(res, 200, { ok: true, outputPath: typeof resolved === 'string' && resolved ? resolved : outputPath });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      sendJson(res, 400, { error: message });
+    }
     return;
   }
 
@@ -215,7 +386,8 @@ export class LocalApiManager {
     private readonly getUserData: () => string,
     private readonly getVersion: () => string,
     private readonly jobQueue: JobQueue,
-    private readonly listPresets: () => { id: string; targetFormat: FileFormat; options: Record<string, unknown> }[]
+    private readonly listPresets: () => { id: string; targetFormat: FileFormat; options: Record<string, unknown> }[],
+    private readonly runProject?: (projectId: string, force: boolean) => Promise<unknown>
   ) {}
 
   private decryptToken(encrypted: string | undefined): string | null {
@@ -292,7 +464,12 @@ export class LocalApiManager {
           }
         }).jobId;
       },
-      getJob: jobId => this.jobQueue.getJob(jobId)
+      getJob: jobId => this.jobQueue.getJob(jobId),
+      listPresets: () => this.listPresets(),
+      runProject: this.runProject
+        ? (projectId, force) => this.runProject!(projectId, force)
+        : undefined,
+      mergePdfs: async (inputPaths, outputPath) => mergePdfFiles(inputPaths, outputPath)
     };
     return new Promise(resolve => {
       const server = http.createServer((req, res) => {

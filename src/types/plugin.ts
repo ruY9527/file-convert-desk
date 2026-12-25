@@ -42,6 +42,25 @@ export interface PluginManifest {
   configSchema?: PluginConfigField[];
 }
 
+/**
+ * v3.7 阶段 4：插件运行健康统计（仅保存在主进程内存中，重启后清零）。
+ * 用于设置页插件卡片角标，帮助快速定位慢插件或异常插件。
+ */
+export interface PluginHealthStats {
+  pluginId: string;
+  /** 总调用次数 */
+  calls: number;
+  succeeded: number;
+  failed: number;
+  /** 累计耗时（毫秒） */
+  totalMs: number;
+  /** 平均耗时（毫秒，保留两位小数） */
+  avgMs: number;
+  lastError?: string;
+  /** 最近一次调用时间（ISO 字符串） */
+  lastRunAt?: string;
+}
+
 export interface PluginDescriptor extends PluginManifest {
   /** 插件目录绝对路径（由扫描器填充） */
   dir: string;
@@ -51,6 +70,8 @@ export interface PluginDescriptor extends PluginManifest {
   config?: PluginConfigValues;
   /** 清单加载/校验错误（若有） */
   error?: string;
+  /** v3.7 阶段 4：运行时健康统计（未运行过则为空） */
+  health?: PluginHealthStats;
 }
 
 export interface PluginLogger {

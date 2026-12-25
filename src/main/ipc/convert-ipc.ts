@@ -1,7 +1,7 @@
 /**
  * 转换领域 IPC：转换队列、预览、脱敏、轻量编辑、文档工具、OCR、ZIP/EML/URL 导入。
  */
-import { app, dialog, ipcMain, OpenDialogOptions, SaveDialogOptions } from 'electron';
+import { app, dialog, ipcMain, OpenDialogOptions, SaveDialogOptions, shell } from 'electron';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -44,6 +44,11 @@ import { renderHtmlToPdf } from '../pdf-renderer';
 import { loadSettings } from '../settings-store';
 import { loadHistory } from '../history-store';
 import { checkDuplicates, DuplicateCheckItem, DuplicateCheckResult } from '../duplicate-check';
+import { DedupeReport, exportDedupeReport, findDuplicateFiles, trashDuplicateFiles } from '../../converter/file-dedupe';
+import {
+  BatchRenameOptions, BatchRenameRecord, executeBatchRename, loadRenameHistory, previewBatchRename,
+  saveRenameHistory, undoBatchRename
+} from '../../converter/batch-rename';
 import { ConversionOptions, ConversionResult, FileFormat, PreviewContent } from '../../types';
 import { IpcContext } from './context';
 import { getAppDatasInfo } from './system-ipc';
@@ -563,6 +568,74 @@ export function registerConvertIpc(ctx: IpcContext): void {
       inputPaths: Array.isArray(options.inputPaths) ? options.inputPaths : [],
       outputDir: assertNonEmptyString(options.outputDir, '输出目录')
     });
+  });
+
+  /* ========== v3.7 阶段 2：离线 SHA-256 查重存证与安全批量重命名 ========== */
+
+  const renameHistoryPath = () => path.join(app.getPath('userData'), 'rename-history.json');
+  const parseBatchRenameOptions = (raw: unknown): BatchRenameOptions => {
+    const obj = assertObject<Record<string, unknown>>(raw, '重命名参数');
+    return {
+      files: Array.isArray(obj.files) ? obj.files.filter((f): f is string => typeof f === 'string') : [],
+      rule: obj.rule && typeof obj.rule === 'object' && !Array.isArray(obj.rule)
+        ? obj.rule as BatchRenameOptions['rule']
+        : {},
+      today: typeof obj.today === 'string' ? obj.today : undefined
+    };
+  };
+
+  ipcMain.handle('file-dedupe-scan', async (_event, rawOptions: Record<string, unknown>) => {
+    const opts = assertObject<Record<string, unknown>>(rawOptions, '查重参数');
+    const rootDir = assertNonEmptyString(opts.rootDir, '扫描目录');
+    return findDuplicateFiles(rootDir, {
+      recursive: opts.recursive !== false,
+      maxFiles: typeof opts.maxFiles === 'number' && Number.isFinite(opts.maxFiles) ? opts.maxFiles : undefined
+    });
+  });
+
+  ipcMain.handle('file-dedupe-export', async (_event, rawOptions: Record<string, unknown>) => {
+    const opts = assertObject<Record<string, unknown>>(rawOptions, '查重导出参数');
+    const report = opts.report as DedupeReport;
+    if (!report || typeof report !== 'object' || !Array.isArray(report.duplicateGroups)) {
+      throw new Error('缺少查重结果，请先完成扫描');
+    }
+    return exportDedupeReport(report, {
+      sumsPath: typeof opts.sumsPath === 'string' ? opts.sumsPath : undefined,
+      csvPath: typeof opts.csvPath === 'string' ? opts.csvPath : undefined
+    });
+  });
+
+  ipcMain.handle('file-dedupe-trash', async (_event, rawOptions: Record<string, unknown>) => {
+    const opts = assertObject<Record<string, unknown>>(rawOptions, '回收站参数');
+    const rootDir = assertNonEmptyString(opts.rootDir, '扫描目录');
+    const paths = Array.isArray(opts.paths)
+      ? opts.paths.filter((p): p is string => typeof p === 'string')
+      : [];
+    if (paths.length === 0) throw new Error('请先勾选需要移入回收站的文件');
+    return trashDuplicateFiles(paths, {
+      rootDir,
+      trash: async filePath => { await shell.trashItem(filePath); }
+    });
+  });
+
+  ipcMain.handle('batch-rename-preview', async (_event, rawOptions: unknown) =>
+    previewBatchRename(parseBatchRenameOptions(rawOptions)));
+
+  ipcMain.handle('batch-rename-execute', async (_event, rawOptions: unknown) => {
+    const result = executeBatchRename(parseBatchRenameOptions(rawOptions));
+    if (result.ok && result.records.length > 0) saveRenameHistory(renameHistoryPath(), result.records);
+    return result;
+  });
+
+  ipcMain.handle('batch-rename-history', async (): Promise<BatchRenameRecord[]> =>
+    loadRenameHistory(renameHistoryPath()));
+
+  ipcMain.handle('batch-rename-undo', async () => {
+    const records = loadRenameHistory(renameHistoryPath());
+    if (records.length === 0) throw new Error('没有可撤销的重命名记录');
+    const result = undoBatchRename(records);
+    if (result.restored.length > 0) saveRenameHistory(renameHistoryPath(), result.remaining);
+    return result;
   });
 
   ipcMain.handle('url-fetch-convert', async (

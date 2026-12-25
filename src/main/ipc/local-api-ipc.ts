@@ -6,13 +6,15 @@ import { app, ipcMain } from 'electron';
 import { LocalApiManager } from '../local-api';
 import { listPresets } from '../preset-store';
 import { IpcContext } from './context';
+import { runProjectBuild } from './project-ipc';
 
 export function createLocalApiManager(ctx: IpcContext): LocalApiManager {
   return new LocalApiManager(
     () => app.getPath('userData'),
     () => app.getVersion(),
     ctx.jobQueue,
-    () => listPresets(app.getPath('userData'))
+    () => listPresets(app.getPath('userData')),
+    (projectId, force) => runProjectBuild(ctx, app.getPath('userData'), projectId, force)
   );
 }
 

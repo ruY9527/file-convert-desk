@@ -135,6 +135,8 @@ interface ElectronAPI {
   pdfBookmarksExportMd(options: { bookmarks: import('../converter/pdf-bookmarks').PdfBookmarkNode[]; outputPath: string }): Promise<string>;
   pdfBookmarksImportMd(markdownPath: string): Promise<import('../converter/pdf-bookmarks').PdfBookmarkNode[]>;
   pdfNormalize(options: import('../converter/pdf-page-box').PdfNormalizeOptions & { inputPath: string; outputPath: string }): Promise<string>;
+  pdfSplitSpread(options: import('../converter/pdf-booklet').SplitSpreadOptions): Promise<string>;
+  pdfBooklet(options: import('../converter/pdf-booklet').BookletImposeOptions): Promise<string>;
   pdfSplit(inputPath: string, rangeInput: string, outputDir: string, mode: PdfSplitMode): Promise<string[]>;
   pdfWatermark(inputPath: string, outputPath: string, options: PdfWatermarkOptions): Promise<string>;
   pdfGetMetadata(inputPath: string): Promise<PdfMetadata>;
@@ -192,6 +194,13 @@ interface ElectronAPI {
   tableSplit(options: import('../converter/table-workbench').TableSplitOptions): Promise<import('../converter/table-workbench').TableSplitResult>;
   tableClean(options: import('../converter/table-workbench').TableCleanOptions): Promise<import('../converter/table-workbench').TableCleanResult>;
   imageBatchProcess(options: import('../converter/image-batch').ImageBatchOptions): Promise<import('../converter/image-batch').ImageBatchResult>;
+  fileDedupeScan(options: import('../converter/file-dedupe').DedupeScanOptions & { rootDir: string }): Promise<import('../converter/file-dedupe').DedupeReport>;
+  fileDedupeExport(options: { report: import('../converter/file-dedupe').DedupeReport; sumsPath?: string; csvPath?: string }): Promise<string[]>;
+  fileDedupeTrash(options: { rootDir: string; paths: string[] }): Promise<import('../converter/file-dedupe').TrashFilesResult>;
+  batchRenamePreview(options: import('../converter/batch-rename').BatchRenameOptions): Promise<import('../converter/batch-rename').BatchRenamePreview>;
+  batchRenameExecute(options: import('../converter/batch-rename').BatchRenameOptions): Promise<import('../converter/batch-rename').BatchRenameExecutionResult>;
+  batchRenameHistory(): Promise<import('../converter/batch-rename').BatchRenameRecord[]>;
+  batchRenameUndo(): Promise<import('../converter/batch-rename').BatchRenameUndoResult>;
   onConversionProgress(callback: (progress: ConversionProgress) => void): void;
   removeConversionProgressListener(): void;
   onHistoryUpdated(callback: () => void): void;

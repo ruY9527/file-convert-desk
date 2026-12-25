@@ -2,6 +2,15 @@
 
 本文件按版本记录「文件转换助手」的演进摘要；版本亮点亦可在应用内「帮助 → 查看更新日志」离线查看。所有核心转换 100% 离线运行，零遥测、零账号。
 
+## v3.7.0 — 2026-12-25（工作流接力、书籍/归档精修与全量备份加固版）
+
+坚持 100% 离线、零外部系统工具依赖、零新增重型依赖（复用 `pdf-lib` / `crypto` / `fs` / `jszip` 等），不膨胀主侧边栏顶级导航，四语言包、离线手册与官网同步对齐。
+
+- **阶段 1 · PDF 双页对开切分与小册子拼版**：新增 `src/converter/pdf-booklet.ts`，支持横向 / 纵向对开切分（中缝比例 0.35~0.65，默认 0.5）、LTR / RTL 阅读顺序、跳过封面 / 尾页整页保留；骑马钉小册子按 4 的倍数补齐页并生成正确双面装订页序（A4 / Letter 横向，左 / 右装订）；自动归一化 90°/180°/270° 旋转页与 CropBox。新增「PDF 工具箱 → 对开切分 / 小册子」面板（`BookletPanel.tsx`）、`pdf-split-spread` / `pdf-booklet` IPC 与命令面板直达；同步修复 `src/renderer/styles/` 中 `maxWidth: 94vw` 拼写错误，`vite build` 零 CSS 警告。
+- **阶段 2 · SHA-256 查重存证与安全批量重命名**：新增 `src/converter/file-dedupe.ts`，先按文件大小分桶再流式 `crypto.createHash('sha256')` 计算，分组统计可回收空间并导出 `sha256sum` 兼容清单与 CSV；默认不自动勾选任何文件，删除仅由用户显式勾选后经 `shell.trashItem` 移入回收站（模块内无任何硬删除 API，严格校验根目录边界、符号链接、非文件与白名单）；新增 `src/converter/batch-rename.ts`，规则顺序为查找替换（含正则 ReDoS 守卫）/ 前缀后缀 / 大小写 / 占位符，Dry-Run 预检非法字符、空名、超长、重名与目标冲突，执行阶段以 `.fcd-rename-tmp-<uuid>` 两阶段临时名中转防止 `A↔B` 覆盖并支持最近一次映射一键撤销；新增「文档工具 → 文件整理」面板（`FileOrganizeView.tsx`）与对应 IPC。
+- **阶段 3 · 跨工具「继续处理 ▾」工作流接力**：新增 `src/renderer/utils/send-to.ts` 与 `SendToMenu.tsx`，在转换结果、批量结果、PDF / 文档工具输出栏、历史记录与任务中心按扩展名推荐后续工具（压缩、水印、页面整理、表单、视觉对比左右、小册子、OCR、全文检索、表格工坊、模板批量生成、图片批量处理、图片转 PDF、内嵌素材提取、字数统计、Diff、长文拆分、格式转换），点击后跳转目标面板并一次性预填路径（视觉对比区分左右栏）。
+- **阶段 4 · 备份 v3 + 插件健康诊断 + 本地 API 扩展 + MCP schema 拆分 + 发布同步**：配置备份 `BACKUP_SCHEMA_VERSION` 升至 `3`，新增导出与恢复 `projects.json` 与 `plugin-configs.json`，全部 JSON 继续强制 `stripSecrets` 且向下兼容 `schemaVersion: 2` 备份包；`plugin-loader.ts` 记录每个插件 `PluginHealthStats`（调用、成功、失败、总耗时、平均耗时、最近错误与时间），设置页插件卡片以紧凑角标展示；本地回环 API 保持仅绑定 `127.0.0.1` + `timingSafeEqual` Bearer Token 校验，新增 `GET /api/v1/presets`、`POST /api/v1/projects/:id/run`、`POST /api/v1/pdf/merge` 与 60 req/min 滑动窗口限流（超限 HTTP 429，`/api/v1/health` 不计入且豁免）；`MCP_TOOLS` 静态 schema 拆至 `src/main/mcp-tools-schema.ts`（15 个原子工具名与参数零变更），MCP 默认版本升至 `3.7.0`；`package.json` 升至 `3.7.0`，`README.md`、`CHANGELOG.md`、`website/src/config/site.ts`、四语言 i18n 与内置离线手册同步更新，新增 `tests/v37-phase4-backup-api-release.test.ts`。
+
 ## v3.6.0 — 2026-12-25（PDF 表单与视觉比对、离线表格工坊与媒体精修版）
 
 坚持 100% 离线、零外部系统工具依赖、零新增重型依赖（复用 `pdf-lib` / `pdfjs-dist` / `@napi-rs/canvas` / `xlsx` / `jszip` / `chardet` / `iconv-lite`），不膨胀主侧边栏顶级导航，四语言包、离线手册与官网同步对齐。

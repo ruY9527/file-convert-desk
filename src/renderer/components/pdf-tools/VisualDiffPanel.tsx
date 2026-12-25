@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from '../../../i18n/I18nProvider';
 import type { PdfVisualDiffResult } from '../../../converter/pdf-visual-diff';
 import ToolPanelShell from './ToolPanelShell';
 import ToolOutputBanner from './ToolOutputBanner';
 
 /** v3.6 阶段 1：PDF 逐页视觉对比（像素级红蓝高亮与报告导出） */
-const VisualDiffPanel: React.FC = () => {
+const VisualDiffPanel: React.FC<{ initialLeftPath?: string; initialRightPath?: string }> = ({ initialLeftPath, initialRightPath }) => {
   const { t } = useTranslation();
   const [leftPath, setLeftPath] = useState('');
   const [rightPath, setRightPath] = useState('');
@@ -18,6 +18,14 @@ const VisualDiffPanel: React.FC = () => {
   const [outputs, setOutputs] = useState<string[]>([]);
   const [result, setResult] = useState<PdfVisualDiffResult | null>(null);
   const [activePage, setActivePage] = useState<number | null>(null);
+
+  // v3.7 阶段 3：「继续处理」按角色（旧版/新版）预填左右文件
+  useEffect(() => {
+    if (initialLeftPath && /\.pdf$/i.test(initialLeftPath)) setLeftPath(initialLeftPath);
+  }, [initialLeftPath]);
+  useEffect(() => {
+    if (initialRightPath && /\.pdf$/i.test(initialRightPath)) setRightPath(initialRightPath);
+  }, [initialRightPath]);
 
   const pickPdf = async (setter: (p: string) => void) => {
     const picked = await window.electronAPI?.selectFiles();

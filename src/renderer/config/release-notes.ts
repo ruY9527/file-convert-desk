@@ -7,6 +7,16 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '3.7.0',
+    date: '2026-12-25',
+    highlights: [
+      'PDF 双页对开切分与小册子拼版：支持横向 / 纵向对开、中缝比例 0.35~0.65 微调、跳过封面 / 尾页与 LTR / RTL 阅读顺序，自动归一化旋转页；骑马钉小册子补齐至 4 的倍数页，支持 A4 / Letter 横向双面与左 / 右装订页序',
+      'SHA-256 查重存证与安全批量重命名：先按文件大小分桶再流式哈希，分组后导出 sha256sum / CSV 清单，删除仅走回收站（默认不自动勾选任何文件）；重命名先 Dry-Run 冲突检测，两阶段临时名中转防覆盖并支持一键撤销',
+      '跨工具「继续处理 ▾」工作流接力：转换结果、PDF / 文档工具输出栏、历史记录与任务中心按扩展名精准推荐后续工具，一键跳转并自动预填路径',
+      '全量备份 v3 与插件健康诊断：备份纳入 projects.json 与 plugin-configs.json 且强制剥离密钥、向下兼容 v2 备份包；插件卡片以紧凑角标展示调用次数 / 失败数 / 平均耗时与最近错误；本地回环 API 新增 presets / projects run / pdf merge 端点与 60 req/min 滑动窗口限流（429，/api/v1/health 豁免）'
+    ]
+  },
+  {
     version: '3.6.0',
     date: '2026-12-25',
     highlights: [

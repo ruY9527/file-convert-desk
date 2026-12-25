@@ -16,6 +16,8 @@ import { useJobQueue } from './hooks/useJobQueue';
 import { pathsToFileInfos } from './utils/file';
 import MainContent, { type PreviewRequest } from './components/MainContent';
 import AppModals from './components/AppModals';
+import { SendToProvider } from './components/SendToMenu';
+import type { SendToAction } from './utils/send-to';
 
 type SettingsTab = SettingsTabKey;
 
@@ -42,6 +44,8 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
   const [pdfSubTab, setPdfSubTab] = useState<SubTab>('merge');
   const [pdfRecipes, setPdfRecipes] = useState<import('../main/pdf-pipeline').PdfPipelineRecipe[]>([]);
   const [recipeToLoad, setRecipeToLoad] = useState<string | undefined>(undefined);
+  /** v3.7 阶段 3：跨工具「继续处理」一次性预填路径（消费即清空） */
+  const [pendingInput, setPendingInput] = useState<{ path: string; role?: 'left' | 'right' } | null>(null);
   const [docToolsTab, setDocToolsTab] = useState<DocToolsTab>('diff');
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>('light');
@@ -386,6 +390,41 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
     window.electronAPI.pdfRecipesList().then(setPdfRecipes).catch(() => {});
   }, [paletteOpen]);
 
+  // v3.7 阶段 3：工作流接力——按动作目标跳转并把输出路径一次性预填给目标工具
+  const handleSendTo = useCallback((action: SendToAction, filePath: string) => {
+    const target = action.target;
+    if (target.nav === 'convert') {
+      void (async () => {
+        try {
+          const info = window.electronAPI ? await window.electronAPI.getFileInfo(filePath) : null;
+          if (info) {
+            handleAppendFiles([info], []);
+          } else {
+            const fallback = await pathsToFileInfos([filePath]);
+            if (fallback.infos.length > 0) handleAppendFiles(fallback.infos, []);
+          }
+        } catch {
+          // 文件已失效时仅切换页面
+        }
+        setActiveNav('convert');
+      })();
+      return;
+    }
+    setPendingInput({
+      path: filePath,
+      role: action.role === 'left' || action.role === 'right' ? action.role : undefined
+    });
+    if (target.nav === 'pdf-toolbox') {
+      setPdfSubTab(target.subTab as SubTab);
+      setActiveNav('pdf-toolbox');
+    } else {
+      setDocToolsTab(target.docTab as DocToolsTab);
+      setActiveNav('doc-tools');
+    }
+  }, [handleAppendFiles]);
+
+  const consumePendingInput = useCallback(() => setPendingInput(null), []);
+
   const handleGlobalAppend = useCallback((infos: FileInfo[], raws: File[]) => {
     setActiveNav('convert');
     handleAppendFiles(infos, raws);
@@ -505,6 +544,7 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
   };
 
   return (
+    <SendToProvider value={handleSendTo}>
     <div className="app-shell">
       <GlobalDropOverlay
         busy={state === 'converting'}
@@ -560,6 +600,8 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
           handleClipboardPaste={handleClipboardPaste}
           handleResetWithZip={handleResetWithZip}
           openTaskCenter={openTaskCenter}
+          pendingInput={pendingInput}
+          onConsumePendingInput={consumePendingInput}
         />
 
         {showActionBar && (
@@ -622,6 +664,7 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
         onViewTaskCenterFromDuplicate={openTaskCenter}
       />
     </div>
+    </SendToProvider>
   );
 };
 

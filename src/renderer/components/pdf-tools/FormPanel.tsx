@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from '../../../i18n/I18nProvider';
 import type { PdfFormFieldInfo, PdfFormExtractFormat } from '../../../converter/pdf-form';
 import ToolPanelShell from './ToolPanelShell';
@@ -9,7 +9,7 @@ import { splitBaseName } from './shared';
 type FormMode = 'single' | 'batch-fill' | 'extract';
 
 /** v3.6 阶段 1：PDF 表单（AcroForm）填写/展平、数据表批量填表与多表单汇总 */
-const FormPanel: React.FC = () => {
+const FormPanel: React.FC<{ initialPath?: string }> = ({ initialPath }) => {
   const { t } = useTranslation();
   const [mode, setMode] = useState<FormMode>('single');
   const [busy, setBusy] = useState(false);
@@ -39,8 +39,7 @@ const FormPanel: React.FC = () => {
     return picked?.find(p => p.toLowerCase().endsWith('.pdf'));
   };
 
-  const handleLoadForm = async () => {
-    const file = await pickPdf();
+  const inspectForm = async (file: string) => {
     if (!file || !window.electronAPI) return;
     setError(null);
     setNotice(null);
@@ -63,6 +62,17 @@ const FormPanel: React.FC = () => {
       setBusy(false);
     }
   };
+
+  const handleLoadForm = async () => {
+    const file = await pickPdf();
+    if (file) await inspectForm(file);
+  };
+
+  // v3.7 阶段 3：「继续处理」预填路径自动加载表单字段
+  useEffect(() => {
+    if (initialPath && /\.pdf$/i.test(initialPath)) void inspectForm(initialPath);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialPath]);
 
   const handleFillSingle = async () => {
     if (!singleFile || !window.electronAPI) return;

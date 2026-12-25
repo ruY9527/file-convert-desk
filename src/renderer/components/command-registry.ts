@@ -21,7 +21,7 @@ export interface CommandItem {
 }
 
 export type SettingsTabKey = 'general' | 'output' | 'presets-ai' | 'plugins' | 'diagnostics' | 'mcp';
-export type DocToolsTabKey = 'diff' | 'split' | 'stats' | 'ocr' | 'assets' | 'mailmerge' | 'docsearch' | 'tables' | 'imagebatch';
+export type DocToolsTabKey = 'diff' | 'split' | 'stats' | 'ocr' | 'assets' | 'mailmerge' | 'docsearch' | 'tables' | 'imagebatch' | 'organize';
 
 export interface CommandRegistryDeps {
   t: Translator;
@@ -194,6 +194,7 @@ export function buildCommandRegistry(deps: CommandRegistryDeps): CommandItem[] {
     { tab: 'organize', labelKey: 'pdfOrganizerTab', keywords: ['ymzl', 'zhengli', 'organize', 'reorder', 'rotate', 'delete', '页面整理', '排序', '旋转'] },
     { tab: 'images-to-pdf', labelKey: 'pdfImagesToPdfTab', keywords: ['tpzpdf', 'tupian', 'images', 'jpg', 'png', '图片转', '合成'] },
     { tab: 'nup', labelKey: 'pdfNUpTitle', keywords: ['np', 'nup', 'pinban', 'imposition', '拼版', '多页'] },
+    { tab: 'booklet', labelKey: 'pdfBookletTab', keywords: ['dkqf', 'duikai', 'spread', 'booklet', 'xiaoc', 'impose', 'saddle', '对开', '切分', '小册子', '骑马钉', '拼版'] },
     { tab: 'images', labelKey: 'pdfToImagesTab', keywords: ['pdfztp', 'daochu', 'toimages', 'png', 'jpg', '转图片', '导出'] },
     { tab: 'compress', labelKey: 'pdfCompressTab', keywords: ['ys', 'yasuoshou', 'compress', 'shrink', 'optimize', '压缩', '瘦身', '减小'] },
     { tab: 'form', labelKey: 'pdfFormTab', keywords: ['bd', 'biaodan', 'form', 'acroform', 'flatten', '表单', '填写', '展平', '汇总'] },
@@ -225,7 +226,8 @@ export function buildCommandRegistry(deps: CommandRegistryDeps): CommandItem[] {
     { tab: 'tables', labelKey: 'docToolsTabTables', keywords: ['bg', 'biaoge', 'table', 'excel', 'csv', 'merge', 'split', 'clean', '表格', '合并', '拆分', '去重'] },
     { tab: 'docsearch', labelKey: 'docToolsTabDocSearch', keywords: ['sou', 'sousuo', 'search', 'find', 'grep', 'regex', '全文检索', '检索', '搜索', '替换'] },
     { tab: 'ocr', labelKey: 'ocrProofreadTab', keywords: ['ocr', 'jiao', 'proofread', '校对', '识别'] },
-    { tab: 'imagebatch', labelKey: 'docToolsTabImageBatch', keywords: ['tp', 'tupian', 'image', 'batch', 'exif', 'resize', 'watermark', '图片批处理', '去exif', '缩放', '压缩'] }
+    { tab: 'imagebatch', labelKey: 'docToolsTabImageBatch', keywords: ['tp', 'tupian', 'image', 'batch', 'exif', 'resize', 'watermark', '图片批处理', '去exif', '缩放', '压缩'] },
+    { tab: 'organize', labelKey: 'docToolsTabOrganize', keywords: ['zl', 'zhengli', 'organize', 'dedupe', 'duplicate', 'sha256', 'rename', '重命名', '查重', '去重', '重复', '文件整理'] }
   ];
   for (const tool of docTools) {
     add({

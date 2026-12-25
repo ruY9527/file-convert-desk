@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from '../../i18n/I18nProvider';
 import type { TableExportFormat, TableInspectResult } from '../../converter/table-workbench';
 import ToolOutputBanner from './pdf-tools/ToolOutputBanner';
@@ -19,6 +19,12 @@ const TableWorkbenchView: React.FC<{ externalPaths?: string[] }> = ({ externalPa
   const [mergeFiles, setMergeFiles] = useState<string[]>(() =>
     (externalPaths || []).filter(p => /\.(xlsx|xlsm|csv|tsv|json)$/i.test(p))
   );
+  // v3.7 阶段 3：「继续处理」预填（含组件已挂载时再次接力）
+  useEffect(() => {
+    if (!externalPaths || externalPaths.length === 0) return;
+    const tables = externalPaths.filter(p => /\.(xlsx|xlsm|csv|tsv|json)$/i.test(p));
+    if (tables.length > 0) setMergeFiles(prev => Array.from(new Set([...prev, ...tables])));
+  }, [externalPaths]);
   const [mergeMode, setMergeMode] = useState<'vertical' | 'multi-sheet'>('vertical');
   const [includeSourceCol, setIncludeSourceCol] = useState(true);
   const [exportFormat, setExportFormat] = useState<TableExportFormat>('xlsx');

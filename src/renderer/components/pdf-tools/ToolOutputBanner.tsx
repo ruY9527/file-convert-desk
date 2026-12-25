@@ -1,5 +1,6 @@
 import React from 'react';
 import { Translator } from '../../../i18n';
+import SendToMenu from '../SendToMenu';
 
 interface ToolOutputBannerProps {
   t: Translator;
@@ -19,6 +20,7 @@ const ToolOutputBanner: React.FC<ToolOutputBannerProps> = ({ t, error, outputs }
             {t('pdfToolboxOutput')}：{out}
             <button type="button" className="btn btn-secondary btn-sm" style={{ marginLeft: '8px' }}
               onClick={() => window.electronAPI?.showItemInFolder(out)}>{t('openFolder')}</button>
+            <SendToMenu filePath={out} size="sm" className="tool-output-send-to" />
           </div>
         ))}
       </div>

@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PdfAnnotation } from '../../converter/pdf-annotate';
 import { useTranslation } from '../../i18n/I18nProvider';
 import { useToast } from './ToastProvider';
@@ -20,7 +20,7 @@ const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 const nextId = () => `ann-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 /** PDF 工具箱「安全与标注」：签名/印章、真实打码、文字标注与拖拽缩放 */
-const PdfAnnotateView: React.FC = () => {
+const PdfAnnotateView: React.FC<{ initialPath?: string }> = ({ initialPath }) => {
   const { t } = useTranslation();
   const { toast } = useToast();
   const stageRef = useRef<HTMLDivElement>(null);
@@ -48,12 +48,9 @@ const PdfAnnotateView: React.FC = () => {
     setHistory(prev => [...prev.slice(-19), annotations]);
   }, [annotations]);
 
-  const loadPdf = async () => {
+  const openPdf = async (pdf: string) => {
     if (!window.electronAPI) return;
     try {
-      const paths = await window.electronAPI.selectFiles();
-      const pdf = paths.find(p => p.toLowerCase().endsWith('.pdf'));
-      if (!pdf) return;
       setBusy(true);
       setError(null);
       setOutputPath(null);
@@ -76,6 +73,20 @@ const PdfAnnotateView: React.FC = () => {
       setBusy(false);
     }
   };
+
+  const loadPdf = async () => {
+    if (!window.electronAPI) return;
+    const paths = await window.electronAPI.selectFiles();
+    const pdf = paths.find(p => p.toLowerCase().endsWith('.pdf'));
+    if (!pdf) return;
+    await openPdf(pdf);
+  };
+
+  // v3.7 阶段 3：「继续处理」预填路径自动加载
+  useEffect(() => {
+    if (initialPath && /\.pdf$/i.test(initialPath)) void openPdf(initialPath);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialPath]);
 
   const pointFromEvent = (event: React.PointerEvent): { x: number; y: number } => {
     const rect = stageRef.current?.getBoundingClientRect();

@@ -14,6 +14,7 @@ import {
 } from '../../converter/pdf-tools';
 import { bookmarksToMarkdown, markdownToBookmarks, PdfBookmarkNode, readPdfBookmarks, writePdfBookmarks } from '../../converter/pdf-bookmarks';
 import { normalizePdfPages, PdfNormalizeOptions } from '../../converter/pdf-page-box';
+import { imposeBooklet, splitPdfSpreads } from '../../converter/pdf-booklet';
 import {
   batchFillPdfForm, extractPdfFormsToTable, fillPdfForm, inspectPdfForm,
   PdfFormBatchFillOptions, PdfFormExtractOptions
@@ -109,6 +110,35 @@ export function registerPdfIpc(_ctx: IpcContext): void {
       assertNonEmptyString(options.outputPath, '输出 PDF 路径'),
       options
     );
+  });
+
+  /* ========== v3.7 阶段 1：PDF 双页对开切分与骑马钉小册子拼版 ========== */
+
+  ipcMain.handle('pdf-split-spread', async (
+    _event, options: { inputPath: string; outputPath: string; direction?: 'horizontal' | 'vertical'; splitRatio?: number; readingOrder?: 'ltr' | 'rtl'; keepFirstSingle?: boolean; keepLastSingle?: boolean }
+  ): Promise<string> => {
+    if (!options || typeof options !== 'object') throw new Error('缺少对开切分参数');
+    return splitPdfSpreads({
+      inputPath: assertNonEmptyString(options.inputPath, '输入 PDF 路径'),
+      outputPath: assertNonEmptyString(options.outputPath, '输出 PDF 路径'),
+      direction: options.direction,
+      splitRatio: options.splitRatio,
+      readingOrder: options.readingOrder,
+      keepFirstSingle: options.keepFirstSingle === true,
+      keepLastSingle: options.keepLastSingle === true
+    });
+  });
+
+  ipcMain.handle('pdf-booklet', async (
+    _event, options: { inputPath: string; outputPath: string; sheetSize?: 'A4' | 'Letter'; binding?: 'left' | 'right' }
+  ): Promise<string> => {
+    if (!options || typeof options !== 'object') throw new Error('缺少小册子拼版参数');
+    return imposeBooklet({
+      inputPath: assertNonEmptyString(options.inputPath, '输入 PDF 路径'),
+      outputPath: assertNonEmptyString(options.outputPath, '输出 PDF 路径'),
+      sheetSize: options.sheetSize,
+      binding: options.binding
+    });
   });
 
   ipcMain.handle('pdf-split', async (

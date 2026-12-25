@@ -61,6 +61,9 @@ export interface MainContentProps {
   handleClipboardPaste: () => void | Promise<void>;
   handleResetWithZip: () => void;
   openTaskCenter: () => void;
+  /** v3.7 阶段 3：跨工具「继续处理」一次性预填路径（消费即清空） */
+  pendingInput?: { path: string; role?: 'left' | 'right' } | null;
+  onConsumePendingInput: () => void;
 }
 
 /**
@@ -71,8 +74,14 @@ const MainContent: React.FC<MainContentProps> = ({
   conversion, activeNav, setActiveNav, settingsTab, setSettingsTab, pdfSubTab, setPdfSubTab,
   docToolsTab, setDocToolsTab, recipeToLoad, onRecipeLoaded, fileBadges, isElectron,
   settingsProps, handlePresetQuickPick, handleHistoryOpen, onPreviewRequest, onOpenZip,
-  onZipDrop, onOpenUrl, handleClipboardPaste, handleResetWithZip, openTaskCenter
+  onZipDrop, onOpenUrl, handleClipboardPaste, handleResetWithZip, openTaskCenter,
+  pendingInput, onConsumePendingInput
 }) => {
+  // 预填路径引用保持稳定，避免目标面板重复消费
+  const pendingPaths = React.useMemo(
+    () => (pendingInput?.path ? [pendingInput.path] : undefined),
+    [pendingInput?.path]
+  );
   const { t } = useTranslation();
   const { toast } = useToast();
   const {
@@ -254,6 +263,9 @@ const MainContent: React.FC<MainContentProps> = ({
               onSubTabChange={setPdfSubTab}
               recipeToLoad={recipeToLoad}
               onRecipeLoaded={onRecipeLoaded}
+              pendingInputPath={pendingInput?.path}
+              pendingInputRole={pendingInput?.role}
+              onConsumePendingInput={onConsumePendingInput}
             />
           </div>
         )}
@@ -262,6 +274,8 @@ const MainContent: React.FC<MainContentProps> = ({
             <DocToolsView
               tab={docToolsTab}
               onTabChange={setDocToolsTab}
+              externalPaths={pendingPaths}
+              onExternalPathsConsumed={onConsumePendingInput}
               onOpenProofread={(filePath, fileName, proofreadLines) =>
                 onPreviewRequest({ filePath, fileName, proofreadLines })}
             />

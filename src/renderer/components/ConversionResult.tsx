@@ -3,6 +3,7 @@ import { ConversionReport } from '../../types';
 import { useTranslation } from '../../i18n/I18nProvider';
 import ConversionReportView from './ConversionReportView';
 import { Check, X } from './Icons';
+import SendToMenu from './SendToMenu';
 
 interface ConversionResultProps {
   success: boolean;
@@ -131,6 +132,7 @@ const ConversionResult: React.FC<ConversionResultProps> = ({
               {t('openFolder')}
             </button>
           )}
+          {isElectron && outputPath && <SendToMenu filePath={outputPath} />}
           <button className="btn btn-secondary" onClick={onReset}>
             {t('continueConvert')}
           </button>
