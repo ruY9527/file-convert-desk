@@ -12,6 +12,17 @@ import {
 import {
   BundleConflictPolicy, exportWorkspaceBundle, importWorkspaceBundle, previewWorkspaceBundle
 } from '../bundle-service';
+import { inspectOfficeMetadata, stripOfficeMetadata } from '../../converter/office-metadata';
+import { generatePdfCoverAndToc, PdfCoverTocOptions } from '../../converter/pdf-cover-toc';
+import { buildDeliveryPackage, DeliveryPackOptions } from '../../converter/delivery-packager';
+import { maskTableColumns, profileTable, TableMaskOptions } from '../../converter/table-privacy';
+import { buildImageContactSheet, ContactSheetOptions } from '../../converter/image-contact-sheet';
+import { analyzePdf } from '../../converter/pdf-analyzer';
+import { mergePdfsSideBySide, PdfSideBySideOptions } from '../../converter/pdf-side-by-side';
+import { diffStructuredFiles } from '../../converter/data-diff';
+import { cleanTextContent, TextCleanOptions } from '../../converter/text-cleaner';
+import { buildStaticSiteZip, StaticSiteOptions } from '../../converter/static-site-builder';
+import { generateDirTreeReport } from '../../converter/dir-tree-report';
 import {
   cleanTable, inspectTable, mergeTables, splitTable,
   TableCleanOptions, TableMergeOptions, TableSplitOptions
@@ -135,4 +146,33 @@ export function registerMediaWorkflowIpc(ctx: IpcContext): void {
       assertNonEmptyString(bundlePath, '规范包路径'),
       conflictPolicy ? { conflictPolicy } : undefined
     ));
+
+  /* ========== v4.8 & v4.9：文档/图像/数据/知识库扩展能力 ========== */
+
+  ipcMain.handle('office-meta-inspect', async (_event, filePath: string) =>
+    inspectOfficeMetadata(assertNonEmptyString(filePath, '文件路径')));
+  ipcMain.handle('office-meta-strip', async (_event, inputPath: string, outputPath: string) =>
+    stripOfficeMetadata(assertNonEmptyString(inputPath, '输入路径'), assertNonEmptyString(outputPath, '输出路径')));
+  ipcMain.handle('pdf-cover-toc', async (_event, options: PdfCoverTocOptions) =>
+    generatePdfCoverAndToc(assertObject(options, '封面与目录参数') as unknown as PdfCoverTocOptions));
+  ipcMain.handle('delivery-package', async (_event, options: DeliveryPackOptions) =>
+    buildDeliveryPackage(assertObject(options, '交付封包参数') as unknown as DeliveryPackOptions));
+  ipcMain.handle('table-privacy-profile', async (_event, filePath: string) =>
+    profileTable(assertNonEmptyString(filePath, '表格路径')));
+  ipcMain.handle('table-privacy-mask', async (_event, options: TableMaskOptions) =>
+    maskTableColumns(assertObject(options, '脱敏参数') as unknown as TableMaskOptions));
+  ipcMain.handle('image-contact-sheet', async (_event, options: ContactSheetOptions) =>
+    buildImageContactSheet(assertObject(options, '联系表参数') as unknown as ContactSheetOptions));
+  ipcMain.handle('pdf-analyze', async (_event, filePath: string) =>
+    analyzePdf(assertNonEmptyString(filePath, 'PDF 路径')));
+  ipcMain.handle('pdf-side-by-side', async (_event, options: PdfSideBySideOptions) =>
+    mergePdfsSideBySide(assertObject(options, '并排对比参数') as unknown as PdfSideBySideOptions));
+  ipcMain.handle('data-diff', async (_event, leftPath: string, rightPath: string) =>
+    diffStructuredFiles(assertNonEmptyString(leftPath, '左侧文件'), assertNonEmptyString(rightPath, '右侧文件')));
+  ipcMain.handle('text-clean', async (_event, content: string, options?: TextCleanOptions) =>
+    cleanTextContent(typeof content === 'string' ? content : '', options));
+  ipcMain.handle('static-site-build', async (_event, options: StaticSiteOptions) =>
+    buildStaticSiteZip(assertObject(options, '知识库参数') as unknown as StaticSiteOptions));
+  ipcMain.handle('dir-tree-report', async (_event, rootDir: string) =>
+    generateDirTreeReport(assertNonEmptyString(rootDir, '目录路径')));
 }

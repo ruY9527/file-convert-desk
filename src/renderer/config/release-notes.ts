@@ -7,6 +7,16 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '4.9.0',
+    date: '2026-12-25',
+    highlights: [
+      '图像与 PDF 扩展：多图网格联系表（PNG/A4 PDF）、PDF 深度结构分析器、双 PDF 并排对照合成',
+      '数据与文本工坊：JSON/YAML/CSV 语义级 Diff、文本/OCR 多维清洗（断行合并/去重/标点/排序）',
+      '知识库与档案盘点：离线静态文档站 ZIP（侧栏目录/即时搜索/深浅色）与目录树盘点报告',
+      'v4.8 & v4.9 全部 13 个能力完成 IPC、preload、类型声明与 CLI 全链路接线'
+    ]
+  },
+  {
     version: '4.8.0',
     date: '2026-12-25',
     highlights: [

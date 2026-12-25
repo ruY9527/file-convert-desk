@@ -385,6 +385,34 @@ contextBridge.exposeInMainWorld('electronAPI', {
   bundleImport: (bundlePath: string, conflictPolicy?: import('../main/bundle-service').BundleConflictPolicy): Promise<{ importedPresets: number; importedRecipes: number; importedWorkflows: number; skippedConflicts: number }> =>
     ipcRenderer.invoke('bundle-import', bundlePath, conflictPolicy),
 
+  // v4.8 & v4.9 扩展能力
+  officeMetaInspect: (filePath: string): Promise<import('../converter/office-metadata').OfficeMetadataInfo> =>
+    ipcRenderer.invoke('office-meta-inspect', filePath),
+  officeMetaStrip: (inputPath: string, outputPath: string): Promise<import('../converter/office-metadata').StripOfficeMetadataResult> =>
+    ipcRenderer.invoke('office-meta-strip', inputPath, outputPath),
+  pdfCoverToc: (options: import('../converter/pdf-cover-toc').PdfCoverTocOptions): Promise<import('../converter/pdf-cover-toc').PdfCoverTocResult> =>
+    ipcRenderer.invoke('pdf-cover-toc', options),
+  deliveryPackage: (options: import('../converter/delivery-packager').DeliveryPackOptions): Promise<import('../converter/delivery-packager').DeliveryPackResult> =>
+    ipcRenderer.invoke('delivery-package', options),
+  tablePrivacyProfile: (filePath: string): Promise<import('../converter/table-privacy').TableProfileResult> =>
+    ipcRenderer.invoke('table-privacy-profile', filePath),
+  tablePrivacyMask: (options: import('../converter/table-privacy').TableMaskOptions): Promise<import('../converter/table-privacy').TableMaskResult> =>
+    ipcRenderer.invoke('table-privacy-mask', options),
+  imageContactSheet: (options: import('../converter/image-contact-sheet').ContactSheetOptions): Promise<import('../converter/image-contact-sheet').ContactSheetResult> =>
+    ipcRenderer.invoke('image-contact-sheet', options),
+  pdfAnalyze: (filePath: string): Promise<import('../converter/pdf-analyzer').PdfAnalysisReport> =>
+    ipcRenderer.invoke('pdf-analyze', filePath),
+  pdfSideBySide: (options: import('../converter/pdf-side-by-side').PdfSideBySideOptions): Promise<import('../converter/pdf-side-by-side').PdfSideBySideResult> =>
+    ipcRenderer.invoke('pdf-side-by-side', options),
+  dataDiff: (leftPath: string, rightPath: string): Promise<import('../converter/data-diff').DataDiffResult> =>
+    ipcRenderer.invoke('data-diff', leftPath, rightPath),
+  textClean: (content: string, options?: import('../converter/text-cleaner').TextCleanOptions): Promise<import('../converter/text-cleaner').TextCleanResult> =>
+    ipcRenderer.invoke('text-clean', content, options),
+  staticSiteBuild: (options: import('../converter/static-site-builder').StaticSiteOptions): Promise<import('../converter/static-site-builder').StaticSiteResult> =>
+    ipcRenderer.invoke('static-site-build', options),
+  dirTreeReport: (rootDir: string): Promise<import('../converter/dir-tree-report').DirTreeReport> =>
+    ipcRenderer.invoke('dir-tree-report', rootDir),
+
   onConversionProgress: (callback: (progress: ConversionProgress) => void) => {
     ipcRenderer.on('conversion-progress', (_, progress) => callback(progress));
   },

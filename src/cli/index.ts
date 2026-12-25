@@ -18,6 +18,11 @@ import { executeWorkflow, exportSingleWorkflow, importSingleWorkflow, loadWorkfl
 import { inspectOfficeMetadata, stripOfficeMetadata } from '../converter/office-metadata';
 import { buildDeliveryPackage } from '../converter/delivery-packager';
 import { maskTableColumns, profileTable, ColumnMaskStrategy } from '../converter/table-privacy';
+import { analyzePdf, formatPdfAnalysisMarkdown } from '../converter/pdf-analyzer';
+import { mergePdfsSideBySide } from '../converter/pdf-side-by-side';
+import { diffStructuredFiles, formatDataDiffMarkdown } from '../converter/data-diff';
+import { buildStaticSiteZip } from '../converter/static-site-builder';
+import { formatDirTreeMarkdown, generateDirTreeReport } from '../converter/dir-tree-report';
 import {
   applyPreflightSafeFixes,
   formatPreflightHtml,
@@ -558,6 +563,53 @@ export async function runCli(argv: string[], options: CliRunOptions = {}): Promi
         presets,
         presets.map(p => `${p.id}\t${p.name}\t${p.targetFormat}`).join('\n') || '（暂无预设）'
       );
+    }
+
+    // v4.9：fcd pdf-analyze <file> [--json]
+    if (command === 'pdf-analyze') {
+      const filePath = positionals[0];
+      if (!filePath) return fail('用法：fcd pdf-analyze <file.pdf> [--json]');
+      const report = await analyzePdf(filePath);
+      return emit(report, formatPdfAnalysisMarkdown(report));
+    }
+
+    // v4.9：fcd pdf-side-by-side <left.pdf> <right.pdf> -o <out.pdf> [--json]
+    if (command === 'pdf-side-by-side') {
+      const [leftPath, rightPath] = positionals;
+      if (!leftPath || !rightPath || !values.output) {
+        return fail('用法：fcd pdf-side-by-side <left.pdf> <right.pdf> -o <out.pdf> [--json]');
+      }
+      const res = await mergePdfsSideBySide({ leftPath, rightPath, outputPath: values.output });
+      return emit(res, `已合成并排对照 PDF：${res.outputPath}（${res.outputPages} 页）`);
+    }
+
+    // v4.9：fcd data-diff <left> <right> [--json]
+    if (command === 'data-diff') {
+      const [leftPath, rightPath] = positionals;
+      if (!leftPath || !rightPath) return fail('用法：fcd data-diff <left> <right> [--json]');
+      const res = diffStructuredFiles(leftPath, rightPath);
+      return emit(res, formatDataDiffMarkdown(res));
+    }
+
+    // v4.9：fcd site-build <files...> -o <kb.zip> [--title NAME] [--json]
+    if (command === 'site-build') {
+      if (positionals.length === 0 || !values.output) {
+        return fail('用法：fcd site-build <files...> -o <kb.zip> [--title NAME] [--json]');
+      }
+      const res = await buildStaticSiteZip({
+        inputPaths: positionals,
+        outputZipPath: values.output,
+        siteTitle: values.title
+      });
+      return emit(res, `已打包离线知识库：${res.outputZipPath}（${res.pageCount} 页）`);
+    }
+
+    // v4.9：fcd dir-report <dir> [--json]
+    if (command === 'dir-report') {
+      const dir = positionals[0];
+      if (!dir) return fail('用法：fcd dir-report <dir> [--json]');
+      const report = generateDirTreeReport(dir);
+      return emit(report, formatDirTreeMarkdown(report));
     }
 
     // v4.8：fcd meta inspect <file> | strip <file> -o <outFile> [--json]
