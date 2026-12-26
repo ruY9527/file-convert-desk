@@ -10,14 +10,15 @@ import { stripSecrets } from './backup-service';
 import { FileConverter } from '../converter';
 import { listPresets } from './preset-store';
 import { loadPdfRecipes, runPdfRecipe } from './pdf-pipeline';
-import { PreflightProfileId, runPreflightAudit, PreflightReport } from '../converter/preflight-audit';
+import { applyPreflightSafeFixes, PreflightProfileId, runPreflightAudit, PreflightReport } from '../converter/preflight-audit';
+import { buildDeliveryPackage } from '../converter/delivery-packager';
 
 export const WORKFLOW_FILE = 'workflows.json';
 export const WORKFLOW_EXT = '.fcd-workflow.json';
 export const WORKFLOW_SCHEMA_VERSION = 2;
 const MAX_WORKFLOWS = 100;
 
-export type WorkflowStepKind = 'convert' | 'pdf-recipe' | 'preflight' | 'sha256';
+export type WorkflowStepKind = 'convert' | 'pdf-recipe' | 'preflight' | 'preflight-fix' | 'delivery-package' | 'sha256';
 export type WorkflowPreflightPolicy = 'warn-only' | 'block-on-high';
 
 export interface WorkflowStep {
@@ -55,6 +56,7 @@ export interface WorkflowRunResult {
   workflowName: string;
   converted: string[];
   recipeOutput?: string;
+  deliveryZipPath?: string;
   checksumFiles: string[];
   preflightReport?: PreflightReport;
   stepResults: WorkflowStepResult[];
@@ -84,7 +86,7 @@ export function normalizeWorkflow(raw: unknown): ConversionWorkflow | null {
       .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
       .map((s, idx) => ({
         id: typeof s.id === 'string' && s.id.trim() ? s.id.trim().slice(0, 60) : `step-${idx + 1}`,
-        kind: (['convert', 'pdf-recipe', 'preflight', 'sha256'].includes(String(s.kind)) ? s.kind : 'convert') as WorkflowStepKind,
+        kind: (['convert', 'pdf-recipe', 'preflight', 'preflight-fix', 'delivery-package', 'sha256'].includes(String(s.kind)) ? s.kind : 'convert') as WorkflowStepKind,
         enabled: s.enabled !== false,
         refId: typeof s.refId === 'string' && s.refId.trim() ? s.refId.trim().slice(0, 80) : undefined,
         preflightPolicy: s.preflightPolicy === 'block-on-high' ? 'block-on-high' : (s.kind === 'preflight' ? 'warn-only' : undefined),
@@ -214,6 +216,7 @@ export async function executeWorkflow(options: {
   const checksumFiles: string[] = [];
   const stepResults: WorkflowStepResult[] = [];
   let recipeOutput: string | undefined;
+  let deliveryZipPath: string | undefined;
   let preflightReport: PreflightReport | undefined;
   let blocked = false;
   let currentFiles: string[] = options.inputPaths.map(p => path.resolve(p));
@@ -369,6 +372,82 @@ export async function executeWorkflow(options: {
       continue;
     }
 
+    if (step.kind === 'preflight-fix') {
+      try {
+        const sanitizedDir = path.join(outputDir, '_sanitized');
+        const fixRes = await applyPreflightSafeFixes(currentFiles, sanitizedDir);
+        const fixedPaths = fixRes.fixedFiles;
+        if (fixedPaths.length > 0) {
+          const byBase = new Map(fixRes.actions.map(a => [a.fileName, a.outputPath]));
+          currentFiles = currentFiles.map(p => byBase.get(path.basename(p)) || p);
+        }
+        stepResults.push({
+          stepId: step.id,
+          kind: step.kind,
+          status: 'completed',
+          durationMs: Date.now() - startedAt,
+          summary: `安全净化副本：修复 ${fixedPaths.length} 个，跳过 ${fixRes.skippedFiles.length} 个`,
+          outputs: fixedPaths
+        });
+      } catch (err) {
+        const msg = `安全净化失败：${err instanceof Error ? err.message : String(err)}`;
+        errors.push(msg);
+        stepResults.push({
+          stepId: step.id,
+          kind: step.kind,
+          status: 'failed',
+          durationMs: Date.now() - startedAt,
+          summary: msg
+        });
+      }
+      continue;
+    }
+
+    if (step.kind === 'delivery-package') {
+      try {
+        const safeName = wf.name.replace(/[\\/:*?"<>|]/g, '_') || wf.id;
+        const zipPath = path.join(outputDir, `${safeName}-delivery.zip`);
+        const existingFiles = currentFiles.filter(p => fs.existsSync(p));
+        if (existingFiles.length === 0) {
+          stepResults.push({
+            stepId: step.id,
+            kind: step.kind,
+            status: 'skipped',
+            durationMs: Date.now() - startedAt,
+            summary: '无可用产物，跳过交付封包'
+          });
+          continue;
+        }
+        const packRes = await buildDeliveryPackage({
+          inputPaths: existingFiles,
+          outputZipPath: zipPath,
+          packageName: wf.name,
+          includePreflightReport: true
+        });
+        deliveryZipPath = packRes.outputZipPath;
+        currentFiles = [packRes.outputZipPath];
+        stepResults.push({
+          stepId: step.id,
+          kind: step.kind,
+          status: 'completed',
+          durationMs: Date.now() - startedAt,
+          summary: `交付封包完成：${path.basename(packRes.outputZipPath)}（${packRes.manifest.fileCount} 文件）`,
+          outputs: [packRes.outputZipPath]
+        });
+      } catch (err) {
+        const msg = `交付封包失败：${err instanceof Error ? err.message : String(err)}`;
+        errors.push(msg);
+        stepResults.push({
+          stepId: step.id,
+          kind: step.kind,
+          status: 'failed',
+          durationMs: Date.now() - startedAt,
+          summary: msg
+        });
+      }
+      continue;
+    }
+
     if (step.kind === 'sha256') {
       const stepChecksums: string[] = [];
       for (const file of currentFiles) {
@@ -397,6 +476,7 @@ export async function executeWorkflow(options: {
     workflowName: wf.name,
     converted,
     recipeOutput,
+    deliveryZipPath,
     checksumFiles,
     preflightReport,
     stepResults,

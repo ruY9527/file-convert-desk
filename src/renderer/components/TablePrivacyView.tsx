@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from '../../i18n/I18nProvider';
 import type { ColumnMaskStrategy, TableProfileResult } from '../../converter/table-privacy';
 import ToolOutputBanner from './pdf-tools/ToolOutputBanner';
@@ -7,6 +7,9 @@ import ToolOutputBanner from './pdf-tools/ToolOutputBanner';
 const TablePrivacyView: React.FC<{ externalPaths?: string[] }> = ({ externalPaths }) => {
   const { t } = useTranslation();
   const [inputPath, setInputPath] = useState(() => externalPaths?.[0] || '');
+  useEffect(() => {
+    if (externalPaths?.[0]) setInputPath(externalPaths[0]);
+  }, [externalPaths]);
   const [profile, setProfile] = useState<TableProfileResult | null>(null);
   const [rules, setRules] = useState<Record<string, ColumnMaskStrategy>>({});
   const [busy, setBusy] = useState(false);

@@ -1,5 +1,5 @@
 /**
- * v4.6：MCP 静态工具 schema 定义（20 个原子工具，严格白名单保护）。
+ * v5.2：MCP 静态工具 schema 定义（25 个原子工具，严格白名单保护）。
  */
 export interface McpToolDefinition {
   name: string;
@@ -253,6 +253,67 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         outputDir: { type: 'string', description: '白名单目录内的独立输出目录' }
       },
       required: ['inputPaths', 'outputDir']
+    }
+  },
+  {
+    name: 'analyze_pdf',
+    description: '深度分析白名单目录内 PDF 的页数、页面尺寸分布、加密/表单/元数据状态与优化建议',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        inputPath: { type: 'string', description: '白名单目录内的 PDF 绝对路径' }
+      },
+      required: ['inputPath']
+    }
+  },
+  {
+    name: 'build_delivery_package',
+    description: '将白名单目录内的文件打包为自包含合规交付 .zip（含 SHA256SUMS.txt、MANIFEST.json、INDEX.md 与可选体检报告）',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        inputPaths: { type: 'array', items: { type: 'string' }, description: '白名单目录内的待封包文件路径列表' },
+        outputZipPath: { type: 'string', description: '白名单目录内的输出 .zip 路径' },
+        packageName: { type: 'string', description: '可选：交付包名称' },
+        includePreflightReport: { type: 'boolean', description: '可选：是否附带 Pre-flight 合规报告' }
+      },
+      required: ['inputPaths', 'outputZipPath']
+    }
+  },
+  {
+    name: 'summarize_table',
+    description: '对白名单目录内的 Excel/CSV/TSV 按分组列聚合 count/sum/avg/min/max 并返回结构化汇总与 Markdown',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        filePath: { type: 'string', description: '白名单目录内的表格绝对路径' },
+        groupBy: { type: 'string', description: '分组列名' },
+        valueColumn: { type: 'string', description: '可选：数值指标列名' }
+      },
+      required: ['filePath', 'groupBy']
+    }
+  },
+  {
+    name: 'validate_schema',
+    description: '从白名单目录内的样本 JSON/YAML 推断轻量 Schema 并校验目标数据文件，返回缺失字段与类型错误路径',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        samplePath: { type: 'string', description: '白名单目录内的样本 JSON/YAML 路径' },
+        targetPath: { type: 'string', description: '白名单目录内的待校验 JSON/YAML 路径' }
+      },
+      required: ['samplePath', 'targetPath']
+    }
+  },
+  {
+    name: 'lint_filenames',
+    description: '扫描白名单目录内文件命名规范，检出跨平台非法字符、Windows 保留名、尾随空格/句点、路径超长与大小写冲突',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        rootDir: { type: 'string', description: '白名单目录内的待体检目录绝对路径' }
+      },
+      required: ['rootDir']
     }
   }
 ];

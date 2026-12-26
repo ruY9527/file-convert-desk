@@ -18,6 +18,8 @@ import { createAdapterRegistry, getCapabilityTable, getOutputFormats } from '../
 import { JobQueue } from './job-queue';
 import { assertEnum, assertNonEmptyString } from './ipc/validate';
 import { mergePdfs as mergePdfFiles } from '../converter/pdf-tools';
+import { analyzePdf } from '../converter/pdf-analyzer';
+import { buildDeliveryPackage } from '../converter/delivery-packager';
 import { applyPreflightSafeFixes, PreflightAuditOptions, runPreflightAudit } from '../converter/preflight-audit';
 import { executeWorkflow, loadWorkflows } from './workflow-store';
 
@@ -391,6 +393,43 @@ export async function handleApiRequest(
         ? await deps.runPreflight(inputPaths, { profile, customKeywords })
         : await runPreflightAudit(inputPaths, { profile, customKeywords });
       sendJson(res, 200, report);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      sendJson(res, 400, { error: message });
+    }
+    return;
+  }
+
+  if (method === 'POST' && urlPath === '/api/v1/pdf/analyze') {
+    try {
+      const body = await readJsonBody(req) as Record<string, unknown>;
+      if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('请求体格式无效');
+      const inputPath = assertNonEmptyString(body.inputPath, 'inputPath');
+      sendJson(res, 200, await analyzePdf(inputPath));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      sendJson(res, 400, { error: message });
+    }
+    return;
+  }
+
+  if (method === 'POST' && urlPath === '/api/v1/delivery/package') {
+    try {
+      const body = await readJsonBody(req) as Record<string, unknown>;
+      if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('请求体格式无效');
+      const rawInputs = body.inputPaths;
+      if (!Array.isArray(rawInputs) || rawInputs.length === 0 || rawInputs.length > 50) {
+        throw new Error('inputPaths 必须为 1-50 个文件路径的数组');
+      }
+      const inputPaths = rawInputs.map(p => assertNonEmptyString(p, 'inputPaths'));
+      const outputZipPath = assertNonEmptyString(body.outputZipPath, 'outputZipPath');
+      const resPack = await buildDeliveryPackage({
+        inputPaths,
+        outputZipPath,
+        packageName: typeof body.packageName === 'string' ? body.packageName : undefined,
+        includePreflightReport: body.includePreflightReport === true
+      });
+      sendJson(res, 200, resPack);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       sendJson(res, 400, { error: message });

@@ -231,6 +231,17 @@ interface ElectronAPI {
   textClean(content: string, options?: import('../converter/text-cleaner').TextCleanOptions): Promise<import('../converter/text-cleaner').TextCleanResult>;
   staticSiteBuild(options: import('../converter/static-site-builder').StaticSiteOptions): Promise<import('../converter/static-site-builder').StaticSiteResult>;
   dirTreeReport(rootDir: string): Promise<import('../converter/dir-tree-report').DirTreeReport>;
+  pdfSeamStamp(options: import('../converter/pdf-seam-stamp').PdfSeamStampOptions): Promise<import('../converter/pdf-seam-stamp').PdfSeamStampResult>;
+  mdSlidesCompile(options: import('../converter/md-slides').MdSlidesOptions): Promise<import('../converter/md-slides').MdSlidesResult>;
+  mdSlidesBuild(inputPath: string, outputPath: string, title?: string, theme?: 'light' | 'dark'): Promise<import('../converter/md-slides').MdSlidesResult & { outputPath: string }>;
+  tableSummary(filePath: string, groupBy: string, valueColumn?: string): Promise<import('../converter/table-summary').TableSummaryResult>;
+  tableSummaryExport(result: import('../converter/table-summary').TableSummaryResult, outputPath: string, format: import('../converter/table-summary').TableSummaryExportFormat): Promise<string>;
+  schemaInfer(samplePath: string): Promise<import('../converter/schema-validator').SimpleJsonSchema>;
+  schemaValidate(targetPath: string, schema: import('../converter/schema-validator').SimpleJsonSchema): Promise<import('../converter/schema-validator').SchemaValidationResult>;
+  schemaValidateFiles(filePaths: string[], schema: import('../converter/schema-validator').SimpleJsonSchema): Promise<import('../converter/schema-validator').BatchSchemaValidationResult>;
+  filenameLint(rootDir: string): Promise<import('../converter/filename-lint').FilenameLintResult>;
+  filenameLintFixPlan(rootDir: string): Promise<import('../converter/filename-lint').FilenameLintFixPlan>;
+  filenameLintApplyFix(items: import('../converter/filename-lint').FilenameLintFixItem[]): Promise<import('../converter/filename-lint').FilenameLintFixResult>;
   onConversionProgress(callback: (progress: ConversionProgress) => void): void;
   removeConversionProgressListener(): void;
   onHistoryUpdated(callback: () => void): void;

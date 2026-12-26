@@ -2,6 +2,7 @@
  * v5.1 阶段 2：跨平台文件名规范体检器（Filename Lint）。
  * 100% 离线、零新增依赖：扫描目录检出非法字符、Windows 保留名、路径超长、尾随空格/句点、大小写冲突。
  */
+import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -104,4 +105,118 @@ export function lintDirectoryFilenames(rootDir: string, maxEntries = 2000): File
 
   walk(root);
   return { rootDir: root, scannedCount, issueCount: issues.length, issues };
+}
+
+export interface FilenameLintFixItem {
+  fromPath: string;
+  toPath: string;
+  oldName: string;
+  newName: string;
+  reason: string;
+}
+
+export interface FilenameLintFixPlan {
+  rootDir: string;
+  fixable: FilenameLintFixItem[];
+  skipped: { filePath: string; fileName: string; reason: string }[];
+}
+
+export interface FilenameLintFixResult {
+  renamed: { from: string; to: string }[];
+  failed: { from: string; error: string }[];
+}
+
+/** v5.2：为可安全自动修复的文件名问题生成 Dry-Run 修复计划（冲突或需人工处理的条目单独跳过） */
+export function buildFilenameLintFixPlan(lintResult: FilenameLintResult): FilenameLintFixPlan {
+  const grouped = new Map<string, FilenameLintIssue[]>();
+  for (const issue of lintResult.issues) {
+    const list = grouped.get(issue.filePath) || [];
+    list.push(issue);
+    grouped.set(issue.filePath, list);
+  }
+
+  const fixable: FilenameLintFixItem[] = [];
+  const skipped: { filePath: string; fileName: string; reason: string }[] = [];
+  const plannedTargets = new Set<string>();
+
+  for (const [filePath, list] of grouped.entries()) {
+    const origName = list[0].fileName;
+    const manualOnly = list.every(i => i.code === 'case-conflict' || i.code === 'path-too-long');
+    if (manualOnly) {
+      skipped.push({ filePath, fileName: origName, reason: list.map(i => i.message).join('；') });
+      continue;
+    }
+
+    let nextName = origName;
+    if (ILLEGAL_RE.test(nextName)) {
+      nextName = nextName.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
+    }
+    if (/[\s.]$/.test(nextName)) {
+      nextName = nextName.replace(/[\s.]+$/, '');
+    }
+    const stem = path.basename(nextName, path.extname(nextName)).toUpperCase();
+    if (RESERVED_NAMES.has(stem)) {
+      nextName = `_${nextName}`;
+    }
+    if (!nextName || nextName === origName) {
+      skipped.push({ filePath, fileName: origName, reason: '无法自动生成安全新名称' });
+      continue;
+    }
+
+    const toPath = path.join(path.dirname(filePath), nextName);
+    const targetKey = process.platform === 'win32' ? toPath.toLowerCase() : toPath;
+    if (plannedTargets.has(targetKey) || (fs.existsSync(toPath) && toPath !== filePath)) {
+      skipped.push({ filePath, fileName: origName, reason: `目标文件名冲突：${nextName}` });
+      continue;
+    }
+    plannedTargets.add(targetKey);
+    fixable.push({
+      fromPath: filePath,
+      toPath,
+      oldName: origName,
+      newName: nextName,
+      reason: list.map(i => i.code).join(', ')
+    });
+  }
+
+  // 深层路径优先重命名，避免父目录先改名导致子路径失效
+  fixable.sort((a, b) => b.fromPath.length - a.fromPath.length);
+  return { rootDir: lintResult.rootDir, fixable, skipped };
+}
+
+/** v5.2：采用两阶段临时名中转执行安全文件名修复，防止同批重名覆盖 */
+export function applyFilenameLintFixes(items: FilenameLintFixItem[]): FilenameLintFixResult {
+  const renamed: { from: string; to: string }[] = [];
+  const failed: { from: string; error: string }[] = [];
+  const staged: { item: FilenameLintFixItem; tempPath: string }[] = [];
+
+  for (const item of items) {
+    try {
+      const src = path.resolve(item.fromPath);
+      const dst = path.resolve(item.toPath);
+      if (src === dst) continue;
+      if (path.dirname(src) !== path.dirname(dst)) {
+        throw new Error('拒绝跨目录重命名');
+      }
+      if (!fs.existsSync(src)) throw new Error('源文件不存在');
+      if (fs.existsSync(dst)) throw new Error('目标文件已存在，已拒绝覆盖');
+      const tempPath = path.join(path.dirname(src), `.fcd-lint-tmp-${crypto.randomUUID()}`);
+      fs.renameSync(src, tempPath);
+      staged.push({ item: { ...item, fromPath: src, toPath: dst }, tempPath });
+    } catch (err) {
+      failed.push({ from: item.fromPath, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  for (const entry of staged) {
+    try {
+      fs.renameSync(entry.tempPath, entry.item.toPath);
+      renamed.push({ from: entry.item.fromPath, to: entry.item.toPath });
+    } catch (err) {
+      try { fs.renameSync(entry.tempPath, entry.item.fromPath); } catch { /* ignore */ }
+      failed.push({ from: entry.item.fromPath, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  return { renamed, failed };
 }

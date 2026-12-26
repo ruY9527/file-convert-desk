@@ -2,6 +2,15 @@
 
 本文件按版本记录「文件转换助手」的演进摘要；版本亮点亦可在应用内「帮助 → 查看更新日志」离线查看。所有核心转换 100% 离线运行，零遥测、零账号。
 
+## v5.2.0 — 2026-12-25（全端闭环、工具箱导航提效与自动化生态对齐版）
+
+坚持 100% 离线、零新增依赖、绝不覆盖源文件、零遥测、零账号、不膨胀主侧边栏顶级导航。
+
+- **阶段 1 · `v5.1` 五大引擎全端 UI/IPC 闭环与增强**：新增 `src/main/ipc/workbench-ipc.ts` 统一注册扩展工作台 IPC 并同步 `preload.ts` / `electron.d.ts`；PDF 工具箱新增 `SeamStampPanel`（支持左右边缘与跳过封面/封底）并补齐 `fcd pdf seam-stamp`；文档工具新增 `MdSlidesView`；`TableWorkbenchView` 新增「分组汇总」子标签并支持导出 MD/CSV（防公式注入）/XLSX；`DataDiffAndSiteView` 集成轻量 Schema 推断（数组多样本合并推断）与多文件批量校验；`FileOrganizeView` 新增「命名体检」模式及两阶段临时名安全修复。
+- **阶段 2 · 工具箱搜索置顶、命令面板与 SendTo 全量修复**：`PdfToolboxView`（26 项）与 `DocToolsView`（18 项）左侧菜单顶部新增实时关键词过滤与常用星标置顶；`command-registry.ts` 全量补齐 `v5.0`~`v5.2` 全部工具；修复 `v5.0` 全部 8 个面板的 `pendingInputPath`/`externalPaths` 预填断层并在 `send-to.ts` 补齐骑缝章、并排对照（左/右）、文本清洗、MD 幻灯片与数据/Schema 校验接力。
+- **阶段 3 · Workflow Studio v2 交付闭环 + MCP 25 工具 + Local API 对齐**：`workflow-store.ts` 与 `WorkflowPanel.tsx` 新增 `preflight-fix`（安全净化副本）与 `delivery-package`（交付封包 ZIP）节点；MCP Server 扩展至 **25 个原子工具**（新增 `analyze_pdf`、`build_delivery_package`、`summarize_table`、`validate_schema`、`lint_filenames`，严格白名单保护）；Local API 新增 `POST /api/v1/pdf/analyze` 与 `POST /api/v1/delivery/package`。
+- **阶段 4 · 官网、离线手册与四语言收口**：同步 `website/src/config/site.ts`（`v5.2`）、`offline-docs.ts`、`release-notes.ts`、四套语言包（通过 `i18n-parity`）、`package.json`（`5.2.0`）与 `README.md`。
+
 ## v5.1.0 — 2026-12-25（PDF 骑缝章、MD 幻灯片、表格汇总、Schema 校验与文件名体检）
 
 坚持 100% 离线、零新增依赖、绝不覆盖源文件、零遥测、零账号。

@@ -11,6 +11,10 @@ export interface PdfSeamStampOptions {
   stampImagePath: string;
   outputPath: string;
   skipFirstPage?: boolean;
+  /** 跳过最后一页（如封底），默认 false */
+  skipLastPage?: boolean;
+  /** 骑缝盖章边缘：right（右侧，默认）或 left（左侧） */
+  edge?: 'right' | 'left';
   /** 印章在页面上的显示高度（pt），默认 110 */
   stampHeightPt?: number;
   /** 纵向相对比例（0.05 ~ 0.95），默认 0.5 居中 */
@@ -40,8 +44,10 @@ export async function applyPdfSeamStamp(options: PdfSeamStampOptions): Promise<P
   const doc = await PDFDocument.load(fs.readFileSync(srcPdf), { ignoreEncryption: false });
   const totalPages = doc.getPageCount();
   const startIdx = options.skipFirstPage ? 1 : 0;
-  const targetIndices = Array.from({ length: Math.max(0, totalPages - startIdx) }, (_, i) => startIdx + i);
+  const endExclusive = options.skipLastPage ? Math.max(startIdx, totalPages - 1) : totalPages;
+  const targetIndices = Array.from({ length: Math.max(0, endExclusive - startIdx) }, (_, i) => startIdx + i);
   if (targetIndices.length === 0) throw new Error('没有可加盖骑缝章的目标页面');
+  const edge = options.edge === 'left' ? 'left' : 'right';
 
   const img = await canvasPkg.loadImage(fs.readFileSync(stampFile));
   const sliceCount = targetIndices.length;
@@ -63,7 +69,7 @@ export async function applyPdfSeamStamp(options: PdfSeamStampOptions): Promise<P
     const drawW = (sw / Math.max(1, img.height)) * stampH;
     const y = Math.max(0, Math.min(height - stampH, height * vRatio - stampH / 2));
     page.drawImage(slicePng, {
-      x: Math.max(0, width - drawW),
+      x: edge === 'left' ? 0 : Math.max(0, width - drawW),
       y,
       width: drawW,
       height: stampH,

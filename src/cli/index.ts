@@ -24,6 +24,7 @@ import { diffStructuredFiles, formatDataDiffMarkdown } from '../converter/data-d
 import { buildStaticSiteZip } from '../converter/static-site-builder';
 import { formatDirTreeMarkdown, generateDirTreeReport } from '../converter/dir-tree-report';
 import { buildMarkdownSlidesFile } from '../converter/md-slides';
+import { applyPdfSeamStamp } from '../converter/pdf-seam-stamp';
 import { formatTableSummaryMarkdown, summarizeTable } from '../converter/table-summary';
 import { inferSchema, loadStructuredData, validateAgainstSchema } from '../converter/schema-validator';
 import { lintDirectoryFilenames } from '../converter/filename-lint';
@@ -156,6 +157,11 @@ export async function runCli(argv: string[], options: CliRunOptions = {}): Promi
         'fix-dir': { type: 'string' },
         'dry-run': { type: 'boolean', default: false },
         conflict: { type: 'string' },
+        stamp: { type: 'string' },
+        edge: { type: 'string' },
+        'skip-first': { type: 'boolean', default: false },
+        'skip-last': { type: 'boolean', default: false },
+        height: { type: 'string' },
         json: { type: 'boolean', default: false }
       },
       allowPositionals: true
@@ -382,7 +388,28 @@ export async function runCli(argv: string[], options: CliRunOptions = {}): Promi
         });
         return emit(result, `已编号 ${result.files.length} 份文件（共 ${result.totalNumberedPages} 页）→ ${result.outputDir}`);
       }
-      return fail('未知子命令，可用：fcd pdf merge|split|compress|watermark|normalize|form|visual-diff|annotations|bates');
+      if (action === 'seam-stamp') {
+        const input = positionals[1];
+        const stamp = typeof values.stamp === 'string' ? values.stamp : '';
+        const output = values.output;
+        if (!input || !stamp || !output) {
+          return fail('用法：fcd pdf seam-stamp <input.pdf> --stamp <stamp.png|jpg> -o <out.pdf> [--edge right|left] [--skip-first] [--skip-last] [--height 110] [--opacity 0.85] [--json]');
+        }
+        const heightNum = Number(values.height);
+        const opacityNum = Number(values.opacity);
+        const res = await applyPdfSeamStamp({
+          inputPath: input,
+          stampImagePath: stamp,
+          outputPath: output,
+          edge: values.edge === 'left' ? 'left' : 'right',
+          skipFirstPage: values['skip-first'] === true,
+          skipLastPage: values['skip-last'] === true,
+          stampHeightPt: Number.isFinite(heightNum) && heightNum > 0 ? heightNum : undefined,
+          opacity: Number.isFinite(opacityNum) && opacityNum > 0 ? opacityNum : undefined
+        });
+        return emit(res, `已加盖骑缝章（${res.stampedPages}/${res.totalPages} 页）→ ${res.outputPath}`);
+      }
+      return fail('未知子命令，可用：fcd pdf merge|split|compress|watermark|normalize|form|visual-diff|annotations|bates|seam-stamp');
     }
 
     /* ========== v3.9 阶段 1：book 与 workflow 子命令 ========== */

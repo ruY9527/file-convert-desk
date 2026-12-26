@@ -14,6 +14,8 @@ const WorkflowPanel: React.FC<{ presets: ConversionPreset[] }> = ({ presets }) =
   const [pdfRecipeId, setPdfRecipeId] = useState('');
   const [enablePreflight, setEnablePreflight] = useState(false);
   const [preflightPolicy, setPreflightPolicy] = useState<WorkflowPreflightPolicy>('block-on-high');
+  const [enablePreflightFix, setEnablePreflightFix] = useState(false);
+  const [enableDeliveryPackage, setEnableDeliveryPackage] = useState(false);
   const [generateSha256, setGenerateSha256] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
   const [lastStepResults, setLastStepResults] = useState<WorkflowStepResult[]>([]);
@@ -37,6 +39,8 @@ const WorkflowPanel: React.FC<{ presets: ConversionPreset[] }> = ({ presets }) =
     ];
     if (pdfRecipeId) steps.push({ id: 'step-recipe', kind: 'pdf-recipe', enabled: true, refId: pdfRecipeId });
     if (enablePreflight) steps.push({ id: 'step-preflight', kind: 'preflight', enabled: true, preflightPolicy });
+    if (enablePreflightFix) steps.push({ id: 'step-preflight-fix', kind: 'preflight-fix', enabled: true });
+    if (enableDeliveryPackage) steps.push({ id: 'step-delivery', kind: 'delivery-package', enabled: true });
     if (generateSha256) steps.push({ id: 'step-sha256', kind: 'sha256', enabled: true });
 
     const next = await window.electronAPI.workflowsSave({
@@ -161,6 +165,14 @@ const WorkflowPanel: React.FC<{ presets: ConversionPreset[] }> = ({ presets }) =
             <option value="warn-only">{t('workflowPreflightWarn')}</option>
           </select>
         )}
+        <label className="checkbox-label">
+          <input type="checkbox" checked={enablePreflightFix} onChange={e => setEnablePreflightFix(e.target.checked)} />
+          <span>{t('workflowStepPreflightFix')}</span>
+        </label>
+        <label className="checkbox-label">
+          <input type="checkbox" checked={enableDeliveryPackage} onChange={e => setEnableDeliveryPackage(e.target.checked)} />
+          <span>{t('workflowStepDeliveryPackage')}</span>
+        </label>
         <label className="checkbox-label">
           <input type="checkbox" checked={generateSha256} onChange={e => setGenerateSha256(e.target.checked)} />
           <span>SHA-256</span>

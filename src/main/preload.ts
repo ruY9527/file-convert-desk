@@ -412,6 +412,40 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('static-site-build', options),
   dirTreeReport: (rootDir: string): Promise<import('../converter/dir-tree-report').DirTreeReport> =>
     ipcRenderer.invoke('dir-tree-report', rootDir),
+  pdfSeamStamp: (options: import('../converter/pdf-seam-stamp').PdfSeamStampOptions): Promise<import('../converter/pdf-seam-stamp').PdfSeamStampResult> =>
+    ipcRenderer.invoke('pdf-seam-stamp', options),
+  mdSlidesCompile: (options: import('../converter/md-slides').MdSlidesOptions): Promise<import('../converter/md-slides').MdSlidesResult> =>
+    ipcRenderer.invoke('md-slides-compile', options),
+  mdSlidesBuild: (inputPath: string, outputPath: string, title?: string, theme?: 'light' | 'dark'): Promise<import('../converter/md-slides').MdSlidesResult & { outputPath: string }> =>
+    ipcRenderer.invoke('md-slides-build', inputPath, outputPath, title, theme),
+  tableSummary: (filePath: string, groupBy: string, valueColumn?: string): Promise<import('../converter/table-summary').TableSummaryResult> =>
+    ipcRenderer.invoke('table-summary', filePath, groupBy, valueColumn),
+  tableSummaryExport: (
+    result: import('../converter/table-summary').TableSummaryResult,
+    outputPath: string,
+    format: import('../converter/table-summary').TableSummaryExportFormat
+  ): Promise<string> =>
+    ipcRenderer.invoke('table-summary-export', result, outputPath, format),
+  schemaInfer: (samplePath: string): Promise<import('../converter/schema-validator').SimpleJsonSchema> =>
+    ipcRenderer.invoke('schema-infer', samplePath),
+  schemaValidate: (
+    targetPath: string,
+    schema: import('../converter/schema-validator').SimpleJsonSchema
+  ): Promise<import('../converter/schema-validator').SchemaValidationResult> =>
+    ipcRenderer.invoke('schema-validate', targetPath, schema),
+  schemaValidateFiles: (
+    filePaths: string[],
+    schema: import('../converter/schema-validator').SimpleJsonSchema
+  ): Promise<import('../converter/schema-validator').BatchSchemaValidationResult> =>
+    ipcRenderer.invoke('schema-validate-files', filePaths, schema),
+  filenameLint: (rootDir: string): Promise<import('../converter/filename-lint').FilenameLintResult> =>
+    ipcRenderer.invoke('filename-lint', rootDir),
+  filenameLintFixPlan: (rootDir: string): Promise<import('../converter/filename-lint').FilenameLintFixPlan> =>
+    ipcRenderer.invoke('filename-lint-fix-plan', rootDir),
+  filenameLintApplyFix: (
+    items: import('../converter/filename-lint').FilenameLintFixItem[]
+  ): Promise<import('../converter/filename-lint').FilenameLintFixResult> =>
+    ipcRenderer.invoke('filename-lint-apply-fix', items),
 
   onConversionProgress: (callback: (progress: ConversionProgress) => void) => {
     ipcRenderer.on('conversion-progress', (_, progress) => callback(progress));

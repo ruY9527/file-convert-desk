@@ -33,12 +33,43 @@ export function loadStructuredData(filePath: string): unknown {
   return JSON.parse(raw);
 }
 
-/** 从样本值推断轻量 JSON Schema */
+function mergeSchemas(a: SimpleJsonSchema, b: SimpleJsonSchema): SimpleJsonSchema {
+  if (a.type === 'any' || b.type === 'any') return { type: 'any' };
+  if (a.type !== b.type) return { type: 'any' };
+  if (a.type === 'array' && b.type === 'array') {
+    const items = a.items && b.items ? mergeSchemas(a.items, b.items) : (a.items || b.items || { type: 'any' });
+    return { type: 'array', items };
+  }
+  if (a.type === 'object' && b.type === 'object') {
+    const propsA = a.properties || {};
+    const propsB = b.properties || {};
+    const properties: Record<string, SimpleJsonSchema> = {};
+    const keys = new Set([...Object.keys(propsA), ...Object.keys(propsB)]);
+    for (const key of keys) {
+      if (key in propsA && key in propsB) {
+        properties[key] = mergeSchemas(propsA[key], propsB[key]);
+      } else {
+        properties[key] = propsA[key] || propsB[key];
+      }
+    }
+    const reqSetB = new Set(b.required || []);
+    const required = (a.required || []).filter(k => reqSetB.has(k));
+    return { type: 'object', required, properties };
+  }
+  return a;
+}
+
+/** 从样本值推断轻量 JSON Schema（v5.2：数组扫描最多前 100 条合并属性与必填项） */
 export function inferSchema(value: unknown): SimpleJsonSchema {
   if (value === null) return { type: 'null' };
   if (Array.isArray(value)) {
     if (value.length === 0) return { type: 'array', items: { type: 'any' } };
-    return { type: 'array', items: inferSchema(value[0]) };
+    const sampleLimit = Math.min(value.length, 100);
+    let merged = inferSchema(value[0]);
+    for (let i = 1; i < sampleLimit; i += 1) {
+      merged = mergeSchemas(merged, inferSchema(value[i]));
+    }
+    return { type: 'array', items: merged };
   }
   if (typeof value === 'object') {
     const rec = value as Record<string, unknown>;
@@ -100,4 +131,50 @@ export function validateAgainstSchema(value: unknown, schema: SimpleJsonSchema):
   const issues: SchemaValidationIssue[] = [];
   checkValue(value, schema, '', issues);
   return { valid: issues.length === 0, issueCount: issues.length, issues };
+}
+
+export interface BatchSchemaFileResult {
+  filePath: string;
+  valid: boolean;
+  issueCount: number;
+  issues: SchemaValidationIssue[];
+  error?: string;
+}
+
+export interface BatchSchemaValidationResult {
+  totalFiles: number;
+  validFiles: number;
+  invalidFiles: number;
+  results: BatchSchemaFileResult[];
+}
+
+/** v5.2：批量离线校验多个 JSON/YAML 文件 */
+export function validateFilesAgainstSchema(
+  filePaths: string[],
+  schema: SimpleJsonSchema
+): BatchSchemaValidationResult {
+  const results: BatchSchemaFileResult[] = [];
+  for (const rawPath of filePaths) {
+    const resolved = path.resolve(rawPath);
+    try {
+      const data = loadStructuredData(resolved);
+      const res = validateAgainstSchema(data, schema);
+      results.push({ filePath: resolved, valid: res.valid, issueCount: res.issueCount, issues: res.issues });
+    } catch (err) {
+      results.push({
+        filePath: resolved,
+        valid: false,
+        issueCount: 1,
+        issues: [{ path: '$', message: err instanceof Error ? err.message : String(err) }],
+        error: err instanceof Error ? err.message : String(err)
+      });
+    }
+  }
+  const validFiles = results.filter(r => r.valid).length;
+  return {
+    totalFiles: results.length,
+    validFiles,
+    invalidFiles: results.length - validFiles,
+    results
+  };
 }

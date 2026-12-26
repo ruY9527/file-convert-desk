@@ -1,19 +1,17 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from '../../../i18n/I18nProvider';
 import type { PdfAnalysisReport } from '../../../converter/pdf-analyzer';
 import ToolOutputBanner from './ToolOutputBanner';
 
 /** v5.0：PDF 深度结构分析面板 */
-const PdfAnalyzerPanel: React.FC = () => {
+const PdfAnalyzerPanel: React.FC<{ initialPath?: string }> = ({ initialPath }) => {
   const { t } = useTranslation();
-  const [inputPath, setInputPath] = useState('');
+  const [inputPath, setInputPath] = useState(initialPath || '');
   const [report, setReport] = useState<PdfAnalysisReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const pickAndAnalyze = async () => {
-    const picked = await window.electronAPI?.selectFiles();
-    const file = picked?.[0];
+  const runAnalyze = async (file: string) => {
     if (!file || !window.electronAPI) return;
     setInputPath(file);
     setBusy(true);
@@ -25,6 +23,16 @@ const PdfAnalyzerPanel: React.FC = () => {
     } finally {
       setBusy(false);
     }
+  };
+
+  useEffect(() => {
+    if (initialPath) void runAnalyze(initialPath);
+  }, [initialPath]);
+
+  const pickAndAnalyze = async () => {
+    const picked = await window.electronAPI?.selectFiles();
+    const file = picked?.[0];
+    if (file) await runAnalyze(file);
   };
 
   return (

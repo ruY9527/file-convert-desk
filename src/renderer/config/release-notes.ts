@@ -7,6 +7,16 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '5.2.0',
+    date: '2026-12-25',
+    highlights: [
+      'v5.1 五大引擎全端 UI/IPC 闭环：PDF 骑缝章面板（支持左右边缘/跳首尾页与 fcd pdf seam-stamp）、MD 离线幻灯片面板、表格分组汇总（导出 MD/CSV/XLSX）、Schema 推断与批量校验、文件名规范体检与安全两阶段修复',
+      '工具箱导航提效与全量修复：PDF 工具箱（26 项）与文档工具（18 项）新增左侧实时过滤与星标置顶；Ctrl/Cmd + K 与 SendTo 全面同步 v5.0~v5.2 全部面板与路径预填',
+      'Workflow Studio v2 新增「安全净化副本」与「合规交付 ZIP 封包」节点，MCP Server 扩展至 25 个原子工具，Local API 新增 pdf/analyze 与 delivery/package',
+      '官网配置、内置离线手册与四语言包全面对齐 v5.2.0'
+    ]
+  },
+  {
     version: '5.1.0',
     date: '2026-12-25',
     highlights: [

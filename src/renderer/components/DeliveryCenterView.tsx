@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from '../../i18n/I18nProvider';
 import type { OfficeMetadataInfo } from '../../converter/office-metadata';
 import ToolFileList from './pdf-tools/ToolFileList';
@@ -8,6 +8,11 @@ import ToolOutputBanner from './pdf-tools/ToolOutputBanner';
 const DeliveryCenterView: React.FC<{ externalPaths?: string[] }> = ({ externalPaths }) => {
   const { t } = useTranslation();
   const [files, setFiles] = useState<string[]>(() => externalPaths || []);
+  useEffect(() => {
+    if (externalPaths && externalPaths.length > 0) {
+      setFiles(prev => Array.from(new Set([...prev, ...externalPaths])));
+    }
+  }, [externalPaths]);
   const [metaInfo, setMetaInfo] = useState<OfficeMetadataInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

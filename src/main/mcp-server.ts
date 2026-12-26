@@ -23,6 +23,11 @@ import { mergeTables } from '../converter/table-workbench';
 import { extractPdfAnnotations } from '../converter/pdf-annotations';
 import { applyBatesNumbering } from '../converter/pdf-bates';
 import { applyPreflightSafeFixes, PreflightProfileId, runPreflightAudit } from '../converter/preflight-audit';
+import { analyzePdf } from '../converter/pdf-analyzer';
+import { buildDeliveryPackage } from '../converter/delivery-packager';
+import { formatTableSummaryMarkdown, summarizeTable } from '../converter/table-summary';
+import { inferSchema, loadStructuredData, validateAgainstSchema } from '../converter/schema-validator';
+import { lintDirectoryFilenames } from '../converter/filename-lint';
 import { runMailMerge, MailMergeTargetFormat, MAIL_MERGE_TARGET_FORMATS } from '../converter/mail-merge';
 import { FileFormat } from '../types';
 import { listPresets } from './preset-store';
@@ -396,6 +401,42 @@ export async function callMcpTool(name: string, args: Record<string, unknown>, d
       const outputDir = assertAllowedPath(stringArg(args, 'outputDir'), allowedDirs);
       return toolSuccess(await applyPreflightSafeFixes(inputPaths, outputDir));
     }
+    case 'analyze_pdf': {
+      const inputPath = assertAllowedPath(stringArg(args, 'inputPath'), allowedDirs);
+      return toolSuccess(await analyzePdf(inputPath));
+    }
+    case 'build_delivery_package': {
+      const rawInputs = Array.isArray(args.inputPaths) ? args.inputPaths : [];
+      if (rawInputs.length === 0 || !rawInputs.every(p => typeof p === 'string' && p.trim())) {
+        throw new Error('参数 inputPaths 至少需要 1 个有效文件路径');
+      }
+      const inputPaths = rawInputs.map(item => assertAllowedPath(item as string, allowedDirs));
+      const outputZipPath = assertAllowedPath(stringArg(args, 'outputZipPath'), allowedDirs);
+      return toolSuccess(await buildDeliveryPackage({
+        inputPaths,
+        outputZipPath,
+        packageName: typeof args.packageName === 'string' && args.packageName.trim() ? args.packageName.trim() : undefined,
+        includePreflightReport: args.includePreflightReport === true
+      }));
+    }
+    case 'summarize_table': {
+      const filePath = assertAllowedPath(stringArg(args, 'filePath'), allowedDirs);
+      const groupBy = stringArg(args, 'groupBy');
+      const valueColumn = typeof args.valueColumn === 'string' && args.valueColumn.trim() ? args.valueColumn.trim() : undefined;
+      const res = summarizeTable(filePath, groupBy, valueColumn);
+      return toolSuccess({ ...res, markdown: formatTableSummaryMarkdown(res) });
+    }
+    case 'validate_schema': {
+      const samplePath = assertAllowedPath(stringArg(args, 'samplePath'), allowedDirs);
+      const targetPath = assertAllowedPath(stringArg(args, 'targetPath'), allowedDirs);
+      const schema = inferSchema(loadStructuredData(samplePath));
+      const result = validateAgainstSchema(loadStructuredData(targetPath), schema);
+      return toolSuccess({ schema, ...result });
+    }
+    case 'lint_filenames': {
+      const rootDir = assertAllowedPath(stringArg(args, 'rootDir'), allowedDirs);
+      return toolSuccess(lintDirectoryFilenames(rootDir));
+    }
     default:
       throw new Error(`未知工具：${name}`);
   }
@@ -419,7 +460,7 @@ export async function handleMcpRequest(request: unknown, deps: McpToolDeps): Pro
         result: {
           protocolVersion: MCP_PROTOCOL_VERSION,
           capabilities: { tools: {} },
-          serverInfo: { name: MCP_SERVER_NAME, version: deps.version || '5.0.0' }
+          serverInfo: { name: MCP_SERVER_NAME, version: deps.version || '5.2.0' }
         }
       };
     case 'notifications/initialized':

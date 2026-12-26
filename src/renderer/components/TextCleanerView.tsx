@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from '../../i18n/I18nProvider';
 
 /** v5.0：文本与 OCR 多维清洗工坊 */
-const TextCleanerView: React.FC<{ externalPaths?: string[] }> = () => {
+const TextCleanerView: React.FC<{ externalPaths?: string[] }> = ({ externalPaths }) => {
   const { t } = useTranslation();
   const [input, setInput] = useState('');
   const [output, setOutput] = useState('');
@@ -11,6 +11,14 @@ const TextCleanerView: React.FC<{ externalPaths?: string[] }> = () => {
   const [removeEmptyLines, setRemoveEmptyLines] = useState(true);
   const [deduplicateLines, setDeduplicateLines] = useState(true);
   const [mergeWrappedLines, setMergeWrappedLines] = useState(false);
+
+  useEffect(() => {
+    const first = externalPaths?.[0];
+    if (!first || !window.electronAPI?.editRead) return;
+    window.electronAPI.editRead(first).then(res => {
+      if (res?.content) setInput(res.content);
+    }).catch(() => {});
+  }, [externalPaths]);
 
   const handleClean = async () => {
     if (!window.electronAPI) return;

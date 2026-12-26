@@ -71,12 +71,18 @@ show(0);
 }
 
 /** 将 Markdown 文件编译并写出为单文件离线 HTML 幻灯片 */
-export function buildMarkdownSlidesFile(inputPath: string, outputPath: string, title?: string): MdSlidesResult & { outputPath: string } {
+export function buildMarkdownSlidesFile(
+  inputPath: string,
+  outputPath: string,
+  title?: string,
+  theme: 'light' | 'dark' = 'light'
+): MdSlidesResult & { outputPath: string } {
   const src = path.resolve(inputPath);
   const dst = path.resolve(outputPath);
   if (!fs.existsSync(src)) throw new Error(`找不到 Markdown 文件：${src}`);
+  if (src === dst) throw new Error('输出路径不能与源文件相同，已拒绝覆盖');
   const markdown = fs.readFileSync(src, 'utf-8');
-  const res = compileMarkdownSlides({ markdown, title: title || path.basename(src, path.extname(src)) });
+  const res = compileMarkdownSlides({ markdown, title: title || path.basename(src, path.extname(src)), theme });
   fs.mkdirSync(path.dirname(dst), { recursive: true });
   fs.writeFileSync(dst, res.html, 'utf-8');
   return { ...res, outputPath: dst };

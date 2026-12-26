@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from '../../i18n/I18nProvider';
 import ToolFileList from './pdf-tools/ToolFileList';
 import ToolOutputBanner from './pdf-tools/ToolOutputBanner';
@@ -7,6 +7,11 @@ import ToolOutputBanner from './pdf-tools/ToolOutputBanner';
 const ContactSheetView: React.FC<{ externalPaths?: string[] }> = ({ externalPaths }) => {
   const { t } = useTranslation();
   const [files, setFiles] = useState<string[]>(() => externalPaths || []);
+  useEffect(() => {
+    if (externalPaths && externalPaths.length > 0) {
+      setFiles(prev => Array.from(new Set([...prev, ...externalPaths])));
+    }
+  }, [externalPaths]);
   const [cols, setCols] = useState(3);
   const [rows, setRows] = useState(3);
   const [format, setFormat] = useState<'png' | 'pdf'>('pdf');

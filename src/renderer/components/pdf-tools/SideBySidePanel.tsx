@@ -1,12 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from '../../../i18n/I18nProvider';
 import ToolOutputBanner from './ToolOutputBanner';
 
 /** v5.0：双 PDF 横向并排对照合成面板 */
-const SideBySidePanel: React.FC = () => {
+const SideBySidePanel: React.FC<{ initialLeftPath?: string; initialRightPath?: string }> = ({ initialLeftPath, initialRightPath }) => {
   const { t } = useTranslation();
-  const [leftPath, setLeftPath] = useState('');
-  const [rightPath, setRightPath] = useState('');
+  const [leftPath, setLeftPath] = useState(initialLeftPath || '');
+  const [rightPath, setRightPath] = useState(initialRightPath || '');
+  useEffect(() => {
+    if (initialLeftPath) setLeftPath(initialLeftPath);
+  }, [initialLeftPath]);
+  useEffect(() => {
+    if (initialRightPath) setRightPath(initialRightPath);
+  }, [initialRightPath]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [outputs, setOutputs] = useState<string[]>([]);

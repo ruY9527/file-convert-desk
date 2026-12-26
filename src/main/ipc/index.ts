@@ -12,6 +12,7 @@ import { registerProjectIpc } from './project-ipc';
 import { registerPluginIpc } from './plugin-ipc';
 import { createLocalApiManager, registerLocalApiIpc } from './local-api-ipc';
 import { registerMcpIpc } from './mcp-ipc';
+import { registerWorkbenchIpc } from './workbench-ipc';
 import { LocalApiManager } from '../local-api';
 
 export function registerAllIpc(ctx: IpcContext): LocalApiManager {
@@ -25,6 +26,7 @@ export function registerAllIpc(ctx: IpcContext): LocalApiManager {
   const localApi = createLocalApiManager(ctx);
   registerLocalApiIpc(localApi);
   registerMcpIpc();
+  registerWorkbenchIpc();
   return localApi;
 }
 

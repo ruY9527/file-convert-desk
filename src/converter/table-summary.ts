@@ -88,3 +88,53 @@ export function formatTableSummaryMarkdown(res: TableSummaryResult): string {
     : `| ${g.groupKey} | ${g.count} |`);
   return [`# 表格分组汇总：${path.basename(res.filePath)}`, '', `- 总行数：${res.totalRows}`, '', head, sep, ...rows].join('\n');
 }
+
+export type TableSummaryExportFormat = 'md' | 'csv' | 'xlsx';
+
+function escapeCsvCell(value: unknown): string {
+  let str = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+/** v5.2：导出表格分组汇总为 Markdown / CSV（防公式注入）/ XLSX */
+export function exportTableSummary(
+  res: TableSummaryResult,
+  outputPath: string,
+  format: TableSummaryExportFormat
+): string {
+  const dst = path.resolve(outputPath);
+  if (path.resolve(res.filePath) === dst) {
+    throw new Error('输出路径不能与源表格相同，已拒绝覆盖');
+  }
+  fs.mkdirSync(path.dirname(dst), { recursive: true });
+  if (format === 'md') {
+    fs.writeFileSync(dst, formatTableSummaryMarkdown(res), 'utf-8');
+    return dst;
+  }
+  const headers = res.valueColumn
+    ? [res.groupBy, 'count', 'sum', 'avg', 'min', 'max']
+    : [res.groupBy, 'count'];
+  const rows = res.groups.map(g => (
+    res.valueColumn
+      ? [g.groupKey, g.count, g.sum ?? '', g.avg ?? '', g.min ?? '', g.max ?? '']
+      : [g.groupKey, g.count]
+  ));
+  if (format === 'csv') {
+    const csv = [headers, ...rows].map(r => r.map(escapeCsvCell).join(',')).join('\r\n');
+    fs.writeFileSync(dst, `\uFEFF${csv}`, 'utf-8');
+    return dst;
+  }
+  const aoa = [headers, ...rows];
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  XLSX.utils.book_append_sheet(wb, ws, 'Summary');
+  const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+  fs.writeFileSync(dst, buf);
+  return dst;
+}

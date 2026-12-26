@@ -33,6 +33,9 @@ const PDF_ACTIONS: SendToAction[] = [
   { id: 'docs.preflight', labelKey: 'docToolsTabPreflight', target: { nav: 'doc-tools', docTab: 'preflight' } },
   { id: 'pdf.analyzer', labelKey: 'pdfAnalyzerTab', target: { nav: 'pdf-toolbox', subTab: 'analyzer' } },
   { id: 'pdf.coverToc', labelKey: 'pdfCoverTocTab', target: { nav: 'pdf-toolbox', subTab: 'cover-toc' } },
+  { id: 'pdf.seamStamp', labelKey: 'sendToSeamStamp', target: { nav: 'pdf-toolbox', subTab: 'seam-stamp' } },
+  { id: 'pdf.sideBySideLeft', labelKey: 'sendToSideBySideLeft', target: { nav: 'pdf-toolbox', subTab: 'side-by-side' }, role: 'left' },
+  { id: 'pdf.sideBySideRight', labelKey: 'sendToSideBySideRight', target: { nav: 'pdf-toolbox', subTab: 'side-by-side' }, role: 'right' },
   { id: 'docs.delivery', labelKey: 'docToolsTabDelivery', target: { nav: 'doc-tools', docTab: 'delivery' } }
 ];
 
@@ -40,6 +43,7 @@ const SPREADSHEET_ACTIONS: SendToAction[] = [
   { id: 'docs.tables', labelKey: 'sendToTableWorkbench', target: { nav: 'doc-tools', docTab: 'tables' } },
   { id: 'docs.mailmerge', labelKey: 'sendToMailMerge', target: { nav: 'doc-tools', docTab: 'mailmerge' } },
   { id: 'docs.tableprivacy', labelKey: 'docToolsTabTablePrivacy', target: { nav: 'doc-tools', docTab: 'tableprivacy' } },
+  { id: 'docs.datasite', labelKey: 'sendToDataSite', target: { nav: 'doc-tools', docTab: 'datasite' } },
   { id: 'docs.preflight', labelKey: 'docToolsTabPreflight', target: { nav: 'doc-tools', docTab: 'preflight' } }
 ];
 
@@ -66,6 +70,8 @@ const TEXT_ACTIONS: SendToAction[] = [
   { id: 'docs.split', labelKey: 'sendToDocSplit', target: { nav: 'doc-tools', docTab: 'split' } },
   { id: 'docs.stats', labelKey: 'sendToDocStats', target: { nav: 'doc-tools', docTab: 'stats' } },
   { id: 'docs.bookbuilder', labelKey: 'sendToBookBuilder', target: { nav: 'doc-tools', docTab: 'bookbuilder' } },
+  { id: 'docs.textcleaner', labelKey: 'sendToTextCleaner', target: { nav: 'doc-tools', docTab: 'textcleaner' } },
+  { id: 'docs.slides', labelKey: 'sendToMdSlides', target: { nav: 'doc-tools', docTab: 'slides' } },
   { id: 'docs.preflight', labelKey: 'docToolsTabPreflight', target: { nav: 'doc-tools', docTab: 'preflight' } }
 ];
 
@@ -101,6 +107,9 @@ export function getSendToActions(filePath: string): SendToAction[] {
     case '.csv':
     case '.tsv':
     case '.json':
+    case '.yaml':
+    case '.yml':
+    case '.xml':
       return cloneActions(SPREADSHEET_ACTIONS);
     case '.png':
     case '.jpg':

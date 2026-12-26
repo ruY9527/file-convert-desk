@@ -335,7 +335,7 @@ const zh = {
     menu: '打开导航菜单',
   },
   hero: {
-    badge: 'v4.0 · 完全离线 · MIT 开源',
+    badge: 'v5.2 · 完全离线 · MIT 开源',
     titleLead: '文档格式互转，',
     titleAccent: '本就该如此简单',
     subtitle:
@@ -373,7 +373,7 @@ const zh = {
       pdf: {
         tag: 'PDF 工具箱',
         title: '不只是转换，更能精修',
-        desc: '合并、按页码或书签拆分、缩略图拖拽整理、三档压缩、加密与去密码、中文水印、N-up 拼版、页码与页眉页脚。',
+        desc: '26 项离线 PDF 工具：合并、书签拆分、缩略图整理、三档压缩、加密解密、骑缝章、封面与可点击目录、结构分析、双文档并排对照、表单填表与视觉比对。',
       },
       ocr: {
         tag: '离线 OCR',
@@ -392,8 +392,8 @@ const zh = {
       },
       workflow: {
         tag: '专业工作流',
-        title: '为高频批量场景而生',
-        desc: 'UtilityProcess 进程隔离、命名模板、热文件夹自动转换、转换预设、fcd 命令行，可选自带 Key 或本地 Ollama AI 排版。',
+        title: '为高频批量与合规交付而生',
+        desc: 'Workflow Studio v2 多节点编排（转换→PDF精修→外发合规体检→自动隐私净化→交付封包 ZIP）、热文件夹、25 工具本地 MCP Server 与 fcd 命令行。',
         hint: '拖入文件夹 · 后台自动完成',
       },
     },
@@ -562,7 +562,7 @@ const en: Copy = {
     menu: 'Toggle navigation menu',
   },
   hero: {
-    badge: 'v4.0 · Fully Offline · MIT Open Source',
+    badge: 'v5.2 · Fully Offline · MIT Open Source',
     titleLead: 'Document conversion, ',
     titleAccent: 'effortlessly simple',
     subtitle:
@@ -600,7 +600,7 @@ const en: Copy = {
       pdf: {
         tag: 'PDF Toolbox',
         title: 'More than conversion — real editing',
-        desc: 'Merge, split by page or bookmark, thumbnail reorder, 3-level compression, encrypt & decrypt, Chinese watermarks, N-up, headers/footers and page numbers.',
+        desc: '26 offline PDF tools: merge, bookmark split, thumbnail reorder, 3-level compression, encrypt/decrypt, seam stamps, cover & clickable TOC, structure analyzer, side-by-side comparison, forms and visual diff.',
       },
       ocr: {
         tag: 'Offline OCR',

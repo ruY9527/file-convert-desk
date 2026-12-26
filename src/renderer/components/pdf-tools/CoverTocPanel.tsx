@@ -1,12 +1,15 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from '../../../i18n/I18nProvider';
 import type { PdfTocEntry } from '../../../converter/pdf-cover-toc';
 import ToolOutputBanner from './ToolOutputBanner';
 
 /** v5.0：PDF 封面页与可点击目录页生成面板 */
-const CoverTocPanel: React.FC = () => {
+const CoverTocPanel: React.FC<{ initialPath?: string }> = ({ initialPath }) => {
   const { t } = useTranslation();
-  const [inputPath, setInputPath] = useState('');
+  const [inputPath, setInputPath] = useState(initialPath || '');
+  useEffect(() => {
+    if (initialPath) setInputPath(initialPath);
+  }, [initialPath]);
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
   const [author, setAuthor] = useState('');

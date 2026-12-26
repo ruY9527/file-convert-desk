@@ -29,6 +29,7 @@ const SheetComposerPanel = React.lazy(() => import('./pdf-tools/SheetComposerPan
 const CoverTocPanel = React.lazy(() => import('./pdf-tools/CoverTocPanel'));
 const PdfAnalyzerPanel = React.lazy(() => import('./pdf-tools/PdfAnalyzerPanel'));
 const SideBySidePanel = React.lazy(() => import('./pdf-tools/SideBySidePanel'));
+const SeamStampPanel = React.lazy(() => import('./pdf-tools/SeamStampPanel'));
 const NUpPanel = React.lazy(() => import('./pdf-tools/NUpPanel'));
 const BookletPanel = React.lazy(() => import('./pdf-tools/BookletPanel'));
 const PdfOrganizer = React.lazy(() => import('./PdfOrganizer'));
@@ -524,6 +525,10 @@ const PdfToolboxView: React.FC<PdfToolboxViewProps> = ({
       case 'annotate':
       case 'form':
       case 'visual-diff':
+      case 'cover-toc':
+      case 'analyzer':
+      case 'side-by-side':
+      case 'seam-stamp':
         // 独立面板为懒加载组件：用本地状态保留路径，避免在子面板挂载前被清空
         setStandalonePath({ subTab, path: pendingInputPath, role: pendingInputRole });
         break;
@@ -604,40 +609,107 @@ const PdfToolboxView: React.FC<PdfToolboxViewProps> = ({
       case 'annotations': return <AnnotationsPanel />;
       case 'bates': return <BatesPanel />;
       case 'sheet-composer': return <SheetComposerPanel />;
-      case 'cover-toc': return <CoverTocPanel />;
-      case 'analyzer': return <PdfAnalyzerPanel />;
-      case 'side-by-side': return <SideBySidePanel />;
+      case 'cover-toc': return <CoverTocPanel initialPath={standalonePath?.subTab === 'cover-toc' ? standalonePath.path : undefined} />;
+      case 'analyzer': return <PdfAnalyzerPanel initialPath={standalonePath?.subTab === 'analyzer' ? standalonePath.path : undefined} />;
+      case 'side-by-side': return (
+        <SideBySidePanel
+          initialLeftPath={standalonePath?.subTab === 'side-by-side' && standalonePath.role !== 'right' ? standalonePath.path : undefined}
+          initialRightPath={standalonePath?.subTab === 'side-by-side' && standalonePath.role === 'right' ? standalonePath.path : undefined}
+        />
+      );
+      case 'seam-stamp': return <SeamStampPanel pendingInputPath={standalonePath?.subTab === 'seam-stamp' ? standalonePath.path : undefined} />;
       default: return null;
     }
+  };
+
+  // v5.2：工具箱左侧搜索过滤与常用星标置顶
+  const [menuFilter, setMenuFilter] = useState('');
+  const [pinnedPdf, setPinnedPdf] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('fcd:pinned:pdf');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+  const togglePinPdf = (val: string) => {
+    setPinnedPdf(prev => {
+      const next = prev.includes(val) ? prev.filter(v => v !== val) : [...prev, val];
+      try { localStorage.setItem('fcd:pinned:pdf', JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
+  const allPdfItems = MENU_GROUPS.flatMap(g => g.items);
+  const filterNorm = menuFilter.trim().toLowerCase();
+  const matchesPdfItem = (item: { value: SubTab; key: Parameters<typeof t>[0] }) =>
+    !filterNorm || t(item.key).toLowerCase().includes(filterNorm) || item.value.toLowerCase().includes(filterNorm);
+  const pinnedPdfItems = allPdfItems.filter(item => pinnedPdf.includes(item.value) && matchesPdfItem(item));
+
+  const renderMenuItem = (item: { value: SubTab; key: Parameters<typeof t>[0] }) => {
+    const pinned = pinnedPdf.includes(item.value);
+    return (
+      <div key={item.value} style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === item.value}
+          className={`toolbox-menu-item ${subTab === item.value ? 'active' : ''}`}
+          style={{ flex: 1 }}
+          onClick={() => {
+            setSubTab(item.value);
+            setError(null);
+            setOutputs([]);
+            setOutlineNoBookmarks(false);
+            setEncryptPassword('');
+            setDecryptPassword('');
+            setPipelinePassword('');
+            setCompressNotice(null);
+          }}
+        >{t(item.key)}</button>
+        <button
+          type="button"
+          title={pinned ? t('toolboxUnpinTool') : t('toolboxPinTool')}
+          aria-label={pinned ? t('toolboxUnpinTool') : t('toolboxPinTool')}
+          onClick={() => togglePinPdf(item.value)}
+          style={{
+            background: 'transparent', border: 'none', cursor: 'pointer', padding: '2px 4px',
+            fontSize: 12, color: pinned ? 'var(--color-primary)' : 'var(--text-muted)', opacity: pinned ? 1 : 0.45
+          }}
+        >{pinned ? '★' : '☆'}</button>
+      </div>
+    );
   };
 
   return (
     <div className="toolbox-layout">
       <div className="toolbox-menu" role="tablist" aria-label={t('tabPdfToolbox')}>
-        {MENU_GROUPS.map(group => (
-          <div key={group.titleKey}>
-            <div className="toolbox-group-title">{t(group.titleKey)}</div>
-            {group.items.map(item => (
-              <button
-                key={item.value}
-                type="button"
-                role="tab"
-                aria-selected={subTab === item.value}
-                className={`toolbox-menu-item ${subTab === item.value ? 'active' : ''}`}
-                onClick={() => {
-                  setSubTab(item.value);
-                  setError(null);
-                  setOutputs([]);
-                  setOutlineNoBookmarks(false);
-                  setEncryptPassword('');
-                  setDecryptPassword('');
-                  setPipelinePassword('');
-                  setCompressNotice(null);
-                }}
-              >{t(item.key)}</button>
-            ))}
+        <div style={{ padding: '0 4px 8px' }}>
+          <input
+            className="input"
+            type="search"
+            style={{ width: '100%', fontSize: 12, padding: '5px 8px' }}
+            placeholder={t('toolboxFilterPlaceholder')}
+            value={menuFilter}
+            onChange={e => setMenuFilter(e.target.value)}
+          />
+        </div>
+        {pinnedPdfItems.length > 0 && (
+          <div>
+            <div className="toolbox-group-title">{t('toolboxPinnedGroup')}</div>
+            {pinnedPdfItems.map(renderMenuItem)}
           </div>
-        ))}
+        )}
+        {MENU_GROUPS.map(group => {
+          const visible = group.items.filter(matchesPdfItem);
+          if (visible.length === 0) return null;
+          return (
+            <div key={group.titleKey}>
+              <div className="toolbox-group-title">{t(group.titleKey)}</div>
+              {visible.map(renderMenuItem)}
+            </div>
+          );
+        })}
       </div>
 
       <div className="toolbox-panel" role="tabpanel">

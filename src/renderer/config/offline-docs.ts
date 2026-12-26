@@ -178,6 +178,26 @@ export const OFFLINE_DOC_SECTIONS: DocSection[] = [
     code: 'fcd preflight ./docs/file.pdf --profile dev-secrets --fail-on high --json\nfcd preflight ./docs/data.csv --fix-dir ./fixed --json\nfcd workflow export <id> -o my.fcd-workflow.json\nfcd bundle export team.fcd-bundle.json'
   },
   {
+    id: 'v5-workbench',
+    title: 'v5.x 全能离线工作台、骑缝章与交付闭环（v5.0~v5.2）',
+    paragraphs: [
+      'v5.0~v5.2 进一步补齐法务招投标、演示文稿、表格分析、数据校验与跨平台归档的全端可视化能力，并打通 Workflow Studio v2 交付闭环与 25 工具 MCP Server。'
+    ],
+    bullets: [
+      'PDF 工具箱扩展至 26 项：新增封面与可点击目录页、深度结构分析、双 PDF 并排对照、PDF 骑缝章（支持左右边缘、跳过封面/封底与高度透明度调节）；左侧菜单支持实时搜索过滤与星标置顶常用工具。',
+      '文档工具扩展至 18 项：新增 Office/EPUB 净化与合规交付 ZIP 封包、表格字段画像与列级匿名化、表格分组汇总（支持导出 MD/CSV/XLSX）、文本/OCR 清洗、语义数据 Diff + 轻量 Schema 推断批量校验、离线静态知识库 ZIP、目录树盘点、图片联系表、Markdown 单文件离线幻灯片及跨平台文件名体检与两阶段安全修复。',
+      'Workflow Studio v2 端到端闭环：新增「安全净化副本（preflight-fix）」与「交付封包 ZIP（delivery-package）」节点，可自动串联转换 → PDF 精修 → 合规体检 → 隐私净化 → 合规封包。',
+      '命令面板与接力全量同步：Ctrl/Cmd + K 支持检索直达全部 v5.x 工具；继续处理（SendTo）支持全部 v5.x 面板路径预填；本地 MCP Server 扩展至 25 个原子工具。'
+    ],
+    code: [
+      'fcd pdf seam-stamp ./contract.pdf --stamp ./seal.png -o ./stamped.pdf --skip-first',
+      'fcd slides ./deck.md -o ./deck.html --title "Q4 Review"',
+      'fcd table-summary ./sales.xlsx --column Dept --query Amount --json',
+      'fcd schema-validate ./sample.json ./target.json --json',
+      'fcd filename-lint ./archive --json'
+    ].join('\n')
+  },
+  {
     id: 'faq',
     title: '排障 FAQ',
     paragraphs: ['遇到问题时可先按以下清单自查。'],
