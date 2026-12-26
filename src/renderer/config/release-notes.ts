@@ -7,6 +7,16 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '5.3.0',
+    date: '2026-12-26',
+    highlights: [
+      '核心超大模块架构瘦身：doc-search 拆出 doc-search-extract 与 doc-replace 独立实现，src/cli 按命令域拆分为 pdf/workbench/automation 子模块，FileOrganizeView、PdfToolboxView 与 useConversion 完成子组件与子 Hook 瘦身（对外行为 100% 兼容）',
+      '自动化工作流全链路贯通：热文件夹与定时归档任务原生支持绑定 Workflow Studio v2 管道（兼容既有预设模式），WorkflowPanel 新增 3 套一键行业场景模板',
+      '团队规范包 3.1 支持可选同步与合并恢复工具箱常用星标置顶（pinnedTools），强制 stripSecrets 且向下兼容 v1/v2 规范包',
+      '质量防护网升级：修复并扩充 Playwright Electron E2E 核心工作台用例，ESLint 报错清零并纳入 GitHub Actions CI 门禁，产出 v6.0 运行时升级 QA 手测清单'
+    ]
+  },
+  {
     version: '5.2.0',
     date: '2026-12-25',
     highlights: [

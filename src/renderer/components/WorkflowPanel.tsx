@@ -132,10 +132,51 @@ const WorkflowPanel: React.FC<{ presets: ConversionPreset[] }> = ({ presets }) =
     await updateWorkflowSteps(wf, steps);
   };
 
+  const applyTemplate = (kind: 'legal' | 'dev-secrets' | 'archive') => {
+    const defaultPreset = presets[0]?.id || 'academic-pdf';
+    setPresetId(defaultPreset);
+    setPdfRecipeId('');
+    if (kind === 'legal') {
+      setName(t('workflowTplLegal'));
+      setEnablePreflight(true);
+      setPreflightPolicy('block-on-high');
+      setEnablePreflightFix(true);
+      setEnableDeliveryPackage(true);
+      setGenerateSha256(true);
+    } else if (kind === 'dev-secrets') {
+      setName(t('workflowTplDevSecrets'));
+      setEnablePreflight(true);
+      setPreflightPolicy('block-on-high');
+      setEnablePreflightFix(false);
+      setEnableDeliveryPackage(false);
+      setGenerateSha256(true);
+    } else {
+      setName(t('workflowTplArchive'));
+      setEnablePreflight(false);
+      setEnablePreflightFix(false);
+      setEnableDeliveryPackage(true);
+      setGenerateSha256(true);
+    }
+    setMessage(null);
+  };
+
   return (
     <div className="card" style={{ marginTop: 16 }}>
       <h3 style={{ marginBottom: 6 }}>{t('workflowTitle')}</h3>
-      <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 12 }}>{t('workflowDesc')}</p>
+      <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 10 }}>{t('workflowDesc')}</p>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 10, fontSize: 12 }}>
+        <span style={{ color: 'var(--text-muted)' }}>{t('workflowQuickTemplates')}：</span>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => applyTemplate('legal')}>
+          {t('workflowTplLegal')}
+        </button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => applyTemplate('dev-secrets')}>
+          {t('workflowTplDevSecrets')}
+        </button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => applyTemplate('archive')}>
+          {t('workflowTplArchive')}
+        </button>
+      </div>
 
       <div className="tool-field-row" style={{ alignItems: 'flex-end' }}>
         <label style={{ flex: 1 }}>

@@ -130,7 +130,7 @@ describe('v3.2 阶段 2 / 3 / 4：设置页、PDF 工具箱骨架与原生菜单
     expect(src.indexOf("t('pdfOutlineEmpty')")).toBeGreaterThan(src.indexOf('{outlineNoBookmarks &&'));
     expect(src).toContain('{outlineNoBookmarks &&');
     expect(src).toContain("t('toolGoToSplit')");
-    const host = READ('src/renderer/components/PdfToolboxView.tsx');
+    const host = READ('src/renderer/components/PdfToolboxView.tsx') + '\n' + READ('src/renderer/components/pdf-tools/usePdfToolboxState.ts');
     expect(host).toContain('setOutlineNoBookmarks(true)');
     expect(host).toContain('clearOutlineNotice');
     expect(host).toContain('goToSplit');

@@ -1263,7 +1263,14 @@ const zhCN = {
   sendToMdSlides: '编译为 MD 幻灯片',
   sendToDataSite: '数据 Diff / Schema 校验',
   workflowStepPreflightFix: '安全净化副本',
-  workflowStepDeliveryPackage: '交付封包 ZIP'
+  workflowStepDeliveryPackage: '交付封包 ZIP',
+  automationActionMode: '执行动作',
+  automationModePreset: '转换预设',
+  automationModeWorkflow: '跨阶段工作流',
+  workflowQuickTemplates: '一键模板',
+  workflowTplLegal: '法务外发合规交付',
+  workflowTplDevSecrets: '研发文档密钥体检',
+  workflowTplArchive: '批量归档封包'
 
 } as const;
 

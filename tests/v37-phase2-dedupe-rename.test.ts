@@ -493,7 +493,12 @@ describe('v3.7 阶段 2：安全批量重命名', () => {
       expect(dts).toContain(api);
     }
 
-    const view = read('src/renderer/components/FileOrganizeView.tsx');
+    const view = [
+      read('src/renderer/components/FileOrganizeView.tsx'),
+      read('src/renderer/components/file-organize/DedupeTab.tsx'),
+      read('src/renderer/components/file-organize/BatchRenameTab.tsx'),
+      read('src/renderer/components/file-organize/FilenameLintTab.tsx')
+    ].join('\n');
     expect(view).toContain('useState<Set<string>>(new Set())');
     expect(view).toContain('organizeTrashConfirm');
     expect(view).toContain('organizeTrashWarning');

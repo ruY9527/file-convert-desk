@@ -2,6 +2,15 @@
 
 本文件按版本记录「文件转换助手」的演进摘要；版本亮点亦可在应用内「帮助 → 查看更新日志」离线查看。所有核心转换 100% 离线运行，零遥测、零账号。
 
+## v5.3.0 — 2026-12-26（架构瘦身、E2E 防护网与自动化全链路贯通版）
+
+坚持 100% 离线、零新增依赖、绝不覆盖源文件、零遥测、零账号、不膨胀 6 项主侧边栏导航，100% 向下兼容 `v5.x` / `v4.x` 配置。
+
+- **阶段 1 · 核心超大模块架构瘦身**：`src/converter/doc-search.ts` 拆出 `doc-search-extract.ts` 与 `doc-replace.ts` 独立实现（对外导出 100% 兼容）；`src/cli/index.ts` 按领域拆分为 `types.ts` 与 `commands/{pdf,workbench,automation}.ts`；`FileOrganizeView.tsx` 拆分为 `file-organize/{DedupeTab,BatchRenameTab,FilenameLintTab}.tsx`；`PdfToolboxView.tsx` 状态收敛至 `pdf-tools/usePdfToolboxState.ts`；`useConversion.ts` 拆出 `useConversionModals.ts` 与 `usePresetActions.ts`。
+- **阶段 2 · E2E 防护网重建与 CI Lint 门禁**：修复 `tests/e2e/electron.e2e.ts` 6 导航断言并扩充命令面板、PDF 工具箱搜索、Pre-flight 合规体检与安全修复、规范包 Dry-Run 预览等核心用例；清理 `App.tsx` 与 `MainContent.tsx` 遗留的 24 处未使用变量 ESLint 报错（0 errors）并将 `npm run lint` 接入 `.github/workflows/ci.yml`。
+- **阶段 3 · 自动化工作流贯通与规范包 3.1**：`WatchFolderRule` 与 `ScheduledTaskRule` 原生支持绑定 `Workflow Studio v2`（`actionType: 'workflow'` + `workflowId`，向下兼容 `presetId`），`settings-store.ts` 规范化持久化；`WorkflowPanel.tsx` 新增 3 套一键行业场景模板（法务外发合规交付 / 研发文档密钥体检 / 批量归档封包）；`bundle-service.ts` 支持可选同步与去重合并 `pinnedTools`。
+- **阶段 4 · Pre-6.0 准备与全量收口**：产出 `plan/v6.0-QA手测清单.md`，同步四语言包（通过 `i18n-parity`）、`offline-docs.ts`、`release-notes.ts`、`website/src/config/site.ts`、`mcp-server.ts`、`package.json`（`5.3.0`）与 `README.md`。
+
 ## v5.2.0 — 2026-12-25（全端闭环、工具箱导航提效与自动化生态对齐版）
 
 坚持 100% 离线、零新增依赖、绝不覆盖源文件、零遥测、零账号、不膨胀主侧边栏顶级导航。

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AppSettings, ConversionPreset, ScheduledTaskRule } from '../../types';
+import type { ConversionWorkflow } from '../../main/workflow-store';
 import { useTranslation } from '../../i18n/I18nProvider';
 import { useToast } from './ToastProvider';
 import { Clock } from './Icons';
@@ -17,10 +18,15 @@ const ScheduledTasksPanel: React.FC<ScheduledTasksPanelProps> = ({
   const { t } = useTranslation();
   const { toast } = useToast();
   const [rules, setRules] = useState<ScheduledTaskRule[]>(settings.scheduledTasks || []);
+  const [workflows, setWorkflows] = useState<ConversionWorkflow[]>([]);
 
   useEffect(() => {
     setRules(settings.scheduledTasks || []);
   }, [settings.scheduledTasks]);
+
+  useEffect(() => {
+    window.electronAPI?.workflowsList().then(setWorkflows).catch(() => {});
+  }, []);
 
   const updateRule = (index: number, patch: Partial<ScheduledTaskRule>) => {
     setRules(prev => prev.map((rule, i) => i === index ? { ...rule, ...patch } : rule));
@@ -155,15 +161,40 @@ const ScheduledTasksPanel: React.FC<ScheduledTasksPanelProps> = ({
               </>
             )}
           </div>
-          <div className="schedule-rule-meta">
-            <span>{t('watcherPreset')}：</span>
+          <div className="schedule-rule-meta" style={{ flexWrap: 'wrap', gap: '6px' }}>
+            <span>{t('automationActionMode')}：</span>
             <select
               className="select select-sm schedule-select"
-              value={rule.presetId}
-              onChange={e => updateRule(index, { presetId: e.target.value })}
+              value={rule.actionType || 'preset'}
+              onChange={e => {
+                const mode = e.target.value === 'workflow' ? 'workflow' : 'preset';
+                updateRule(index, {
+                  actionType: mode,
+                  ...(mode === 'workflow' && !rule.workflowId ? { workflowId: workflows[0]?.id || '' } : {})
+                });
+              }}
             >
-              {presets.map(preset => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
+              <option value="preset">{t('automationModePreset')}</option>
+              <option value="workflow">{t('automationModeWorkflow')}</option>
             </select>
+            {(rule.actionType || 'preset') === 'workflow' ? (
+              <select
+                className="select select-sm schedule-select"
+                value={rule.workflowId || ''}
+                onChange={e => updateRule(index, { workflowId: e.target.value })}
+              >
+                <option value="">{t('workflowNone')}</option>
+                {workflows.map(wf => <option key={wf.id} value={wf.id}>{wf.name}</option>)}
+              </select>
+            ) : (
+              <select
+                className="select select-sm schedule-select"
+                value={rule.presetId}
+                onChange={e => updateRule(index, { presetId: e.target.value })}
+              >
+                {presets.map(preset => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
+              </select>
+            )}
             <span style={{ marginLeft: 'auto' }}>
               {t('scheduleLastRun')}：{rule.lastRunAt ? new Date(rule.lastRunAt).toLocaleString() : t('scheduleNever')}
             </span>

@@ -26,6 +26,8 @@ export interface WorkspaceBundle {
   workflows: ConversionWorkflow[];
   /** v4.4：可选携带团队统一的自定义快捷键映射 */
   customShortcuts?: Record<string, string>;
+  /** v5.3：可选携带工具箱常用星标置顶 */
+  pinnedTools?: { pdf?: string[]; docs?: string[] };
 }
 
 export interface BundleImportPreview {
@@ -108,7 +110,8 @@ export function exportWorkspaceBundle(userDataDir: string, outputPath: string): 
     presets: listPresets(userDataDir),
     pdfRecipes: loadPdfRecipes(userDataDir),
     workflows: loadWorkflows(userDataDir),
-    ...(settings.customShortcuts ? { customShortcuts: settings.customShortcuts } : {})
+    ...(settings.customShortcuts ? { customShortcuts: settings.customShortcuts } : {}),
+    ...(settings.pinnedTools ? { pinnedTools: settings.pinnedTools } : {})
   });
   const full = path.resolve(outputPath);
   fs.mkdirSync(path.dirname(full), { recursive: true });
@@ -189,6 +192,19 @@ export function importWorkspaceBundle(
       customShortcuts: {
         ...(current.customShortcuts || {}),
         ...clean.customShortcuts
+      }
+    });
+  }
+
+  if (clean.pinnedTools && typeof clean.pinnedTools === 'object') {
+    const current = loadSettings(userDataDir);
+    const mergeUnique = (a?: string[], b?: string[]): string[] =>
+      Array.from(new Set([...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])].filter(x => typeof x === 'string')));
+    saveSettings(userDataDir, {
+      ...current,
+      pinnedTools: {
+        pdf: mergeUnique(current.pinnedTools?.pdf, clean.pinnedTools.pdf),
+        docs: mergeUnique(current.pinnedTools?.docs, clean.pinnedTools.docs)
       }
     });
   }

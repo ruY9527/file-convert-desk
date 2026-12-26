@@ -24,6 +24,8 @@ import {
   defaultTargetFormat,
   isUnsupportedDoc
 } from '../utils/file';
+import { useConversionModals } from './useConversionModals';
+import { usePresetActions } from './usePresetActions';
 
 export type AppState = 'idle' | 'files-selected' | 'converting' | 'completed' | 'batch-completed' | 'error';
 
@@ -43,27 +45,12 @@ interface QueueContext {
   outputPath?: string;
 }
 
-interface PasswordRequest {
-  fileName: string;
-  error?: string;
-  resolve: (password: string | null) => void;
-}
-
-interface AiDiffRequest {
-  before: string;
-  after: string;
-  outputPath: string;
-  resolve: (accepted: boolean) => void;
-}
-
 /** v3.2：转换提交前重复检测弹窗所需上下文 */
 export interface DuplicatePending {
   checks: DuplicateCheckResult[];
   items: BatchResultItem[];
   contexts: QueueContext[];
 }
-
-const AI_TEXT_EXTENSIONS = ['.md', '.markdown', '.txt', '.html', '.htm', '.csv'];
 
 const STATUS_LABEL: Record<QueueStatus, string> = {
   pending: '等待中',
@@ -72,7 +59,6 @@ const STATUS_LABEL: Record<QueueStatus, string> = {
   error: '失败',
   cancelled: '已取消'
 };
-void STATUS_LABEL;
 
 export function useConversion() {
   const { toast } = useToast();
@@ -86,8 +72,6 @@ export function useConversion() {
   const [result, setResult] = useState<{ success: boolean; outputPath?: string; error?: string; report?: ConversionReport } | null>(null);
   const [queue, setQueue] = useState<BatchResultItem[]>([]);
   const [batchResults, setBatchResults] = useState<BatchResultItem[]>([]);
-  const [passwordRequest, setPasswordRequest] = useState<PasswordRequest | null>(null);
-  const [aiDiffRequest, setAiDiffRequest] = useState<AiDiffRequest | null>(null);
   const [duplicatePending, setDuplicatePending] = useState<DuplicatePending | null>(null);
   const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([]);
   const [fileSettings, setFileSettings] = useState<{ targetFormat: FileFormat; outputPath?: string }[]>([]);
@@ -97,10 +81,19 @@ export function useConversion() {
   const hiddenInputRef = useRef<HTMLInputElement>(null);
   const cancelRef = useRef(false);
   const convertingRef = useRef(false);
-  const passwordRequestRef = useRef<PasswordRequest | null>(null);
-  const aiDiffRequestRef = useRef<AiDiffRequest | null>(null);
 
   const targetFormat = settings.lastTargetFormat;
+
+  const {
+    passwordRequest,
+    aiDiffRequest,
+    requestPassword,
+    handlePasswordSubmit,
+    handlePasswordCancel,
+    handleAiDiffApply,
+    handleAiDiffKeep,
+    runAiPostProcess
+  } = useConversionModals(settings.aiConfig);
 
   useEffect(() => {
     if (!window.electronAPI) return;
@@ -292,70 +285,6 @@ export function useConversion() {
     return converted;
   }, [t, confirmDialog]);
 
-  /** 向用户询问密码；密码仅通过 Promise 在内存中传递 */
-  const requestPassword = useCallback((fileName: string, error?: string) => new Promise<string | null>((resolve) => {
-    const previous = passwordRequestRef.current;
-    if (previous) previous.resolve(null);
-    const request: PasswordRequest = { fileName, error, resolve };
-    passwordRequestRef.current = request;
-    setPasswordRequest(request);
-  }), []);
-
-  const handlePasswordSubmit = useCallback((password: string) => {
-    const request = passwordRequestRef.current;
-    passwordRequestRef.current = null;
-    setPasswordRequest(null);
-    request?.resolve(password);
-  }, []);
-
-  const handlePasswordCancel = useCallback(() => {
-    const request = passwordRequestRef.current;
-    passwordRequestRef.current = null;
-    setPasswordRequest(null);
-    request?.resolve(null);
-  }, []);
-
-  /** 请求用户对比 AI 结果；只有点击「应用修改」才写回文件 */
-  const requestAiDiff = useCallback((before: string, after: string, outputPath: string) =>
-    new Promise<boolean>((resolve) => {
-      const previous = aiDiffRequestRef.current;
-      if (previous) previous.resolve(false);
-      const request: AiDiffRequest = { before, after, outputPath, resolve };
-      aiDiffRequestRef.current = request;
-      setAiDiffRequest(request);
-    }), []);
-
-  const handleAiDiffApply = useCallback(() => {
-    const request = aiDiffRequestRef.current;
-    aiDiffRequestRef.current = null;
-    setAiDiffRequest(null);
-    request?.resolve(true);
-  }, []);
-
-  const handleAiDiffKeep = useCallback(() => {
-    const request = aiDiffRequestRef.current;
-    aiDiffRequestRef.current = null;
-    setAiDiffRequest(null);
-    request?.resolve(false);
-  }, []);
-
-  /** 可选 AI 后处理：默认关闭零请求；结果必须经 Diff 确认后才写回 */
-  const runAiPostProcess = useCallback(async (outputPath: string) => {
-    if (!window.electronAPI || !settings.aiConfig.enabled || settings.aiConfig.tasks.length === 0) return;
-    const ext = outputPath.slice(outputPath.lastIndexOf('.')).toLowerCase();
-    if (!AI_TEXT_EXTENSIONS.includes(ext)) return;
-    try {
-      const diff = await window.electronAPI.aiRunTask(outputPath, settings.aiConfig.tasks[0]);
-      if (!diff || diff.after === diff.before) return;
-      const accepted = await requestAiDiff(diff.before, diff.after, diff.outputPath);
-      if (accepted) {
-        await window.electronAPI.aiApplyResult(diff.outputPath, diff.after);
-      }
-    } catch (error) {
-      console.error('AI 后处理失败:', error);
-    }
-  }, [settings.aiConfig, requestAiDiff]);
-
   /** v3.2：统一构造转换选项，供实际转换与重复检测共用，确保 dedupKey 一致 */
   const buildConversionOptions = useCallback((context: QueueContext, index: number): ConversionOptions => ({
     targetFormat: context.targetFormat,
@@ -528,7 +457,6 @@ export function useConversion() {
       await refreshHistory();
     }
 
-    // 轻量串联后处理：合并为单个 PDF / 打包 ZIP / 完成后打开目录
     if (window.electronAPI) {
       const succeeded = finalResults
         .filter(item => item.success && item.outputPath)
@@ -555,9 +483,8 @@ export function useConversion() {
     }
 
     finish(finalResults);
-  }, [buildConversionOptions, settings, convertWithConfirm, requestPassword, runAiPostProcess, refreshHistory, finish, t]);
+  }, [buildConversionOptions, settings, convertWithConfirm, requestPassword, runAiPostProcess, refreshHistory, finish, resolveOutputDir, toast, t]);
 
-  /** v3.2：真正启动转换（供前置重复检测通过后调用） */
   const startConvert = useCallback(async (
     items: BatchResultItem[], contexts: QueueContext[]
   ) => {
@@ -593,7 +520,6 @@ export function useConversion() {
       outputPath: (fileSettings[index] || {}).outputPath
     }));
 
-    // v3.2：提交前批量重复检测（进行中强提醒始终保留，近期已完成软提醒受设置开关控制）
     if (window.electronAPI) {
       try {
         const checks = await window.electronAPI.jobsCheckDuplicates(
@@ -619,7 +545,6 @@ export function useConversion() {
     await startConvert(items, contexts);
   }, [files, rawFiles, fileSettings, targetFormat, buildConversionOptions, settings.warnDuplicateCompleted, startConvert, updateSettings]);
 
-  /** v3.2：处理重复弹窗选择（跳过重复项 / 全部强制转换） */
   const resolveDuplicate = useCallback((
     action: 'skip' | 'force',
     dontWarnCompleted: boolean
@@ -650,9 +575,8 @@ export function useConversion() {
       handlePasswordCancel();
       setProgress({ status: 'error', progress: 0, message: t('statusCancelled') });
     }
-  }, [handlePasswordCancel]);
+  }, [handlePasswordCancel, t]);
 
-  /** 失败项一键重试，保留已成功的结果 */
   const handleRetryFailed = useCallback(async () => {
     const failed = queue.filter(item => item.status === 'error');
     if (failed.length === 0) return;
@@ -662,7 +586,7 @@ export function useConversion() {
       .filter(index => index >= 0);
     if (indices.length === 0) return;
 
-    const retryItems: BatchResultItem[] = indices.map((fileIndex, i) => ({
+    const retryItems: BatchResultItem[] = indices.map((_fileIndex, i) => ({
       ...failed[i],
       success: false,
       status: 'pending',
@@ -679,7 +603,7 @@ export function useConversion() {
     setQueue(prev => prev.map(item => item.status === 'error' ? { ...item, status: 'pending' } : item));
     setProgress({ status: 'reading', progress: 0, message: t('retryFailed') });
     await runQueue(retryItems, retryContexts, queue);
-  }, [queue, files, rawFiles, fileSettings, runQueue]);
+  }, [queue, files, rawFiles, fileSettings, targetFormat, runQueue, t]);
 
   const handleOpenFile = useCallback((outputPath?: string) => {
     const target = outputPath || result?.outputPath;
@@ -711,7 +635,6 @@ export function useConversion() {
     await refreshHistory();
   }, [refreshHistory]);
 
-  /** 从历史记录一键重转：重新加载源文件并直接进入转换队列 */
   const handleRetransform = useCallback(async (entry: HistoryEntry) => {
     if (!window.electronAPI) return;
     try {
@@ -749,81 +672,9 @@ export function useConversion() {
     setFileSettings([]);
   }, []);
 
-  const refreshPresets = useCallback(async () => {
-    if (!window.electronAPI) return;
-    try {
-      setPresets(await window.electronAPI.getPresets());
-    } catch (err) {
-      console.error('刷新预设失败:', err);
-    }
-  }, []);
-
-  const handleApplyPreset = useCallback((preset: ConversionPreset) => {
-    updateSettings({
-      lastTargetFormat: preset.targetFormat,
-      ...Object.fromEntries(
-        Object.entries(preset.options).filter(([key]) => key in DEFAULT_SETTINGS)
-      )
-    });
-    setFileSettings(prev => prev.map(setting => ({ ...setting, targetFormat: preset.targetFormat })));
-  }, [updateSettings]);
-
-  const handleSavePreset = useCallback(async (name: string) => {
-    if (!window.electronAPI) return;
-    try {
-      await window.electronAPI.savePreset({
-        name,
-        targetFormat: targetFormat,
-        options: {
-          pageSize: settings.pageSize,
-          pageOrientation: settings.defaultOrientation,
-          margins: settings.margins,
-          pdfTheme: settings.pdfTheme,
-          conflictStrategy: settings.conflictStrategy,
-          imageExportMode: settings.imageExportMode
-        }
-      });
-      await refreshPresets();
-      toast(t('presetSaved'), 'success');
-    } catch (err) {
-      toast(err instanceof Error ? err.message : t('statusError'), 'error');
-    }
-  }, [targetFormat, settings, refreshPresets, t, toast]);
-
-  const handleRenamePreset = useCallback(async (id: string, name: string) => {
-    if (!window.electronAPI) return;
-    try {
-      await window.electronAPI.renamePreset(id, name);
-      await refreshPresets();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : t('statusError'), 'error');
-    }
-  }, [refreshPresets, t, toast]);
-
-  const handleDeletePreset = useCallback(async (id: string) => {
-    if (!window.electronAPI) return;
-    try {
-      await window.electronAPI.deletePreset(id);
-      await refreshPresets();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : t('statusError'), 'error');
-    }
-  }, [refreshPresets, t, toast]);
-
-  const handleExportPresets = useCallback(async () => {
-    if (!window.electronAPI) return;
-    await window.electronAPI.exportPresets();
-  }, []);
-
-  const handleImportPresets = useCallback(async () => {
-    if (!window.electronAPI) return;
-    const imported = await window.electronAPI.importPresets();
-    if (!imported) return;
-    await refreshPresets();
-    const notices = [t('presetImported', { count: imported.imported.length })];
-    if (imported.invalid > 0) notices.push(t('presetInvalid', { count: imported.invalid }));
-    toast(notices.join('\n'), 'info');
-  }, [refreshPresets, t, toast]);
+  const presetActions = usePresetActions({
+    settings, targetFormat, setPresets, setFileSettings, updateSettings, t, toast
+  });
 
   return {
     state,
@@ -867,12 +718,7 @@ export function useConversion() {
     handleOpenFile,
     handleOpenFolder,
     handleReset,
-    handleApplyPreset,
-    handleSavePreset,
-    handleRenamePreset,
-    handleDeletePreset,
-    handleExportPresets,
-    handleImportPresets,
+    ...presetActions,
     STATUS_LABEL
   };
 }

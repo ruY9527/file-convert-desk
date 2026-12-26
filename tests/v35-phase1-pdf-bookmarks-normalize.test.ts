@@ -311,7 +311,8 @@ describe('v3.5 阶段 1：合并自动书签与页面尺寸统一/裁边', () =>
     const registry = fs.readFileSync(path.join(root, 'src/renderer/components/command-registry.ts'), 'utf-8');
     expect(registry).toContain("tab: 'bookmarks'");
     expect(registry).toContain("tab: 'normalize'");
-    const view = fs.readFileSync(path.join(root, 'src/renderer/components/PdfToolboxView.tsx'), 'utf-8');
+    const view = fs.readFileSync(path.join(root, 'src/renderer/components/PdfToolboxView.tsx'), 'utf-8')
+      + '\n' + fs.readFileSync(path.join(root, 'src/renderer/components/pdf-tools/usePdfToolboxState.ts'), 'utf-8');
     expect(view).toContain('BookmarksPanel');
     expect(view).toContain('PageNormalizePanel');
     expect(view).toContain('autoBookmarks');

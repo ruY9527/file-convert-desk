@@ -84,6 +84,8 @@ function normalizeWatchFolders(raw: unknown): WatchFolderRule[] {
       inputDir: typeof rule.inputDir === 'string' ? rule.inputDir : '',
       outputDir: typeof rule.outputDir === 'string' ? rule.outputDir : '',
       presetId: typeof rule.presetId === 'string' ? rule.presetId : '',
+      actionType: (rule.actionType === 'workflow' ? 'workflow' : rule.actionType === 'preset' ? 'preset' : undefined) as WatchFolderRule['actionType'],
+      workflowId: typeof rule.workflowId === 'string' && rule.workflowId.trim() ? rule.workflowId.trim().slice(0, 80) : undefined,
       moveProcessedTo: typeof rule.moveProcessedTo === 'string' ? rule.moveProcessedTo : undefined
     }))
     .filter(rule => rule.inputDir && rule.outputDir);
@@ -102,6 +104,8 @@ function normalizeScheduledTasks(raw: unknown): ScheduledTaskRule[] {
         inputDir: typeof rule.inputDir === 'string' ? rule.inputDir : '',
         outputDir: typeof rule.outputDir === 'string' ? rule.outputDir : '',
         presetId: typeof rule.presetId === 'string' ? rule.presetId : '',
+        actionType: (rule.actionType === 'workflow' ? 'workflow' : rule.actionType === 'preset' ? 'preset' : undefined) as WatchFolderRule['actionType'],
+        workflowId: typeof rule.workflowId === 'string' && rule.workflowId.trim() ? rule.workflowId.trim().slice(0, 80) : undefined,
         schedule: schedule && schedule.kind === 'daily'
           ? { kind: 'daily', hour: Math.max(0, Math.min(23, Number(schedule.hour) || 0)), minute: Math.max(0, Math.min(59, Number(schedule.minute) || 0)) }
           : { kind: 'interval', hours: Math.max(0.1, Math.min(720, Number((schedule as { hours?: number })?.hours) || 24)) },
@@ -162,6 +166,16 @@ export function normalizeSettings(raw: unknown): AppSettings {
         }
       }
       return Object.keys(out).length > 0 ? out : undefined;
+    })(),
+    pinnedTools: (() => {
+      const p = source.pinnedTools;
+      if (!p || typeof p !== 'object' || Array.isArray(p)) return undefined;
+      const clean = (arr: unknown) => Array.isArray(arr)
+        ? Array.from(new Set(arr.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map(x => x.trim()))).slice(0, 30)
+        : undefined;
+      const pdf = clean((p as { pdf?: unknown }).pdf);
+      const docs = clean((p as { docs?: unknown }).docs);
+      return (pdf && pdf.length > 0) || (docs && docs.length > 0) ? { ...(pdf ? { pdf } : {}), ...(docs ? { docs } : {}) } : undefined;
     })(),
     contextMenuEnabled: source.contextMenuEnabled === true,
     folderOutputMode: pick(source.folderOutputMode, FOLDER_OUTPUT_MODES, DEFAULT_SETTINGS.folderOutputMode),

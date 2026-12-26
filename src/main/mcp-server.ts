@@ -460,7 +460,7 @@ export async function handleMcpRequest(request: unknown, deps: McpToolDeps): Pro
         result: {
           protocolVersion: MCP_PROTOCOL_VERSION,
           capabilities: { tools: {} },
-          serverInfo: { name: MCP_SERVER_NAME, version: deps.version || '5.2.0' }
+          serverInfo: { name: MCP_SERVER_NAME, version: deps.version || '5.3.0' }
         }
       };
     case 'notifications/initialized':

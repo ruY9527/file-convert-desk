@@ -1264,7 +1264,14 @@ const zhTW: TranslationSchema = {
   sendToMdSlides: '編譯為 MD 簡報',
   sendToDataSite: '資料 Diff / Schema 校驗',
   workflowStepPreflightFix: '安全淨化副本',
-  workflowStepDeliveryPackage: '交付封包 ZIP'
+  workflowStepDeliveryPackage: '交付封包 ZIP',
+  automationActionMode: '執行動作',
+  automationModePreset: '轉換預設',
+  automationModeWorkflow: '跨階段工作流',
+  workflowQuickTemplates: '一鍵範本',
+  workflowTplLegal: '法務外發合規交付',
+  workflowTplDevSecrets: '研發文件密鑰體檢',
+  workflowTplArchive: '批次歸檔封包'
 
 };
 

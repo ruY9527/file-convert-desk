@@ -12,6 +12,7 @@ import { loadSettings, saveSettings } from '../settings-store';
 import { listPresets } from '../preset-store';
 import { WatchManager, isRuleValid } from '../watch-folder';
 import { SchedulerManager, isScheduleRuleValid, ScheduleTickResult } from '../scheduler';
+import { executeWorkflow } from '../workflow-store';
 import {
   AI_MAX_INPUT_BYTES, AI_TEXT_EXTENSIONS, isAiEnabled, requestAiCompletion, testAiConnection
 } from '../ai-service';
@@ -43,12 +44,52 @@ function notify(title: string, body: string): void {
   }
 }
 
-/** 热文件夹命中文件后自动转换（写历史 + 系统通知，不弹窗阻塞） */
+/** 热文件夹命中文件后自动转换或执行 Workflow Studio v2（写历史 + 系统通知，不弹窗阻塞） */
 async function handleWatchFile(ctx: IpcContext, ruleId: string, filePath: string): Promise<void> {
   const userDataDir = app.getPath('userData');
   const settings = loadSettings(userDataDir);
   const rule = settings.watchFolders.find(item => item.id === ruleId);
   if (!rule || !rule.enabled) return;
+  const startedAt = Date.now();
+  const fileName = path.basename(filePath);
+
+  if (rule.actionType === 'workflow' && rule.workflowId) {
+    try {
+      const wfRes = await executeWorkflow({
+        userDataDir,
+        workflowIdOrName: rule.workflowId,
+        inputPaths: [filePath],
+        outputDir: rule.outputDir,
+        converter: ctx.converter
+      });
+      const primaryOutput = wfRes.deliveryZipPath || wfRes.recipeOutput || wfRes.converted[0];
+      const ok = !wfRes.blocked && wfRes.errors.length === 0;
+      addHistory(userDataDir, {
+        id: `${Date.now()}-watch-wf-${Math.random().toString(36).slice(2, 8)}`,
+        sourcePath: filePath,
+        sourceName: fileName,
+        sourceFormat: detectFormat(filePath),
+        targetFormat: settings.lastTargetFormat,
+        outputPath: primaryOutput,
+        status: ok ? 'success' : 'error',
+        error: wfRes.blocked ? '合规体检命中高危风险已阻断' : wfRes.errors.join('；') || undefined,
+        duration: Date.now() - startedAt,
+        createdAt: new Date().toISOString(),
+        schemaVersion: 2
+      });
+      if (ok) {
+        notify(ctx.t('watcherNotifySuccess', { name: fileName }), primaryOutput || wfRes.workflowName);
+      } else {
+        notify(ctx.t('watcherNotifyError', { name: fileName }), wfRes.blocked ? 'Pre-flight blocked' : (wfRes.errors[0] || ctx.t('errGeneric')));
+      }
+      ctx.getMainWindow()?.webContents.send('history-updated');
+    } catch (error) {
+      logger.error(userDataDir, `watch workflow failed: ${error instanceof Error ? error.message : String(error)}`);
+      notify(ctx.t('watcherNotifyError', { name: fileName }), ctx.t('errGeneric'));
+    }
+    return;
+  }
+
   const preset = listPresets(userDataDir).find(item => item.id === rule.presetId);
   const options: ConversionOptions = {
     ...(preset?.options || {}),
@@ -60,8 +101,6 @@ async function handleWatchFile(ctx: IpcContext, ruleId: string, filePath: string
     pdfTheme: settings.pdfTheme,
     pageOrientation: settings.defaultOrientation
   };
-  const startedAt = Date.now();
-  const fileName = path.basename(filePath);
   try {
     let sourceFingerprint: { mtimeMs: number; size: number } | undefined;
     try {
@@ -149,7 +188,28 @@ function handleScheduleTick(ctx: IpcContext, results: ScheduleTickResult[]): voi
     const rule = rules.find(item => item.id === result.ruleId);
     if (rule && result.lastRunAt) patchById.set(rule.id, result.lastRunAt);
     if (!rule || !isScheduleRuleValid(rule).valid || result.files.length === 0) continue;
-    const preset = listPresets(app.getPath('userData')).find(item => item.id === rule.presetId);
+    const userDataDir = app.getPath('userData');
+    if (rule.actionType === 'workflow' && rule.workflowId) {
+      void executeWorkflow({
+        userDataDir,
+        workflowIdOrName: rule.workflowId,
+        inputPaths: result.files,
+        outputDir: rule.outputDir,
+        converter: ctx.converter
+      }).then(wfRes => {
+        const primary = wfRes.deliveryZipPath || wfRes.recipeOutput || wfRes.converted[0] || rule.outputDir;
+        if (!wfRes.blocked && wfRes.errors.length === 0) {
+          notify(ctx.t('watcherNotifySuccess', { name: rule.name }), primary);
+        } else {
+          notify(ctx.t('watcherNotifyError', { name: rule.name }), wfRes.blocked ? 'Pre-flight blocked' : (wfRes.errors[0] || ctx.t('errGeneric')));
+        }
+        ctx.getMainWindow()?.webContents.send('history-updated');
+      }).catch(error => {
+        logger.error(userDataDir, `scheduled workflow failed: ${error instanceof Error ? error.message : String(error)}`);
+      });
+      continue;
+    }
+    const preset = listPresets(userDataDir).find(item => item.id === rule.presetId);
     const targetFormat = preset?.targetFormat || current.lastTargetFormat;
     for (const filePath of result.files) {
       ctx.jobQueue.submit({

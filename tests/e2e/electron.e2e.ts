@@ -1,5 +1,6 @@
 /**
  * Electron E2E 冒烟与核心流程测试（Playwright for Electron）。
+ * v5.3 阶段 2：修复 6 一级导航断言并扩充 v3.3~v5.2 核心工作台回归护栏。
  * 与单元测试解耦：通过 `npm run test:e2e` 单独运行。
  * 所有临时文件与 Electron 进程在 finally 中清理。
  */
@@ -38,9 +39,14 @@ async function firstWindow(): Promise<Page> {
 
 async function main(): Promise<void> {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fcd-e2e-'));
-  // 使用独立 userData 避免污染真实设置/历史
+  // 使用独立 userData 避免污染真实设置/历史，并预置 onboardingCompleted 跳过首次引导弹窗
   const userData = path.join(tmp, 'userData');
   fs.mkdirSync(userData, { recursive: true });
+  fs.writeFileSync(
+    path.join(userData, 'settings.json'),
+    JSON.stringify({ schemaVersion: 2, onboardingCompleted: true, locale: 'zh-CN' }),
+    'utf-8'
+  );
 
   try {
     console.log('启动 Electron 应用...');
@@ -52,10 +58,10 @@ async function main(): Promise<void> {
     });
     const page = await firstWindow();
 
-    await caseRun('应用启动并显示标题与五个一级导航', async () => {
+    await caseRun('应用启动并显示标题与六个一级导航', async () => {
       assert((await page.title()).includes('文件转换助手'), '标题不正确');
       const navs = await page.locator('.sidebar .nav-item').allTextContents();
-      assert(navs.length === 5, `期望 5 个一级导航，实际 ${navs.length}`);
+      assert(navs.length === 6, `期望 6 个一级导航，实际 ${navs.length}`);
       assert(await page.evaluate(() => !!(window as any).electronAPI), 'preload API 未注入');
     });
 
@@ -96,11 +102,11 @@ async function main(): Promise<void> {
       });
       const history = await page.evaluate(() => (window as any).electronAPI.getHistory());
       assert(Array.isArray(history) && history.some((h: any) => h.id === 'e2e-history'), '历史记录未写入');
-      // 历史条目由主进程持久化，重载页面使渲染进程从磁盘读取并展示
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.waitForSelector('.sidebar .nav-item', { timeout: 15000 });
-      await page.locator('.sidebar .nav-item').nth(2).click();
-      await page.waitForTimeout(200);
+      // 第 4 项（索引 3）为「历史记录」
+      await page.locator('.sidebar .nav-item').nth(3).click();
+      await page.waitForTimeout(250);
       assert((await page.content()).includes('x.md'), '历史页未展示');
     });
 
@@ -114,19 +120,17 @@ async function main(): Promise<void> {
       assert(themeRes.after.mode === 'dark', '主题模式未切换');
       await page.evaluate(() => (window as any).electronAPI.updateSettings({ locale: 'en-US' }));
       await new Promise(r => setTimeout(r, 150));
-      // 还原默认，避免影响后续用例
       await page.evaluate(async () => {
         await (window as any).electronAPI.updateSettings({ themeMode: 'system', locale: 'zh-CN' });
       });
     });
 
-    await caseRun('PDF 工具箱基础操作（合并输出 %PDF-）', async () => {
+    await caseRun('PDF 工具箱基础操作（合并 + 压缩 + 左侧过滤与星标置顶）', async () => {
       await page.locator('.sidebar .nav-item').nth(1).click();
-      await page.waitForTimeout(200);
+      await page.waitForSelector('.toolbox-menu input[type="search"]', { timeout: 10000 });
       const pdfA = path.join(tmp, 'a.pdf');
       const pdfB = path.join(tmp, 'b.pdf');
       const merged = path.join(tmp, 'merged.pdf');
-      // 由 E2E 生成两个合法 PDF
       for (const p of [pdfA, pdfB]) {
         const res = await page.evaluate(async ({ src, dst }) =>
           (window as any).electronAPI.convertFile(src, { targetFormat: 'pdf', outputPath: dst }),
@@ -136,17 +140,55 @@ async function main(): Promise<void> {
       const out = await page.evaluate(async ({ pdfA, pdfB, merged }) =>
         (window as any).electronAPI.pdfMerge([pdfA, pdfB], merged), { pdfA, pdfB, merged });
       assert(out === merged && fs.readFileSync(merged).subarray(0, 5).toString() === '%PDF-', 'PDF 合并失败');
-      // 验证工具箱子标签渲染
-      const text = await page.content();
-      assert(text.includes('合并') || text.includes('Merge'), 'PDF 工具箱未渲染');
-    });
 
-    await caseRun('PDF 压缩与图片转 PDF 基础能力', async () => {
       const compressed = path.join(tmp, 'compressed.pdf');
       const c = await page.evaluate(async ({ merged, compressed }) =>
-        (window as any).electronAPI.pdfCompress(merged, compressed, 'balanced'), { merged: path.join(tmp, 'merged.pdf'), compressed });
-      assert(c.outputPath === compressed, '压缩未产出');
-      assert(fs.readFileSync(compressed).subarray(0, 5).toString() === '%PDF-', '压缩产物非法');
+        (window as any).electronAPI.pdfCompress(merged, compressed, 'balanced'), { merged, compressed });
+      assert(c.outputPath === compressed && fs.readFileSync(compressed).subarray(0, 5).toString() === '%PDF-', '压缩失败');
+
+      // 验证左侧菜单实时过滤
+      const filterInput = page.locator('.toolbox-menu input[type="search"]');
+      await filterInput.fill('骑缝章');
+      await page.waitForTimeout(150);
+      const visibleItems = await page.locator('.toolbox-menu .toolbox-menu-item').allTextContents();
+      assert(visibleItems.some(text => text.includes('骑缝章')), 'PDF 工具箱关键词过滤未命中骑缝章');
+      await filterInput.fill('');
+    });
+
+    await caseRun('命令面板（Ctrl+K）搜索直达与关闭', async () => {
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
+      await page.waitForSelector('.palette-input', { timeout: 5000 });
+      await page.locator('.palette-input').fill('幻灯片');
+      await page.waitForTimeout(150);
+      const itemCount = await page.locator('.palette-item').count();
+      assert(itemCount > 0, '命令面板未能检索到幻灯片工具');
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(200);
+      assert((await page.locator('.palette-input').count()) === 0, '命令面板执行后未关闭');
+    });
+
+    await caseRun('Pre-flight 合规体检与安全修复副本（绝不覆盖源文件）', async () => {
+      const sensitiveFile = path.join(tmp, 'contract-e2e.txt');
+      const originalContent = '联系人：张三，手机 13812345678，邮箱 test@example.com';
+      fs.writeFileSync(sensitiveFile, originalContent, 'utf-8');
+      const report = await page.evaluate(async (p: string) =>
+        (window as any).electronAPI.preflightAudit([p], { profile: 'legal' }), sensitiveFile);
+      assert(report && report.totalIssues > 0, '合规体检未检出模拟手机号/邮箱');
+      const fixDir = path.join(tmp, 'preflight-fixed');
+      const fixRes = await page.evaluate(async ({ p, dir }) =>
+        (window as any).electronAPI.preflightApplySafeFixes([p], dir), { p: sensitiveFile, dir: fixDir });
+      assert(fixRes && fixRes.outputDir, '安全修复副本未返回输出目录');
+      assert(fs.readFileSync(sensitiveFile, 'utf-8') === originalContent, '源文件被意外修改');
+    });
+
+    await caseRun('团队规范包（.fcd-bundle.json）导出与 Dry-Run 预览', async () => {
+      const bundlePath = path.join(tmp, 'team.fcd-bundle.json');
+      const exported = await page.evaluate(async (out: string) =>
+        (window as any).electronAPI.bundleExport(out), bundlePath);
+      assert(exported && fs.existsSync(bundlePath), '规范包导出失败');
+      const preview = await page.evaluate(async (file: string) =>
+        (window as any).electronAPI.bundlePreview(file), bundlePath);
+      assert(preview && typeof preview.schemaVersion === 'number', '规范包 Dry-Run 预览失败');
     });
   } finally {
     if (app) {

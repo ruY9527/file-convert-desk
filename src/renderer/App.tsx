@@ -28,14 +28,12 @@ const AppContent: React.FC<{ conversion: ReturnType<typeof useConversion> }> = (
   const { confirm } = useDialogs();
   const {
     state, files, fileSettings, settings, systemPaths, updateSettings,
-    progress, result, queue, batchResults, passwordRequest, aiDiffRequest,
-    handleAiDiffApply, handleAiDiffKeep, historyEntries, setHistoryEntries, outputFormats, presets,
-    hiddenInputRef, handleFilesSelected, handleAppendFiles, handleAddMore, handleHiddenInputChange,
-    handleRemoveFile, handleFileFormatChange, handleFileOutputPathChange,
-    handleBulkFormatChange, handleConvert, duplicatePending, resolveDuplicate, closeDuplicate,
-    handleCancel, handleRetryFailed,
-    handlePasswordSubmit, handlePasswordCancel, handleRemoveHistory,
-    handleClearHistory, handleRetransform, handleOpenFile, handleOpenFolder,
+    result, batchResults, passwordRequest,
+    historyEntries, outputFormats, presets,
+    handleFilesSelected, handleAppendFiles, handleAddMore,
+    handleConvert, duplicatePending,
+    handlePasswordCancel,
+    handleClearHistory,
     handleReset, handleApplyPreset, handleSavePreset, handleRenamePreset,
     handleDeletePreset, handleExportPresets, handleImportPresets
   } = conversion;

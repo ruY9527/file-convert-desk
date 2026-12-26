@@ -188,6 +188,9 @@ export interface WatchFolderRule {
   inputDir: string;
   outputDir: string;
   presetId: string;
+  /** v5.3：支持绑定跨阶段工作流（缺省按 preset 处理，100% 向下兼容） */
+  actionType?: 'preset' | 'workflow';
+  workflowId?: string;
   moveProcessedTo?: string;
 }
 
@@ -203,6 +206,9 @@ export interface ScheduledTaskRule {
   inputDir: string;
   outputDir: string;
   presetId: string;
+  /** v5.3：支持绑定跨阶段工作流（缺省按 preset 处理，100% 向下兼容） */
+  actionType?: 'preset' | 'workflow';
+  workflowId?: string;
   schedule: ScheduleSpec;
   lastRunAt?: string;
 }
@@ -227,6 +233,8 @@ export interface AppSettings {
   miniWindowShortcut?: string;
   /** v4.2：自定义快捷键映射（actionId -> 规范化组合键） */
   customShortcuts?: Record<string, string>;
+  /** v5.2/v5.3：工具箱常用星标置顶（可选同步至团队规范包） */
+  pinnedTools?: { pdf?: string[]; docs?: string[] };
   /** Windows 用户级右键菜单（默认关闭） */
   contextMenuEnabled: boolean;
   /** 批量输出目录结构：平坦 / 保留相对层级（默认 flat） */

@@ -1,5 +1,5 @@
 import React from 'react';
-import type { ConversionPreset, FileFormat, FileInfo, HistoryEntry } from '../../types';
+import type { ConversionPreset, HistoryEntry } from '../../types';
 import FileDropZone from './FileDropZone';
 import FileList, { type FileDuplicateBadge } from './FileList';
 import ConversionSettings from './ConversionSettings';
@@ -86,7 +86,7 @@ const MainContent: React.FC<MainContentProps> = ({
   const { t } = useTranslation();
   const { toast } = useToast();
   const {
-    state, files, fileSettings, settings, updateSettings, systemPaths, progress, result,
+    state, files, fileSettings, settings, updateSettings, progress, result,
     queue, batchResults, historyEntries, setHistoryEntries, outputFormats, presets,
     hiddenInputRef, handleFilesSelected, handleRemoveFile, handleFileFormatChange,
     handleFileOutputPathChange, handleBulkFormatChange, handleHiddenInputChange,

@@ -1264,7 +1264,14 @@ const jaJP: TranslationSchema = {
   sendToMdSlides: 'MD スライド生成',
   sendToDataSite: 'データDiff / Schema検証',
   workflowStepPreflightFix: '安全な浄化コピー',
-  workflowStepDeliveryPackage: '納品 ZIP 梱包'
+  workflowStepDeliveryPackage: '納品 ZIP 梱包',
+  automationActionMode: '実行アクション',
+  automationModePreset: '変換プリセット',
+  automationModeWorkflow: 'ワークフロー',
+  workflowQuickTemplates: 'クイックテンプレート',
+  workflowTplLegal: '法務コンプライアンス納品',
+  workflowTplDevSecrets: '開発シークレット検査',
+  workflowTplArchive: '一括アーカイブ梱包'
 
 };
 

@@ -1264,7 +1264,14 @@ const enUS: TranslationSchema = {
   sendToMdSlides: 'Compile MD Slides',
   sendToDataSite: 'Data Diff / Schema Check',
   workflowStepPreflightFix: 'Safe Sanitize Copy',
-  workflowStepDeliveryPackage: 'Delivery ZIP'
+  workflowStepDeliveryPackage: 'Delivery ZIP',
+  automationActionMode: 'Action',
+  automationModePreset: 'Conversion Preset',
+  automationModeWorkflow: 'Workflow Chain',
+  workflowQuickTemplates: 'Quick Templates',
+  workflowTplLegal: 'Legal Compliant Delivery',
+  workflowTplDevSecrets: 'Dev Secrets Audit',
+  workflowTplArchive: 'Batch Archive Package'
 
 };
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AppSettings, ConversionPreset, WatchFolderRule } from '../../types';
+import type { ConversionWorkflow } from '../../main/workflow-store';
 import { useTranslation } from '../../i18n/I18nProvider';
 import { useToast } from './ToastProvider';
 
@@ -19,10 +20,15 @@ const WatchFolderPanel: React.FC<WatchFolderPanelProps> = ({
   const { toast } = useToast();
   const [saving, setSaving] = useState(false);
   const [rules, setRules] = useState<WatchFolderRule[]>(settings.watchFolders);
+  const [workflows, setWorkflows] = useState<ConversionWorkflow[]>([]);
 
   useEffect(() => {
     setRules(settings.watchFolders);
   }, [settings.watchFolders]);
+
+  useEffect(() => {
+    window.electronAPI?.workflowsList().then(setWorkflows).catch(() => {});
+  }, []);
 
   const updateRule = (index: number, patch: Partial<WatchFolderRule>) => {
     setRules(prev => prev.map((rule, i) => i === index ? { ...rule, ...patch } : rule));
@@ -105,18 +111,47 @@ const WatchFolderPanel: React.FC<WatchFolderPanelProps> = ({
               </button>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{ fontSize: '12px', width: '80px', flexShrink: 0 }}>{t('watcherPreset')}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '12px', width: '80px', flexShrink: 0 }}>{t('automationActionMode')}</span>
               <select
                 className="select"
-                value={rule.presetId}
-                onChange={e => updateRule(index, { presetId: e.target.value })}
-                style={{ flex: 1, minWidth: 0 }}
+                value={rule.actionType || 'preset'}
+                onChange={e => {
+                  const mode = e.target.value === 'workflow' ? 'workflow' : 'preset';
+                  updateRule(index, {
+                    actionType: mode,
+                    ...(mode === 'workflow' && !rule.workflowId ? { workflowId: workflows[0]?.id || '' } : {})
+                  });
+                }}
+                style={{ width: '130px' }}
               >
-                {presets.map(preset => (
-                  <option key={preset.id} value={preset.id}>{preset.name}</option>
-                ))}
+                <option value="preset">{t('automationModePreset')}</option>
+                <option value="workflow">{t('automationModeWorkflow')}</option>
               </select>
+              {(rule.actionType || 'preset') === 'workflow' ? (
+                <select
+                  className="select"
+                  value={rule.workflowId || ''}
+                  onChange={e => updateRule(index, { workflowId: e.target.value })}
+                  style={{ flex: 1, minWidth: 140 }}
+                >
+                  <option value="">{t('workflowNone')}</option>
+                  {workflows.map(wf => (
+                    <option key={wf.id} value={wf.id}>{wf.name}</option>
+                  ))}
+                </select>
+              ) : (
+                <select
+                  className="select"
+                  value={rule.presetId}
+                  onChange={e => updateRule(index, { presetId: e.target.value })}
+                  style={{ flex: 1, minWidth: 140 }}
+                >
+                  {presets.map(preset => (
+                    <option key={preset.id} value={preset.id}>{preset.name}</option>
+                  ))}
+                </select>
+              )}
             </div>
           </div>
         ))}

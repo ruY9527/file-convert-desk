@@ -290,7 +290,7 @@ describe('v3.7 阶段 1：PDF 双页对开切分 & 骑马钉小册子拼版', ()
     expect(panel).toContain('pdfBookletRun');
     expect(panel).toContain('handleBooklet');
 
-    const toolbox = read('src/renderer/components/PdfToolboxView.tsx');
+    const toolbox = read('src/renderer/components/PdfToolboxView.tsx') + '\n' + read('src/renderer/components/pdf-tools/usePdfToolboxState.ts');
     expect(toolbox).toContain("case 'booklet'");
     expect(toolbox).toContain('handleBooklet');
     expect(toolbox).toContain('pdfSplitSpread');
